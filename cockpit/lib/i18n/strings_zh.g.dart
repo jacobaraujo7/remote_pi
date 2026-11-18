@@ -815,6 +815,11 @@ class _Translations$cockpit$fileViewer$zh extends Translations$cockpit$fileViewe
 	@override String get source => '源代码';
 	@override String get reload => '重新加载';
 	@override String get mermaidError => '图表错误';
+	@override String get exportPdf => '下载 PDF';
+	@override String get exportPdfDialogTitle => '另存为 PDF';
+	@override String pdfSaved({required Object name}) => '已保存 ${name}';
+	@override String get openPdf => '打开';
+	@override late final _Translations$cockpit$fileViewer$pdfError$zh pdfError = _Translations$cockpit$fileViewer$pdfError$zh._(_root);
 }
 
 // Path: cockpit.workspaceSettingsDialog
@@ -1682,6 +1687,18 @@ class _Translations$theme$error$zh extends Translations$theme$error$en {
 	@override String badColor({required Object field, required Object value}) => '「${field}」处的「${value}」不是颜色。请使用 #RGB、#RRGGBB 或 #RRGGBBAA。';
 	@override String unknownBase({required Object value}) => '「extends」中的基础主题「${value}」未知。';
 	@override String get noVariants => '主题未声明任何变体。请在「variants」下添加「dark」「light」或两者。';
+}
+
+// Path: cockpit.fileViewer.pdfError
+class _Translations$cockpit$fileViewer$pdfError$zh extends Translations$cockpit$fileViewer$pdfError$en {
+	_Translations$cockpit$fileViewer$pdfError$zh._(TranslationsZh root) : this._root = root, super.internal(root);
+
+	final TranslationsZh _root; // ignore: unused_field
+
+	// Translations
+	@override String get notReady => '预览尚未就绪，请稍后再试。';
+	@override String get renderFailed => '无法为 PDF 准备文档。';
+	@override String get writeFailed => '无法创建 PDF 文件。';
 }
 
 // Path: cockpit.httpView.error
@@ -2624,6 +2641,13 @@ extension on TranslationsZh {
 			'cockpit.fileViewer.source' => '源代码',
 			'cockpit.fileViewer.reload' => '重新加载',
 			'cockpit.fileViewer.mermaidError' => '图表错误',
+			'cockpit.fileViewer.exportPdf' => '下载 PDF',
+			'cockpit.fileViewer.exportPdfDialogTitle' => '另存为 PDF',
+			'cockpit.fileViewer.pdfSaved' => ({required Object name}) => '已保存 ${name}',
+			'cockpit.fileViewer.openPdf' => '打开',
+			'cockpit.fileViewer.pdfError.notReady' => '预览尚未就绪，请稍后再试。',
+			'cockpit.fileViewer.pdfError.renderFailed' => '无法为 PDF 准备文档。',
+			'cockpit.fileViewer.pdfError.writeFailed' => '无法创建 PDF 文件。',
 			'cockpit.workspaceSettingsDialog.choosePhotoTitle' => '选择工作区照片',
 			'cockpit.workspaceSettingsDialog.title' => '工作区设置',
 			'cockpit.workspaceSettingsDialog.namePlaceholder' => '工作区名称',
@@ -2763,6 +2787,8 @@ extension on TranslationsZh {
 			'cockpit.kanbanView.emptyColumn' => '没有卡片',
 			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n, one: '1 张卡片', other: '${n} 张卡片', ), 
 			'cockpit.kanbanView.notes' => '备注',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.notesPlaceholder' => '写个备注',
 			'cockpit.kanbanView.comments' => '评论',
 			'cockpit.kanbanView.addComment' => '添加评论',
@@ -2770,8 +2796,6 @@ extension on TranslationsZh {
 			'cockpit.kanbanView.noComments' => '暂无评论',
 			'cockpit.kanbanView.closeDetail' => '关闭',
 			'cockpit.kanbanView.notABoard' => '此文件还没有 ## 列——将以 Markdown 打开。',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.startBoard' => '创建看板',
 			'cockpit.kanbanView.couldNotSave' => '无法保存看板',
 			'cockpit.kanbanView.unrecognizedBlock' => '解析器无法识别——只能整体拖动，不支持内联编辑。',
@@ -3277,6 +3301,8 @@ extension on TranslationsZh {
 			'settings.page.terminal.shellTitle' => 'Shell',
 			'settings.page.terminal.shellDesc' => '新建终端标签页打开的 shell。「+」旁的箭头仍可为单个标签页打开任意其他 shell。',
 			'settings.page.terminal.noWslMessage' => '未找到 WSL 发行版。安装一个（wsl.exe --install）并重启 Cockpit 后，它会出现在这里。',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.terminal.sectionBehavior' => '行为',
 			'settings.page.terminal.closeOnExitTitle' => 'shell 退出时关闭标签页',
 			'settings.page.terminal.closeOnExitDesc' => '当 shell 自行结束（exit、Ctrl-D）时，关闭其标签页，而不是留下一个失效的终端。',
@@ -3284,8 +3310,6 @@ extension on TranslationsZh {
 			'settings.page.appearance.themeTitle' => '主题',
 			'settings.page.appearance.themeDesc' => '应用颜色、代码高亮和终端配色。',
 			'settings.page.appearance.modeTitle' => '模式',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.appearance.modeDesc' => '使用主题的哪个变体。',
 			'settings.page.appearance.modeOnlyDark' => ({required Object theme}) => '「${theme}」只有深色变体，此项不生效。',
 			'settings.page.appearance.modeOnlyLight' => ({required Object theme}) => '「${theme}」只有浅色变体，此项不生效。',
