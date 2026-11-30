@@ -893,6 +893,11 @@ class _Translations$cockpit$fileViewer$pt_BR extends Translations$cockpit$fileVi
 	@override String get source => 'Código-fonte';
 	@override String get reload => 'Recarregar';
 	@override String get mermaidError => 'Erro no diagrama';
+	@override String get exportPdf => 'Baixar PDF';
+	@override String get exportPdfDialogTitle => 'Salvar como PDF';
+	@override String pdfSaved({required Object name}) => '${name} salvo';
+	@override String get openPdf => 'Abrir';
+	@override late final _Translations$cockpit$fileViewer$pdfError$pt_BR pdfError = _Translations$cockpit$fileViewer$pdfError$pt_BR._(_root);
 }
 
 // Path: cockpit.workspaceSettingsDialog
@@ -1767,6 +1772,18 @@ class _Translations$theme$error$pt_BR extends Translations$theme$error$en {
 	@override String badColor({required Object value, required Object field}) => '"${value}" em "${field}" não é uma cor. Use #RGB, #RRGGBB ou #RRGGBBAA.';
 	@override String unknownBase({required Object value}) => 'Tema base "${value}" desconhecido em "extends".';
 	@override String get noVariants => 'O tema não declara nenhum variant. Adicione "dark", "light" ou os dois em "variants".';
+}
+
+// Path: cockpit.fileViewer.pdfError
+class _Translations$cockpit$fileViewer$pdfError$pt_BR extends Translations$cockpit$fileViewer$pdfError$en {
+	_Translations$cockpit$fileViewer$pdfError$pt_BR._(TranslationsPtBr root) : this._root = root, super.internal(root);
+
+	final TranslationsPtBr _root; // ignore: unused_field
+
+	// Translations
+	@override String get notReady => 'A pré-visualização ainda não está pronta. Tente de novo em instantes.';
+	@override String get renderFailed => 'Não foi possível preparar o documento para o PDF.';
+	@override String get writeFailed => 'Não foi possível criar o arquivo PDF.';
 }
 
 // Path: cockpit.httpView.error
@@ -2709,6 +2726,13 @@ extension on TranslationsPtBr {
 			'cockpit.fileViewer.source' => 'Código-fonte',
 			'cockpit.fileViewer.reload' => 'Recarregar',
 			'cockpit.fileViewer.mermaidError' => 'Erro no diagrama',
+			'cockpit.fileViewer.exportPdf' => 'Baixar PDF',
+			'cockpit.fileViewer.exportPdfDialogTitle' => 'Salvar como PDF',
+			'cockpit.fileViewer.pdfSaved' => ({required Object name}) => '${name} salvo',
+			'cockpit.fileViewer.openPdf' => 'Abrir',
+			'cockpit.fileViewer.pdfError.notReady' => 'A pré-visualização ainda não está pronta. Tente de novo em instantes.',
+			'cockpit.fileViewer.pdfError.renderFailed' => 'Não foi possível preparar o documento para o PDF.',
+			'cockpit.fileViewer.pdfError.writeFailed' => 'Não foi possível criar o arquivo PDF.',
 			'cockpit.workspaceSettingsDialog.choosePhotoTitle' => 'Escolher foto do workspace',
 			'cockpit.workspaceSettingsDialog.title' => 'Configurações do workspace',
 			'cockpit.workspaceSettingsDialog.namePlaceholder' => 'Nome do workspace',
@@ -2848,6 +2872,8 @@ extension on TranslationsPtBr {
 			'cockpit.kanbanView.newCardHere' => 'Novo card aqui',
 			'cockpit.kanbanView.duplicateCard' => 'Duplicar',
 			'cockpit.kanbanView.cardLabels' => 'Marcadores',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.deleteCard' => 'Apagar card',
 			'cockpit.kanbanView.advance' => 'Passar pra próxima coluna',
 			'cockpit.kanbanView.advanceHold' => 'Mover para a próxima coluna (segurar: mover para a última)',
@@ -2855,8 +2881,6 @@ extension on TranslationsPtBr {
 			'cockpit.kanbanView.emptyColumn' => 'Sem cards',
 			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n, one: '1 card', other: '${n} cards', ), 
 			'cockpit.kanbanView.notes' => 'Nota',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.notesPlaceholder' => 'Escreva uma nota',
 			'cockpit.kanbanView.comments' => 'Comentários',
 			'cockpit.kanbanView.addComment' => 'Adicionar comentário',
@@ -3362,6 +3386,8 @@ extension on TranslationsPtBr {
 			'settings.page.storage.restartResetMessage' => 'Todos os dados do Cockpit foram apagados. Reinicie para começar do zero.',
 			'settings.page.storage.later' => 'Mais tarde',
 			'settings.page.storage.quitCockpit' => 'Sair do Cockpit',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.storage.chooseFolderDialogTitle' => 'Escolha uma pasta para os dados do Cockpit',
 			'settings.page.terminal.sectionDefaultTerminal' => 'Terminal padrão',
 			'settings.page.terminal.engineTitle' => 'Motor',
@@ -3369,8 +3395,6 @@ extension on TranslationsPtBr {
 			'settings.page.terminal.shellTitle' => 'Shell',
 			'settings.page.terminal.shellDesc' => 'Qual shell novas abas de terminal abrem. A seta ao lado do + ainda abre qualquer outro, só para aquela aba.',
 			'settings.page.terminal.noWslMessage' => 'Nenhuma distro WSL encontrada. Instale uma (wsl.exe --install) e reinicie o Cockpit para vê-la listada aqui.',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.terminal.sectionBehavior' => 'Comportamento',
 			'settings.page.terminal.closeOnExitTitle' => 'Fechar a aba quando o shell encerrar',
 			'settings.page.terminal.closeOnExitDesc' => 'Quando um shell termina sozinho (exit, Ctrl-D), fecha a aba em vez de deixar um terminal morto.',

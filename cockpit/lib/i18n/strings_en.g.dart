@@ -1905,6 +1905,20 @@ class Translations$cockpit$fileViewer$en {
 
 	/// en: 'Diagram error'
 	String get mermaidError => 'Diagram error';
+
+	/// en: 'Download PDF'
+	String get exportPdf => 'Download PDF';
+
+	/// en: 'Save as PDF'
+	String get exportPdfDialogTitle => 'Save as PDF';
+
+	/// en: 'Saved ${name}'
+	String pdfSaved({required Object name}) => 'Saved ${name}';
+
+	/// en: 'Open'
+	String get openPdf => 'Open';
+
+	late final Translations$cockpit$fileViewer$pdfError$en pdfError = Translations$cockpit$fileViewer$pdfError$en.internal(_root);
 }
 
 // Path: cockpit.workspaceSettingsDialog
@@ -3839,6 +3853,24 @@ class Translations$theme$error$en {
 	String get noVariants => 'The theme declares no variant. Add "dark", "light" or both under "variants".';
 }
 
+// Path: cockpit.fileViewer.pdfError
+class Translations$cockpit$fileViewer$pdfError$en {
+	Translations$cockpit$fileViewer$pdfError$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'The preview isn't ready yet. Try again in a moment.'
+	String get notReady => 'The preview isn\'t ready yet. Try again in a moment.';
+
+	/// en: 'Could not prepare the document for the PDF.'
+	String get renderFailed => 'Could not prepare the document for the PDF.';
+
+	/// en: 'Could not create the PDF file.'
+	String get writeFailed => 'Could not create the PDF file.';
+}
+
 // Path: cockpit.httpView.error
 class Translations$cockpit$httpView$error$en {
 	Translations$cockpit$httpView$error$en.internal(this._root);
@@ -5405,6 +5437,13 @@ extension on Translations {
 			'cockpit.fileViewer.source' => 'Source',
 			'cockpit.fileViewer.reload' => 'Reload',
 			'cockpit.fileViewer.mermaidError' => 'Diagram error',
+			'cockpit.fileViewer.exportPdf' => 'Download PDF',
+			'cockpit.fileViewer.exportPdfDialogTitle' => 'Save as PDF',
+			'cockpit.fileViewer.pdfSaved' => ({required Object name}) => 'Saved ${name}',
+			'cockpit.fileViewer.openPdf' => 'Open',
+			'cockpit.fileViewer.pdfError.notReady' => 'The preview isn\'t ready yet. Try again in a moment.',
+			'cockpit.fileViewer.pdfError.renderFailed' => 'Could not prepare the document for the PDF.',
+			'cockpit.fileViewer.pdfError.writeFailed' => 'Could not create the PDF file.',
 			'cockpit.workspaceSettingsDialog.choosePhotoTitle' => 'Choose workspace photo',
 			'cockpit.workspaceSettingsDialog.title' => 'Workspace settings',
 			'cockpit.workspaceSettingsDialog.namePlaceholder' => 'Workspace name',
@@ -5544,6 +5583,8 @@ extension on Translations {
 			'cockpit.kanbanView.newCardHere' => 'New card here',
 			'cockpit.kanbanView.duplicateCard' => 'Duplicate',
 			'cockpit.kanbanView.cardLabels' => 'Labels',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.deleteCard' => 'Delete card',
 			'cockpit.kanbanView.advance' => 'Move to next column',
 			'cockpit.kanbanView.advanceHold' => 'Move to next column (hold: move to last column)',
@@ -5551,8 +5592,6 @@ extension on Translations {
 			'cockpit.kanbanView.emptyColumn' => 'No cards',
 			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 card', other: '${n} cards', ), 
 			'cockpit.kanbanView.notes' => 'Note',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.notesPlaceholder' => 'Write a note',
 			'cockpit.kanbanView.comments' => 'Comments',
 			'cockpit.kanbanView.addComment' => 'Add comment',
@@ -6058,6 +6097,8 @@ extension on Translations {
 			'settings.page.storage.restartResetMessage' => 'All Cockpit data was cleared. Restart to start fresh.',
 			'settings.page.storage.later' => 'Later',
 			'settings.page.storage.quitCockpit' => 'Quit Cockpit',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.storage.chooseFolderDialogTitle' => 'Choose a folder for Cockpit data',
 			'settings.page.terminal.sectionDefaultTerminal' => 'Default terminal',
 			'settings.page.terminal.engineTitle' => 'Engine',
@@ -6065,8 +6106,6 @@ extension on Translations {
 			'settings.page.terminal.shellTitle' => 'Shell',
 			'settings.page.terminal.shellDesc' => 'Which shell new terminal tabs open. The arrow next to + still opens any other one, just for that tab.',
 			'settings.page.terminal.noWslMessage' => 'No WSL distros found. Install one (wsl.exe --install) and restart Cockpit to see it listed here.',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.terminal.sectionBehavior' => 'Behavior',
 			'settings.page.terminal.closeOnExitTitle' => 'Close tab when the shell exits',
 			'settings.page.terminal.closeOnExitDesc' => 'When a shell ends on its own (exit, Ctrl-D), close its tab instead of leaving a dead terminal.',

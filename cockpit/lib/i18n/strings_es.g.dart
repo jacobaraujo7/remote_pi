@@ -893,6 +893,11 @@ class _Translations$cockpit$fileViewer$es extends Translations$cockpit$fileViewe
 	@override String get source => 'Código fuente';
 	@override String get reload => 'Recargar';
 	@override String get mermaidError => 'Error en el diagrama';
+	@override String get exportPdf => 'Descargar PDF';
+	@override String get exportPdfDialogTitle => 'Guardar como PDF';
+	@override String pdfSaved({required Object name}) => '${name} guardado';
+	@override String get openPdf => 'Abrir';
+	@override late final _Translations$cockpit$fileViewer$pdfError$es pdfError = _Translations$cockpit$fileViewer$pdfError$es._(_root);
 }
 
 // Path: cockpit.workspaceSettingsDialog
@@ -1763,6 +1768,18 @@ class _Translations$theme$error$es extends Translations$theme$error$en {
 	@override String badColor({required Object value, required Object field}) => '"${value}" en "${field}" no es un color. Usa #RGB, #RRGGBB o #RRGGBBAA.';
 	@override String unknownBase({required Object value}) => 'Tema base "${value}" desconocido en "extends".';
 	@override String get noVariants => 'El tema no declara ningún variant. Añade "dark", "light" o ambos en "variants".';
+}
+
+// Path: cockpit.fileViewer.pdfError
+class _Translations$cockpit$fileViewer$pdfError$es extends Translations$cockpit$fileViewer$pdfError$en {
+	_Translations$cockpit$fileViewer$pdfError$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get notReady => 'La vista previa aún no está lista. Inténtalo de nuevo en un momento.';
+	@override String get renderFailed => 'No se pudo preparar el documento para el PDF.';
+	@override String get writeFailed => 'No se pudo crear el archivo PDF.';
 }
 
 // Path: cockpit.httpView.error
@@ -2705,6 +2722,13 @@ extension on TranslationsEs {
 			'cockpit.fileViewer.source' => 'Código fuente',
 			'cockpit.fileViewer.reload' => 'Recargar',
 			'cockpit.fileViewer.mermaidError' => 'Error en el diagrama',
+			'cockpit.fileViewer.exportPdf' => 'Descargar PDF',
+			'cockpit.fileViewer.exportPdfDialogTitle' => 'Guardar como PDF',
+			'cockpit.fileViewer.pdfSaved' => ({required Object name}) => '${name} guardado',
+			'cockpit.fileViewer.openPdf' => 'Abrir',
+			'cockpit.fileViewer.pdfError.notReady' => 'La vista previa aún no está lista. Inténtalo de nuevo en un momento.',
+			'cockpit.fileViewer.pdfError.renderFailed' => 'No se pudo preparar el documento para el PDF.',
+			'cockpit.fileViewer.pdfError.writeFailed' => 'No se pudo crear el archivo PDF.',
 			'cockpit.workspaceSettingsDialog.choosePhotoTitle' => 'Elegir foto del workspace',
 			'cockpit.workspaceSettingsDialog.title' => 'Configuración del workspace',
 			'cockpit.workspaceSettingsDialog.namePlaceholder' => 'Nombre del workspace',
@@ -2844,6 +2868,8 @@ extension on TranslationsEs {
 			'cockpit.kanbanView.advance' => 'Pasar a la siguiente columna',
 			'cockpit.kanbanView.advanceHold' => 'Mover a la siguiente columna (mantener: mover a la última)',
 			'cockpit.kanbanView.advanceBack' => 'Volver una columna',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.emptyColumn' => 'Sin tarjetas',
 			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '1 tarjeta', other: '${n} tarjetas', ), 
 			'cockpit.kanbanView.notes' => 'Nota',
@@ -2851,8 +2877,6 @@ extension on TranslationsEs {
 			'cockpit.kanbanView.comments' => 'Comentarios',
 			'cockpit.kanbanView.addComment' => 'Añadir comentario',
 			'cockpit.kanbanView.commentPlaceholder' => 'Escribe un comentario',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.noComments' => 'Aún no hay comentarios',
 			'cockpit.kanbanView.closeDetail' => 'Cerrar',
 			'cockpit.kanbanView.notABoard' => 'Este archivo aún no tiene columnas ## — se abre como markdown.',
@@ -3358,6 +3382,8 @@ extension on TranslationsEs {
 			'settings.page.terminal.sectionDefaultTerminal' => 'Terminal predeterminado',
 			'settings.page.terminal.engineTitle' => 'Motor',
 			'settings.page.terminal.engineDesc' => 'Usado por nuevas pestañas de terminal y buffers de salida de tasks. Las pestañas abiertas mantienen su motor actual.',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.terminal.shellTitle' => 'Shell',
 			'settings.page.terminal.shellDesc' => 'Qué shell abren las nuevas pestañas de terminal. La flecha junto al + sigue abriendo cualquier otro, solo para esa pestaña.',
 			'settings.page.terminal.noWslMessage' => 'No se encontraron distros de WSL. Instala una (wsl.exe --install) y reinicia Cockpit para verla listada aquí.',
@@ -3365,8 +3391,6 @@ extension on TranslationsEs {
 			'settings.page.terminal.closeOnExitTitle' => 'Cerrar la pestaña cuando el shell termine',
 			'settings.page.terminal.closeOnExitDesc' => 'Cuando un shell termina por sí solo (exit, Ctrl-D), cierra su pestaña en lugar de dejar un terminal muerto.',
 			'settings.page.appearance.sectionTheme' => 'Tema',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.appearance.themeTitle' => 'Tema',
 			'settings.page.appearance.themeDesc' => 'Colores de la app, resaltado de código y paleta del terminal.',
 			'settings.page.appearance.modeTitle' => 'Modo',
