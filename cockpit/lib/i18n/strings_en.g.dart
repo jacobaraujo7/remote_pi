@@ -868,6 +868,9 @@ class Translations$core$menu$en {
 	/// en: 'New File'
 	String get newFile => 'New File';
 
+	/// en: 'Close Tab'
+	String get closeTab => 'Close Tab';
+
 	/// en: 'Open Workspace'
 	String get openWorkspace => 'Open Workspace';
 
@@ -972,6 +975,18 @@ class Translations$cockpit$confirmDialog$en {
 
 	/// en: 'Save & close'
 	String get saveAndClose => 'Save & close';
+
+	/// en: 'Close terminal?'
+	String get closeTerminalTitle => 'Close terminal?';
+
+	/// en: 'An agent is running in this terminal. Close it anyway?'
+	String get closeTerminalMessage => 'An agent is running in this terminal. Close it anyway?';
+
+	/// en: 'Don't ask again'
+	String get doNotAskAgain => 'Don\'t ask again';
+
+	/// en: 'Close'
+	String get close => 'Close';
 }
 
 // Path: cockpit.neovim
@@ -4615,6 +4630,12 @@ class Translations$settings$page$terminal$en {
 
 	/// en: 'When a shell ends on its own (exit, Ctrl-D), close its tab instead of leaving a dead terminal.'
 	String get closeOnExitDesc => 'When a shell ends on its own (exit, Ctrl-D), close its tab instead of leaving a dead terminal.';
+
+	/// en: 'Confirm before closing terminal'
+	String get confirmCloseTerminalTitle => 'Confirm before closing terminal';
+
+	/// en: 'Ask before closing a terminal tab while an agent (Claude, Codex, Pi) is running in it.'
+	String get confirmCloseTerminalDesc => 'Ask before closing a terminal tab while an agent (Claude, Codex, Pi) is running in it.';
 }
 
 // Path: settings.page.appearance
@@ -5071,6 +5092,7 @@ extension on Translations {
 			'core.menu.file' => 'File',
 			'core.menu.newTerminal' => 'New Terminal',
 			'core.menu.newFile' => 'New File',
+			'core.menu.closeTab' => 'Close Tab',
 			'core.menu.openWorkspace' => 'Open Workspace',
 			'core.menu.goToFile' => 'Go to File…',
 			'core.menu.save' => 'Save',
@@ -5126,6 +5148,10 @@ extension on Translations {
 			'cockpit.confirmDialog.unsavedChangesMessage' => ({required Object fileName}) => '“${fileName}” has unsaved changes. Save them before closing?',
 			'cockpit.confirmDialog.dontSave' => 'Don\'t save',
 			'cockpit.confirmDialog.saveAndClose' => 'Save & close',
+			'cockpit.confirmDialog.closeTerminalTitle' => 'Close terminal?',
+			'cockpit.confirmDialog.closeTerminalMessage' => 'An agent is running in this terminal. Close it anyway?',
+			'cockpit.confirmDialog.doNotAskAgain' => 'Don\'t ask again',
+			'cockpit.confirmDialog.close' => 'Close',
 			'cockpit.neovim.unavailable' => 'Neovim is not available. Opening in Cockpit instead.',
 			'cockpit.neovim.openFailed' => 'Could not reach Neovim. Opening in Cockpit instead.',
 			'cockpit.neovim.unsavedTitle' => 'Unsaved Neovim buffers',
@@ -5585,6 +5611,8 @@ extension on Translations {
 			'cockpit.dbMongoView.docCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 doc', other: '${n} docs', ), 
 			'cockpit.dbMongoView.refresh' => 'Refresh',
 			'cockpit.dbMongoView.insertDocument' => 'Insert document',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.dbMongoView.noDocuments' => 'No documents in this collection.',
 			'cockpit.dbMongoView.noDocumentsMatch' => 'No documents match this filter.',
 			'cockpit.dbMongoView.loadMore' => 'Load more',
@@ -6070,6 +6098,8 @@ extension on Translations {
 			'settings.page.terminal.sectionBehavior' => 'Behavior',
 			'settings.page.terminal.closeOnExitTitle' => 'Close tab when the shell exits',
 			'settings.page.terminal.closeOnExitDesc' => 'When a shell ends on its own (exit, Ctrl-D), close its tab instead of leaving a dead terminal.',
+			'settings.page.terminal.confirmCloseTerminalTitle' => 'Confirm before closing terminal',
+			'settings.page.terminal.confirmCloseTerminalDesc' => 'Ask before closing a terminal tab while an agent (Claude, Codex, Pi) is running in it.',
 			'settings.page.appearance.sectionTheme' => 'Theme',
 			'settings.page.appearance.themeTitle' => 'Theme',
 			'settings.page.appearance.themeDesc' => 'App colors, code highlighting and terminal palette.',
@@ -6174,6 +6204,8 @@ extension on Translations {
 			'settings.page.automations.modelAuto' => 'Auto',
 			'settings.page.automations.modelSearch' => ({required Object count}) => 'Search among ${count} models…',
 			'settings.page.automations.modelAutoRouted' => 'This harness routes the model automatically.',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.automations.modelAccountOnly' => 'Only models your account can use are listed.',
 			'settings.page.automations.generateFromSourceControl' => 'Generate from Source Control',
 			'settings.page.automations.generateFromSourceControlDescription' => 'Cockpit sends only the selected diff and recent commit subjects. Common credential patterns and sensitive files are redacted before the harness runs.',
