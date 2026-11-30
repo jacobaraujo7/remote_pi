@@ -232,6 +232,7 @@ class _CockpitPageState extends State<CockpitPage> {
     // foco, então pega mesmo com um terminal focado. Ver [_handlePaneNavKey].
     HardwareKeyboard.instance.addHandler(_handlePaneNavKey);
     HardwareKeyboard.instance.addHandler(_realmKeyHandler);
+    HardwareKeyboard.instance.addHandler(_newTabKeyHandler);
     // Mantém os overrides de comando do LSP (tela "Language") em sync com o pool:
     // empurra o estado atual e re-empurra a cada mudança das Configurações.
     _settings = context.read<SettingsController>()
@@ -417,6 +418,7 @@ class _CockpitPageState extends State<CockpitPage> {
       return (
         discovery: RemoteTaskDiscovery(
           () => _vm.remoteHosts.fileServiceFor(host),
+          hostId: host.id,
         ),
         runner: runner,
       );
@@ -619,6 +621,7 @@ class _CockpitPageState extends State<CockpitPage> {
     _remoteTaskCtx.clear();
     HardwareKeyboard.instance.removeHandler(_handlePaneNavKey);
     HardwareKeyboard.instance.removeHandler(_realmKeyHandler);
+    HardwareKeyboard.instance.removeHandler(_newTabKeyHandler);
     _settings?.removeListener(_syncLspCommands);
     _settings?.removeListener(_syncNotifications);
     _settings?.removeListener(_syncCockpit);
@@ -713,6 +716,29 @@ class _CockpitPageState extends State<CockpitPage> {
       return false;
     }
     unawaited(_vm.cycleRealm(keys.isShiftPressed ? -1 : 1));
+    return true;
+  }
+
+  /// Ctrl+T no Windows/Linux: abre nova aba de terminal na pane focada.
+  /// No macOS o menu nativo (PlatformMenuBar) intercepta ⌘T no nível do SO
+  /// antes do foco do terminal; no Windows/Linux o terminal engole Ctrl+T
+  /// como caractere de controle ASCII 0x14 (transpose-chars do readline)
+  /// antes que o CallbackShortcuts ancestral receba a tecla.
+  /// Este handler global do HardwareKeyboard intercepta antes da distribuição por foco.
+  bool _newTabKeyHandler(KeyEvent event) {
+    if (Platform.isMacOS) return false;
+    if (event is! KeyDownEvent) return false;
+    if (event.logicalKey != LogicalKeyboardKey.keyT) return false;
+    final keys = HardwareKeyboard.instance;
+    if (!keys.isControlPressed ||
+        keys.isAltPressed ||
+        keys.isShiftPressed ||
+        keys.isMetaPressed) {
+      return false;
+    }
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return false;
+    if (_vm.selectedProject == null) return false;
+    _vm.newTerminalForFocusedTab();
     return true;
   }
 
@@ -949,6 +975,8 @@ class _RailPanel extends StatelessWidget {
               pullProject(context, project, rootPath),
           onPush: (project, rootPath) =>
               pushProject(context, project, rootPath),
+          onSwitchBranch: (project, rootPath) =>
+              switchBranch(context, project, rootPath),
           onReorder: (moved, target, before) =>
               vm.reorderWorkspace(moved, target, before: before),
           onOpenSettings: () => context.pushNamed(RoutePaths.settings),
@@ -1226,18 +1254,39 @@ class _TreePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<CockpitViewModel>();
-    final configuredHarnessId = context
-        .watch<SettingsController>()
-        .settings
-        .automationHarnessId;
+    final searchProjectId = vm.selectedProjectId;
+    final panelSettings = context
+        .select<
+          SettingsController,
+          ({
+            HarnessKind? harness,
+            bool nesting,
+            bool autoExpand,
+            Map<String, String> patterns,
+          })
+        >((controller) {
+          final settings = controller.settings;
+          return (
+            harness: settings.automationHarnessId,
+            nesting: settings.fileNestingEnabled,
+            autoExpand: settings.fileNestingAutoExpand,
+            patterns: settings.fileNestingPatterns,
+          );
+        });
+    final configuredHarnessId = panelSettings.harness;
     return Stack(
       children: [
         FileTreePanel(
-          // Pasta do workspace; reseta ao trocar de workspace.
-          key: ValueKey(vm.treeRootPath),
+          // Reset filesystem-local state, restoring navigation by stable project ID.
+          key: ValueKey((vm.selectedProjectId, vm.treeRootPath)),
+          activePanel: vm.sidebarPanel,
+          onPanelChanged: vm.setSidebarPanel,
           width: treeWidth,
           rootPath: vm.treeRootPath,
           sourceControlViewMode: sourceControlViewMode,
+          fileNestingEnabled: panelSettings.nesting,
+          fileNestingAutoExpand: panelSettings.autoExpand,
+          fileNestingPatterns: panelSettings.patterns,
           onSourceControlViewModeChanged: context
               .read<SettingsController>()
               .setSourceControlViewMode,
@@ -1276,6 +1325,8 @@ class _TreePanel extends StatelessWidget {
           revision: vm.fileTreeRevision,
           selectedPath: vm.selectedFileInTree,
           listChildren: vm.listChildren,
+          loadDotnetSolution: vm.loadDotnetSolution,
+          watchSolutionFile: vm.watchSolutionFile,
           gitStatusOf: vm.gitStatusForPath,
           onOpenFile: (path) {
             vm.openFile(path, isPreview: false);
@@ -1368,8 +1419,9 @@ class _TreePanel extends StatelessWidget {
               ? null
               : ContentSearchPanel(
                   fill: true,
-                  search: vm.searchContent,
-                  onOpenResult: vm.openSearchResult,
+                  controller: vm.searchStateFor(vm.selectedProject!.id),
+                  onOpenResult: (relative, line) =>
+                      vm.openSearchResultIn(searchProjectId!, relative, line),
                   focusSignal: searchFocusSignal,
                 ),
           searchFocusSignal: searchFocusSignal,
@@ -1406,10 +1458,14 @@ class _TreePanel extends StatelessWidget {
           tasksPanel: vm.selectedProject == null
               ? null
               : TasksPanel(
+                  workspaceId: vm.selectedProjectId,
                   // Remoto: a raiz é a pasta do host
                   // (treeRootPath = remotePath); local usa o
                   // path do projeto.
                   cwd: vm.treeRootPath,
+                  sourceWorkspaceCwd: vm.selectedProject!.isRemoteTerminal
+                      ? null
+                      : vm.projectById(vm.selectedProject!.parentId)?.path,
                   activeFile: vm.selectedFileInTree ?? '',
                   listHeight: tasksHeight,
                   onResizeDelta: onTasksResize,

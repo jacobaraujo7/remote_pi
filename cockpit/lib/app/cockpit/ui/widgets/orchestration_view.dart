@@ -1,15 +1,17 @@
 import 'dart:async';
+
 import '../../../core/domain/entities/harness.dart';
 import '../../../core/domain/result.dart';
 import '../../../core/ui/widgets/app_menu.dart';
 import '../../../core/ui/widgets/app_tooltip.dart';
 import '../../../core/ui/widgets/hover_tap.dart';
 import '../services/orchestration_live_sessions.dart';
+
 import 'package:flutter_modular/flutter_modular.dart';
-import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:path/path.dart' as path;
+
 import '../../domain/entities/workspace_graph.dart';
 import '../../domain/entities/orchestration_presentation.dart';
 import '../../domain/contracts/process_metrics_provider.dart';
@@ -24,6 +26,9 @@ import '../../../../i18n/strings.g.dart';
 import 'workspace_box_list.dart';
 import 'workspace_box_inspector.dart';
 import 'workspace_graph_view.dart';
+import 'handoff_clipboard_feedback.dart';
+
+import 'package:cockpit/app/core/utils/text_clipboard.dart';
 
 /// A document owns its overview (list or graph) and a terminal that appears
 /// only while a definition is selected. No toolbar: the file path, the legend,
@@ -90,10 +95,11 @@ class _OrchestrationViewState extends State<OrchestrationView> {
   @override
   void didUpdateWidget(covariant OrchestrationView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    widget.session.setPresentationActive(
-      widget.active && widget.focused,
-      visible: widget.active,
-    );
+    if (oldWidget.session != widget.session ||
+        oldWidget.active != widget.active ||
+        oldWidget.focused != widget.focused) {
+      _schedulePresentationActivity();
+    }
     if (oldWidget.session != widget.session ||
         oldWidget.active != widget.active) {
       _live?.dispose();
@@ -109,12 +115,22 @@ class _OrchestrationViewState extends State<OrchestrationView> {
   @override
   void initState() {
     super.initState();
-    widget.session.setPresentationActive(
-      widget.active && widget.focused,
-      visible: widget.active,
-    );
+    _schedulePresentationActivity();
     _timer = Timer.periodic(const Duration(seconds: 10), (_) => _refresh());
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+  }
+
+  void _schedulePresentationActivity() {
+    final session = widget.session;
+    // setActive notifies the context. During build that would dirty an
+    // already-built ListenableBuilder in the same frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.session != session) return;
+      session.setPresentationActive(
+        widget.active && widget.focused,
+        visible: widget.active,
+      );
+    });
   }
 
   Future<void> _refresh() async {
@@ -183,6 +199,20 @@ class _OrchestrationViewState extends State<OrchestrationView> {
           ? null
           : _metrics[GraphTelemetryService.keyFor(t)]?.contextPercent,
     );
+  }
+
+  Future<void> _newTerminal() async {
+    final session = widget.session;
+    final vm = session.context;
+    final result = await vm.newTerminal();
+    if (!mounted || widget.session != session || session.disposed) return;
+    switch (result) {
+      case Success(:final value):
+        final box = vm.graphBoxForTab(value);
+        if (box != null) vm.selectWorkspaceBox(box.id, configure: true);
+      case Failure(:final error):
+        session.controller.reportError(error);
+    }
   }
 
   /// The configuration is a centered dialog; `inspectorOpen` in the
@@ -350,7 +380,7 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                         onNewTerminal:
                             controller.busy || vm.selectedRemoteDisconnected
                             ? null
-                            : () => vm.newTerminal(),
+                            : _newTerminal,
                       ),
                       WorkspaceGraphView(
                         active:
@@ -370,7 +400,7 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                         onNewTerminal:
                             controller.busy || vm.selectedRemoteDisconnected
                             ? null
-                            : () => vm.newTerminal(),
+                            : _newTerminal,
                         onExit: () =>
                             vm.setWorkspaceView(OrchestrationViewMode.boxes),
                         onOpenTab: (id) {
@@ -567,7 +597,10 @@ class _TerminalBox extends StatelessWidget {
       case 'configure':
         onConfigure();
       case 'copyRole':
-        await Clipboard.setData(ClipboardData(text: box.role));
+        await TextClipboardService.instance.write(
+          box.role,
+          operation: 'orchestration_view',
+        );
       case 'shell':
         await report(vm.openBoxShell(box.id));
       case 'cli':
@@ -622,8 +655,15 @@ class _TerminalBox extends StatelessWidget {
     if (summary == null || summary.isEmpty || session.disposed) return;
     final result = await vm.startGraphHandoff(box.id);
     switch (result) {
-      case Success():
-        await Clipboard.setData(ClipboardData(text: summary));
+      case Success(:final value):
+        if (!context.mounted || session.disposed) return;
+        await showHandoffClipboardFeedback(
+          context,
+          sessionId: value,
+          summary: summary,
+          operation: 'orchestration_view',
+          confirmCopied: false,
+        );
       case Failure(:final error):
         if (!session.disposed) session.controller.reportError(error);
     }
