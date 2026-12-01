@@ -816,6 +816,7 @@ function _refreshFooter(ctx?: { ui?: { setStatus?: unknown; setTitle?: unknown }
       devicePaired: _anyPeerActive() ? _peerShort : undefined,
       hasPairings: _hasGlobalPairings,
       agentName: _meshNode?.name(),
+      relayConnecting: _state !== "idle" && _relay === null,
     };
     updateFooter(
       { ui: { setStatus: ui.setStatus.bind(ui), setTitle: ui.setTitle.bind(ui) } },
@@ -1582,6 +1583,54 @@ async function _attemptReconnect(
   _emitRelayState();
 }
 
+/**
+ * Can the relay still be repaired in place (no socket, but an identity + URL
+ * to retry with)? `_state` stays `"started"` after an unexpected close while
+ * `_relay` is null, which is the state both the backoff loop and the manual
+ * retry below operate on.
+ */
+function _canRetryRelayInPlace(): boolean {
+  return _state !== "idle" && _relay === null && !!_cachedEd25519 && !!_relayUrl;
+}
+
+/**
+ * Retry the relay right now instead of waiting for the backoff tick.
+ *
+ * Why this exists: after a drop, `_onRelayClose` leaves the process in
+ * `started` with `_relay === null` and hands recovery to a timed backoff. That
+ * loop can stop without notice (a rejected candidate whose lifecycle moved, a
+ * lost timer, a wedged socket), and nothing else ever retried — `/remote-pi`
+ * saw `_state !== "idle"` and skipped `_cmdStart`, so the only recovery was
+ * restarting Pi. A user-typed `/remote-pi` is the explicit "make it work"
+ * gesture: run the attempt now, and leave the loop in charge if it fails
+ * (both `_attemptReconnect` and `_scheduleReconnect` re-arm themselves).
+ */
+async function _retryRelayNow(
+  ctx: Pick<ExtensionContext, "ui" | "cwd">,
+): Promise<void> {
+  if (_relay !== null) return;
+  if (!_canRetryRelayInPlace()) {
+    // No cached identity/url to retry with (bootstrap never completed or a
+    // full teardown ran). Drop the half-state and build a fresh candidate;
+    // `_cmdStart` reports its own outcome, so no status line is needed here.
+    _goIdle();
+    await _cmdStart(ctx);
+    return;
+  }
+  const url = _relayUrl!;
+  if (_reconnectTimer !== null) {
+    clearTimeout(_reconnectTimer);
+    _reconnectTimer = null;
+  }
+  _reconnectAttempt = 0;
+  ctx.ui.notify(`[remote-pi] Retrying relay ${url} now…`, "info");
+  await _attemptReconnect(_relayLifecycleGeneration, url);
+  // _attemptReconnect re-schedules itself on failure (state stays "started"),
+  // so the two outcomes are "connected" and "still retrying" — never silent.
+  _cmdStatus(ctx);
+  _refreshFooter(ctx);
+}
+
 // ── Relay state event + transparent control channel (Cockpit toggle) ─────────
 
 /** Current relay connectivity, derived from `_state` + `_relay`. */
@@ -1667,7 +1716,9 @@ export async function _handleControl(cmd: string): Promise<void> {
   }
   switch (cmd) {
     case "relay:on":
-      if (_getState() === "idle") await _cmdStart(_controlCtx());
+      // `_cmdStart` also covers the wanted-but-not-connected case (it retries
+      // the socket in place instead of refusing with "Already started.").
+      if (_relay === null) await _cmdStart(_controlCtx());
       _emitRelayState(true);
       return;
     case "relay:off":
@@ -1679,7 +1730,9 @@ export async function _handleControl(cmd: string): Promise<void> {
       _emitRelayState(true);
       return;
     case "relay:toggle":
-      if (_getState() === "idle") await _cmdStart(_controlCtx());
+      // A socket-less candidate reads as "reconnecting" to the user, so the
+      // button's next press means "get it up", not "tear the intent down".
+      if (_relay === null) await _cmdStart(_controlCtx());
       else _goIdle("peer_stop");
       _emitRelayState(true);
       return;
@@ -2514,7 +2567,7 @@ const extension: ExtensionFactory = (pi: ExtensionAPI): void => {
         .map((o) => ({ value: o, label: o }));
     },
     handler: async (args, ctx) => {
-      _lastCtx = ctx;
+      _beginCommand(ctx);
       const sub = args.trim();
       if      (sub === "")                       { await _cmdRoot(ctx); }
       else if (sub === "setup")                  { await _cmdSetup(ctx); }
@@ -2546,51 +2599,51 @@ const extension: ExtensionFactory = (pi: ExtensionAPI): void => {
   // Nested registrations (one entry per public action). The flat handler
   // above already routes `/remote-pi <sub>` — these exist for the SDK's
   // command palette and slash-autocomplete in some UI modes.
-  pi.registerCommand("remote-pi setup",    { description: "Run the setup wizard and update local config", handler: async (_, ctx) => { _lastCtx = ctx; await _cmdSetup(ctx); } });
-  pi.registerCommand("remote-pi status",   { description: "Show local mesh + relay status", handler: async (_, ctx) => { _lastCtx = ctx; _cmdStatus(ctx); } });
-  pi.registerCommand("remote-pi stop",     { description: "Stop everything (leave local mesh + disconnect relay)", handler: async (_, ctx) => { _lastCtx = ctx; await _cmdStop(ctx); } });
-  pi.registerCommand("remote-pi pair",     { description: "Show a QR code to pair a new mobile device (optional: --ttl <seconds>)", handler: async (args, ctx) => { _lastCtx = ctx; await _cmdPair(ctx, args.trim()); } });
-  pi.registerCommand("remote-pi devices",  { description: "List paired mobile devices", handler: async (_, ctx) => { _lastCtx = ctx; await _cmdList(ctx); } });
-  pi.registerCommand("remote-pi rename",  { description: "Rename this agent in the current session (updates mesh + relay room)", handler: async (args, ctx) => { _lastCtx = ctx; await _renameAgent(args.trim()); } });
+  pi.registerCommand("remote-pi setup",    { description: "Run the setup wizard and update local config", handler: async (_, ctx) => { _beginCommand(ctx); await _cmdSetup(ctx); } });
+  pi.registerCommand("remote-pi status",   { description: "Show local mesh + relay status", handler: async (_, ctx) => { _beginCommand(ctx); _cmdStatus(ctx); } });
+  pi.registerCommand("remote-pi stop",     { description: "Stop everything (leave local mesh + disconnect relay)", handler: async (_, ctx) => { _beginCommand(ctx); await _cmdStop(ctx); } });
+  pi.registerCommand("remote-pi pair",     { description: "Show a QR code to pair a new mobile device (optional: --ttl <seconds>)", handler: async (args, ctx) => { _beginCommand(ctx); await _cmdPair(ctx, args.trim()); } });
+  pi.registerCommand("remote-pi devices",  { description: "List paired mobile devices", handler: async (_, ctx) => { _beginCommand(ctx); await _cmdList(ctx); } });
+  pi.registerCommand("remote-pi rename",  { description: "Rename this agent in the current session (updates mesh + relay room)", handler: async (args, ctx) => { _beginCommand(ctx); await _renameAgent(args.trim()); } });
   pi.registerCommand("remote-pi revoke", {
     description: "Revoke a paired device by its shortid",
     getArgumentCompletions: async (prefix) => _shortidCompletions(prefix),
-    handler: async (args, ctx) => { _lastCtx = ctx; await _cmdRevoke(args.trim(), ctx); },
+    handler: async (args, ctx) => { _beginCommand(ctx); await _cmdRevoke(args.trim(), ctx); },
   });
-  pi.registerCommand("remote-pi set-relay", { description: "Persist a new relay URL to user config", handler: async (args, ctx) => { _lastCtx = ctx; _cmdSetRelay(args.trim(), ctx); } });
-  pi.registerCommand("remote-pi config", { description: "Show the effective relay URL and where it came from", handler: async (_, ctx) => { _lastCtx = ctx; _cmdConfig(ctx); } });
-  pi.registerCommand("remote-pi relay", { description: "Relay control: start | stop | status | url <http(s) url> (no arg toggles)", handler: async (args, ctx) => { _lastCtx = ctx; await _cmdRelay(args.trim(), ctx); } });
+  pi.registerCommand("remote-pi set-relay", { description: "Persist a new relay URL to user config", handler: async (args, ctx) => { _beginCommand(ctx); _cmdSetRelay(args.trim(), ctx); } });
+  pi.registerCommand("remote-pi config", { description: "Show the effective relay URL and where it came from", handler: async (_, ctx) => { _beginCommand(ctx); _cmdConfig(ctx); } });
+  pi.registerCommand("remote-pi relay", { description: "Relay control: start | stop | status | url <http(s) url> (no arg toggles)", handler: async (args, ctx) => { _beginCommand(ctx); await _cmdRelay(args.trim(), ctx); } });
 
   // Plan/25 Wave D
   pi.registerCommand("remote-pi peers", {
     description: "List local + cross-PC mesh peers, grouped by PC label",
-    handler: async (_, ctx) => { _lastCtx = ctx; await _cmdPeers(ctx); },
+    handler: async (_, ctx) => { _beginCommand(ctx); await _cmdPeers(ctx); },
   });
 
   // Daemon registry (plan/26 Wave 1) — create + remove. start/stop/send/
   // status/install/uninstall come in later waves with the supervisor.
   pi.registerCommand("remote-pi create", {
     description: "Register a folder as a daemon and start it (when the supervisor is running)",
-    handler: async (args, ctx) => { _lastCtx = ctx; await _cmdCreate(args.trim(), ctx); },
+    handler: async (args, ctx) => { _beginCommand(ctx); await _cmdCreate(args.trim(), ctx); },
   });
   pi.registerCommand("remote-pi remove", {
     description: "Stop + unregister a daemon by id (local config is preserved)",
-    handler: async (args, ctx) => { _lastCtx = ctx; await _cmdRemove(args.trim(), ctx); },
+    handler: async (args, ctx) => { _beginCommand(ctx); await _cmdRemove(args.trim(), ctx); },
   });
 
   // Fleet ops via the supervisor (plan/26 W2). `/remote-pi stop` stays as
   // local stop — fleet stop is `/remote-pi daemon stop`.
-  pi.registerCommand("remote-pi daemons",        { description: "List registered daemons + state", handler: async (_, ctx) => { _lastCtx = ctx; await _cmdDaemonsList(ctx); } });
-  pi.registerCommand("remote-pi daemon start",   { description: "Start daemons: all, or one by id (`daemon start <id>`)", handler: async (args, ctx) => { _lastCtx = ctx; await _cmdDaemonStart(ctx, args.trim() || undefined); } });
-  pi.registerCommand("remote-pi daemon stop",    { description: "Stop daemons: all, or one by id (`daemon stop <id>`)", handler: async (args, ctx) => { _lastCtx = ctx; await _cmdDaemonStop(ctx, args.trim() || undefined); } });
-  pi.registerCommand("remote-pi daemon restart", { description: "Restart daemons: all, or one by id (`daemon restart <id>`)", handler: async (args, ctx) => { _lastCtx = ctx; await _cmdDaemonRestart(ctx, args.trim() || undefined); } });
-  pi.registerCommand("remote-pi daemon status",  { description: "Show fleet runtime status (pid, uptime, restarts)", handler: async (_, ctx) => { _lastCtx = ctx; await _cmdDaemonStatus(ctx); } });
-  pi.registerCommand("remote-pi daemon send",    { description: "Send a prompt to a daemon: `daemon send <id> \"<text>\"`", handler: async (args, ctx) => { _lastCtx = ctx; await _cmdDaemonSend(args.trim(), ctx); } });
-  pi.registerCommand("remote-pi cron",           { description: "Schedule recurring prompts to daemons: `cron <add|list|remove|enable|disable|run|log>`", handler: async (args, ctx) => { _lastCtx = ctx; await _cmdCron(args.trim(), ctx); } });
+  pi.registerCommand("remote-pi daemons",        { description: "List registered daemons + state", handler: async (_, ctx) => { _beginCommand(ctx); await _cmdDaemonsList(ctx); } });
+  pi.registerCommand("remote-pi daemon start",   { description: "Start daemons: all, or one by id (`daemon start <id>`)", handler: async (args, ctx) => { _beginCommand(ctx); await _cmdDaemonStart(ctx, args.trim() || undefined); } });
+  pi.registerCommand("remote-pi daemon stop",    { description: "Stop daemons: all, or one by id (`daemon stop <id>`)", handler: async (args, ctx) => { _beginCommand(ctx); await _cmdDaemonStop(ctx, args.trim() || undefined); } });
+  pi.registerCommand("remote-pi daemon restart", { description: "Restart daemons: all, or one by id (`daemon restart <id>`)", handler: async (args, ctx) => { _beginCommand(ctx); await _cmdDaemonRestart(ctx, args.trim() || undefined); } });
+  pi.registerCommand("remote-pi daemon status",  { description: "Show fleet runtime status (pid, uptime, restarts)", handler: async (_, ctx) => { _beginCommand(ctx); await _cmdDaemonStatus(ctx); } });
+  pi.registerCommand("remote-pi daemon send",    { description: "Send a prompt to a daemon: `daemon send <id> \"<text>\"`", handler: async (args, ctx) => { _beginCommand(ctx); await _cmdDaemonSend(args.trim(), ctx); } });
+  pi.registerCommand("remote-pi cron",           { description: "Schedule recurring prompts to daemons: `cron <add|list|remove|enable|disable|run|log>`", handler: async (args, ctx) => { _beginCommand(ctx); await _cmdCron(args.trim(), ctx); } });
 
   // Service install / uninstall (plan/26 W3)
-  pi.registerCommand("remote-pi install",   { description: "Install pi-supervisord as a system service + link the remote-pi CLI (systemd/launchd/Task Scheduler; Windows prompts for admin)", handler: async (_, ctx) => { _lastCtx = ctx; _cmdInstall(ctx, { linkCli: true }); } });
-  pi.registerCommand("remote-pi uninstall", { description: "Remove the pi-supervisord system service + the CLI shims (daemons registry preserved; Windows prompts for admin)", handler: async (_, ctx) => { _lastCtx = ctx; _cmdUninstall(ctx, { linkCli: true }); } });
+  pi.registerCommand("remote-pi install",   { description: "Install pi-supervisord as a system service + link the remote-pi CLI (systemd/launchd/Task Scheduler; Windows prompts for admin)", handler: async (_, ctx) => { _beginCommand(ctx); _cmdInstall(ctx, { linkCli: true }); } });
+  pi.registerCommand("remote-pi uninstall", { description: "Remove the pi-supervisord system service + the CLI shims (daemons registry preserved; Windows prompts for admin)", handler: async (_, ctx) => { _beginCommand(ctx); _cmdUninstall(ctx, { linkCli: true }); } });
 
   // Auto-init now runs from the session_start handler (above), AFTER the
   // SDK calls bindCore(). The original setTimeout(0) here fired before bindCore
@@ -2604,6 +2657,24 @@ const extension: ExtensionFactory = (pi: ExtensionAPI): void => {
 export default extension;
 
 // ── Command implementations ───────────────────────────────────────────────────
+
+/**
+ * Entry bookkeeping shared by every `/remote-pi …` handler.
+ *
+ * Everything else in this module treats `_disposed` as "this instance's session
+ * is gone, silence its continuations" — that guard is what keeps a replaced
+ * session's async work from resurrecting a relay. But a *user-typed command* is
+ * proof that the session is live, and on a module-reuse host a previous
+ * `session_shutdown` can leave `_disposed` set with no replacement
+ * `session_start` re-arming it. In that state every command returned silently:
+ * `/remote-pi` did nothing at all (no output, no status line), `/remote-pi
+ * status` still answered "Relay: off — run /remote-pi to start", and only
+ * quitting and restarting Pi recovered. Re-arm on explicit invocation.
+ */
+function _beginCommand(ctx: Pick<ExtensionContext, "ui">): void {
+  _lastCtx = ctx as typeof _lastCtx;
+  if (_disposed) _disposed = false;
+}
 
 /**
  * `/remote-pi status` — full state snapshot. Two lines: local mesh + relay.
@@ -2628,6 +2699,15 @@ function _cmdStatus(ctx: Pick<ExtensionContext, "ui">): void {
   let relayLine: string;
   if (_state === "idle") {
     relayLine = `⚪ Relay: off (${relayUrl}) — run /remote-pi to start`;
+  } else if (_relay === null) {
+    // The relay is *wanted* but no socket is up: the reconnect loop owns the
+    // recovery. Reporting 🟢 here was a lie — after the loop died (or a WS
+    // never came up) status claimed "on, waiting for an app to connect" while
+    // nothing was connected, and only a Pi restart recovered.
+    const next = _reconnectTimer !== null
+      ? `, next attempt in ~${Math.round(RECONNECT_BACKOFFS_MS[Math.min(_reconnectAttempt, RECONNECT_BACKOFFS_MS.length - 1)]! / 1000)}s`
+      : "";
+    relayLine = `🟡 Relay: reconnecting — no socket (${relayUrl})${next}. Run /remote-pi to retry now`;
   } else if (_activePeers.size > 0) {
     const count = _activePeers.size;
     const shortids = [..._activePeers.keys()].map((peerId) => peerId.slice(0, 8)).join(", ");
@@ -2680,10 +2760,22 @@ async function _cmdRoot(
   ctx: Pick<ExtensionContext, "ui" | "cwd">,
   restartAuthority?: RootRestartAuthority,
 ): Promise<void> {
+  // A user-typed command belongs to the session that is live RIGHT NOW. On a
+  // module-reuse host a previous `session_shutdown` sets `_disposed = true`
+  // and only the *replacement* session_start re-arms it; when that re-arm never
+  // happens the instance stays disposed for the rest of the process and every
+  // command returned silently — the "plugin says run /remote-pi but the command
+  // never works, restarting Pi fixes it" report. An explicit invocation is
+  // exactly the proof that this session is live, so re-arm instead of no-op.
+  if (_disposed) _disposed = false;
+
   const rootLifecycleGeneration = restartAuthority?.rootLifecycleGeneration
     ?? _rootLifecycleGeneration;
 
   if (_cmdRootInFlight) {
+    // Always visible: waiting on a pending start used to be completely silent,
+    // so a wedged attempt looked like the command doing nothing at all.
+    ctx.ui.notify("[remote-pi] A connect attempt is already running — waiting for it…", "info");
     try {
       await _cmdRootInFlight;
     } catch (err) {
@@ -2798,7 +2890,14 @@ async function _cmdRootInner(
   // `_cmdJoin` returns void on a canceled/failed join, so recheck both the
   // root lifecycle and publication before bringing the Relay up.
   if (!_isCurrentRootLifecycle(rootLifecycleGeneration) || !_meshNode) return;
-  if (effectiveAutoStartRelay(config) && _state === "idle") await _cmdStart(ctx);
+  if (effectiveAutoStartRelay(config)) {
+    if (_state === "idle") await _cmdStart(ctx);
+    // Relay wanted but no socket: repair it. Only starting from `idle` left a
+    // dropped/never-connected relay unreachable from `/remote-pi` (the state
+    // machine keeps `started` across a close), so the command answered with a
+    // green status and changed nothing.
+    else if (_relay === null) await _retryRelayNow(ctx);
+  }
   if (!_isCurrentRootLifecycle(rootLifecycleGeneration) || !_meshNode) return;
   _cmdStatus(ctx);
 }
@@ -2833,7 +2932,15 @@ async function _cmdSetup(ctx: Pick<ExtensionContext, "ui" | "cwd">): Promise<voi
 
 async function _cmdStart(ctx: Pick<ExtensionContext, "ui" | "cwd">): Promise<void> {
   if (_state !== "idle") {
-    ctx.ui.notify("[remote-pi] Already started.", "warning");
+    if (_relay !== null) {
+      ctx.ui.notify("[remote-pi] Already started.", "warning");
+      return;
+    }
+    // Wanted-but-not-connected: teardown already ran (or never completed) and
+    // the backoff loop owns recovery. Refusing with "Already started." here is
+    // what made `/remote-pi relay start` useless after a dropped connection —
+    // retry the socket now instead of starting a second candidate.
+    await _retryRelayNow(ctx);
     return;
   }
   const lifecycleGeneration = ++_relayLifecycleGeneration;
@@ -3421,8 +3528,11 @@ async function _cmdRelay(arg: string, ctx: ExtensionContext): Promise<void> {
       return;
     case "start":
     case "on":
-      if (_getState() === "idle") await _cmdStart(ctx);
-      else ctx.ui.notify(`[remote-pi] Relay already ${_relayStatus()}.`, "info");
+      // `_cmdStart` is self-healing: idle → connect, wanted-but-no-socket →
+      // retry now, connected → "Already started.". Pre-fix this verb only ran
+      // from idle, so `relay start` was a no-op on the exact state it exists
+      // to repair.
+      await _cmdStart(ctx);
       _emitRelayState(true);
       return;
     case "stop":
