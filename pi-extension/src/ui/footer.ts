@@ -26,6 +26,10 @@ export interface FooterState {
    *  🟢 when true (ready — devices can connect), 🟡 when false (first
    *  pairing needed). Pairing is per-machine (global), not per-process. */
   hasPairings?: boolean;
+  /** Relay is wanted but no socket is up (reconnecting after a drop, or a
+   *  candidate that never connected). Renders a distinct slot instead of the
+   *  green "relay" that used to claim a connection that did not exist. */
+  relayConnecting?: boolean;
   /** Assigned agent name in the current session. Becomes the title prefix
    *  (e.g. "backend · foo · relay") when set. Falls back to "Pi" otherwise. */
   agentName?: string;
@@ -43,11 +47,15 @@ export function updateFooter(ctx: FooterContext, state: FooterState): void {
     ctx.ui.setStatus(K_SESSION, undefined);
   }
 
-  if (state.relayOn) {
-    ctx.ui.setStatus(
-      K_RELAY,
-      state.hasPairings ? "🟢 relay" : "🟡 relay waiting for pairing",
-    );
+  if (state.relayOn || state.relayConnecting) {
+    if (state.relayConnecting) {
+      ctx.ui.setStatus(K_RELAY, "🟡 relay reconnecting");
+    } else {
+      ctx.ui.setStatus(
+        K_RELAY,
+        state.hasPairings ? "🟢 relay" : "🟡 relay waiting for pairing",
+      );
+    }
   } else {
     ctx.ui.setStatus(K_RELAY, undefined);
   }

@@ -105,3 +105,32 @@ describe("updateFooter — terminal title (post-2026-05-24 two-part format)", ()
     expect(ctx.titleCalls.at(-1)).not.toContain("local");
   });
 });
+
+describe("updateFooter — relay reconnecting slot", () => {
+  test("reconnecting wins over the paired/unpaired relay slots", () => {
+    const ctx = makeMockCtx();
+    updateFooter(ctx, {
+      session: "local",
+      peerCount: 1,
+      relayOn: true,
+      relayConnecting: true,
+      hasPairings: true,
+    });
+    const relaySlot = ctx.statusCalls.find((c) => c.key === "remote-pi:relay");
+    expect(relaySlot?.value).toBe("🟡 relay reconnecting");
+  });
+
+  test("reconnecting is shown even when relayOn is false", () => {
+    const ctx = makeMockCtx();
+    updateFooter(ctx, { session: "local", peerCount: 0, relayOn: false, relayConnecting: true });
+    const relaySlot = ctx.statusCalls.find((c) => c.key === "remote-pi:relay");
+    expect(relaySlot?.value).toBe("🟡 relay reconnecting");
+  });
+
+  test("connected relay keeps the paired slot (no reconnecting flag)", () => {
+    const ctx = makeMockCtx();
+    updateFooter(ctx, { session: "local", peerCount: 1, relayOn: true, hasPairings: true });
+    const relaySlot = ctx.statusCalls.find((c) => c.key === "remote-pi:relay");
+    expect(relaySlot?.value).toBe("🟢 relay");
+  });
+});
