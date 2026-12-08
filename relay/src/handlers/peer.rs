@@ -497,8 +497,15 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                                     )
                                     .await
                                     {
-                                        PiForwardResult::Forwarded => {}
+                                        // Count what this connection actually moved. These
+                                        // arms used to be silent, so a session that consisted
+                                        // only of `pi_envelope` traffic reported
+                                        // forwarded=0 dropped=0 on teardown.
+                                        PiForwardResult::Forwarded => {
+                                            stats.forwarded += 1;
+                                        }
                                         PiForwardResult::TransportError(err_msg) => {
+                                            stats.dropped += 1;
                                             // The reason was previously only ever sent to
                                             // the sender, so a Pi reported "denied" while
                                             // the relay said nothing at all about why the
