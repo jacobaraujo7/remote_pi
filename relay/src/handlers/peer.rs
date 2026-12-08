@@ -632,13 +632,10 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                 }
             }
             _ = heartbeat.tick() => {
-                stats.tx_ping += 1;
-                debug!(
-                    peer = %peer_short,
-                    pings = stats.tx_ping,
-                    pongs = stats.rx_pong,
-                    "heartbeat ping sent"
-                );
+                // Count the ping only once it is on the wire. It used to be
+                // incremented (and logged as "sent") before the send, so a
+                // heartbeat that failed still told the teardown line the peer
+                // had been given a chance to answer.
                 if send_or_log(&mut sink, Message::Ping(Vec::new()), "heartbeat")
                     .await
                     .is_err()
@@ -646,6 +643,13 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                     reason = "heartbeat_failed";
                     break;
                 }
+                stats.tx_ping += 1;
+                debug!(
+                    peer = %peer_short,
+                    pings = stats.tx_ping,
+                    pongs = stats.rx_pong,
+                    "heartbeat ping sent"
+                );
             }
         }
     }
