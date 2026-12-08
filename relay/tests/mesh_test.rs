@@ -12,8 +12,8 @@ use base64::{
 };
 use ed25519_dalek::{Signer, SigningKey};
 use relay::{
-    AppState, FirehoseMetrics, MeshAuthCache, MeshStore, PeerRegistry, PresenceManager,
-    RoomManager, build_router,
+    AppState, FirehoseMetrics, HandshakeTimeouts, MeshAuthCache, MeshStore, PeerRegistry,
+    PresenceManager, RoomManager, build_router,
 };
 use reqwest::StatusCode;
 use serde_json::{Value, json};
@@ -42,6 +42,7 @@ async fn spawn_relay() -> (String, tempfile::TempDir) {
         mesh,
         mesh_auth,
         metrics,
+        timeouts: HandshakeTimeouts::default(),
     };
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -12,9 +12,7 @@ use tokio::time::{self, Duration};
 use tracing::{debug, info, warn};
 
 use crate::AppState;
-use crate::auth::challenge::{
-    AUTH_TIMEOUT_MS, HELLO_TIMEOUT_MS, challenge_line, gen_nonce, parse_hello, verify_auth,
-};
+use crate::auth::challenge::{challenge_line, gen_nonce, parse_hello, verify_auth};
 use crate::log_safe::{bounded, tail};
 use crate::protocol::outer::{OuterEnvelope, parse_line};
 use crate::rooms::{RoomMeta, RoomMetaPatch};
@@ -118,8 +116,7 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
     debug!(addr = %peer_addr, "websocket upgrade accepted");
 
     // ── 1. Wait for hello (with timeout) ──────────────────────────────────
-    let hello_result =
-        tokio::time::timeout(Duration::from_millis(HELLO_TIMEOUT_MS), stream.next()).await;
+    let hello_result = tokio::time::timeout(state.timeouts.hello, stream.next()).await;
 
     let hello_text = match hello_result {
         Ok(Some(Ok(Message::Text(t)))) => t,
@@ -143,7 +140,7 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
         Err(_) => {
             warn!(
                 addr = %peer_addr,
-                timeout_ms = HELLO_TIMEOUT_MS,
+                timeout_ms = state.timeouts.hello.as_millis() as u64,
                 "no hello within timeout, closing"
             );
             return;
@@ -172,11 +169,10 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
     debug!(addr = %peer_addr, "challenge sent, awaiting auth");
 
     // ── 3. Receive and verify auth ────────────────────────────────────────
-    // Bounded by AUTH_TIMEOUT_MS: this await used to be unbounded, so a client
-    // that went away between the challenge and its reply left the task and the
-    // socket alive until TCP noticed.
-    let auth_text = match time::timeout(Duration::from_millis(AUTH_TIMEOUT_MS), stream.next()).await
-    {
+    // Bounded by the configured auth timeout (10 s in production): this await
+    // used to be unbounded, so a client that went away between the challenge and
+    // its reply left the task and the socket alive until TCP noticed.
+    let auth_text = match time::timeout(state.timeouts.auth, stream.next()).await {
         Ok(Some(Ok(Message::Text(t)))) => t,
         Ok(Some(Ok(other))) => {
             warn!(
@@ -198,7 +194,7 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
         Err(_) => {
             warn!(
                 addr = %peer_addr,
-                timeout_ms = AUTH_TIMEOUT_MS,
+                timeout_ms = state.timeouts.auth.as_millis() as u64,
                 "no auth within timeout, closing"
             );
             return;

@@ -10,6 +10,7 @@ pub mod protocol;
 pub mod rooms;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::{
     Router,
@@ -23,6 +24,31 @@ pub use metrics::FirehoseMetrics;
 pub use peers::registry::PeerRegistry;
 pub use presence::PresenceManager;
 pub use rooms::{RoomManager, RoomMeta, RoomMetaPatch};
+
+use auth::challenge::{AUTH_TIMEOUT_MS, HELLO_TIMEOUT_MS};
+
+/// Bounds on the two waits that happen before a peer is authenticated.
+///
+/// [`HandshakeTimeouts::default`] is what production runs: the constants in
+/// `auth::challenge`. They live in [`AppState`] rather than being read straight
+/// from the constants so the timeout paths can be tested in milliseconds
+/// instead of ten seconds.
+#[derive(Clone, Copy, Debug)]
+pub struct HandshakeTimeouts {
+    /// How long to wait for the `hello` line after the upgrade.
+    pub hello: Duration,
+    /// How long to wait for the signed `auth` line after the challenge.
+    pub auth: Duration,
+}
+
+impl Default for HandshakeTimeouts {
+    fn default() -> Self {
+        Self {
+            hello: Duration::from_millis(HELLO_TIMEOUT_MS),
+            auth: Duration::from_millis(AUTH_TIMEOUT_MS),
+        }
+    }
+}
 
 /// Shared state injected into every axum handler.
 ///
@@ -41,6 +67,8 @@ pub struct AppState {
     /// In-process counters for emit/suppress accounting (firehose dedup).
     /// A background task drains and logs them every 10 s.
     pub metrics: Arc<FirehoseMetrics>,
+    /// Pre-auth socket waits. [`HandshakeTimeouts::default`] in production.
+    pub timeouts: HandshakeTimeouts,
 }
 
 // Allows mesh handlers to keep using `State<Arc<MeshStore>>` instead of
