@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod handlers;
 mod identity;
+mod log_safe;
 pub mod mesh;
 pub mod metrics;
 pub mod peers;

@@ -15,6 +15,7 @@ use crate::AppState;
 use crate::auth::challenge::{
     AUTH_TIMEOUT_MS, HELLO_TIMEOUT_MS, challenge_line, gen_nonce, parse_hello, verify_auth,
 };
+use crate::log_safe::bounded;
 use crate::protocol::outer::{OuterEnvelope, parse_line};
 use crate::rooms::{RoomMeta, RoomMetaPatch};
 
@@ -44,6 +45,32 @@ struct ConnStats {
     rx_pong: u64,
     forwarded: u64,
     dropped: u64,
+}
+
+/// The kind of a WebSocket frame — a closed set of strings.
+///
+/// A peer that has not authenticated yet must not be able to choose the text
+/// of a log field: formatting the frame itself (`frame = ?other`) wrote an
+/// arbitrary-length binary payload into the log.
+fn frame_kind(msg: &Message) -> &'static str {
+    match msg {
+        Message::Text(_) => "text",
+        Message::Binary(_) => "binary",
+        Message::Ping(_) => "ping",
+        Message::Pong(_) => "pong",
+        Message::Close(_) => "close",
+    }
+}
+
+/// Payload size of a frame, for the "it sent the wrong kind" log lines. The
+/// size is the only property of the payload worth logging.
+fn frame_bytes(msg: &Message) -> usize {
+    match msg {
+        Message::Text(text) => text.len(),
+        Message::Binary(bytes) => bytes.len(),
+        Message::Ping(bytes) | Message::Pong(bytes) => bytes.len(),
+        Message::Close(frame) => frame.as_ref().map_or(0, |f| f.reason.len()),
+    }
 }
 
 /// `sink.send` with the error surfaced. The plain `is_err()` form threw the
@@ -81,7 +108,12 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
     let hello_text = match hello_result {
         Ok(Some(Ok(Message::Text(t)))) => t,
         Ok(Some(Ok(other))) => {
-            warn!(addr = %peer_addr, frame = ?other, "expected a text hello, closing");
+            warn!(
+                addr = %peer_addr,
+                frame = frame_kind(&other),
+                bytes = frame_bytes(&other),
+                "expected a text hello, closing"
+            );
             return;
         }
         Ok(Some(Err(e))) => {
@@ -131,7 +163,12 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
     {
         Ok(Some(Ok(Message::Text(t)))) => t,
         Ok(Some(Ok(other))) => {
-            warn!(addr = %peer_addr, frame = ?other, "expected a text auth, closing");
+            warn!(
+                addr = %peer_addr,
+                frame = frame_kind(&other),
+                bytes = frame_bytes(&other),
+                "expected a text auth, closing"
+            );
             return;
         }
         Ok(Some(Err(e))) => {
@@ -269,8 +306,17 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                         let text = match msg {
                             Message::Text(t) => t,
                             Message::Close(cf) => {
+                                // Code plus a bounded reason: the reason is
+                                // peer-supplied text (WebSocket caps it at 123
+                                // bytes, but it is still only `debug`).
+                                let (code, why) = match &cf {
+                                    Some(frame) => {
+                                        (frame.code, bounded(&frame.reason, 24).into_owned())
+                                    }
+                                    None => (0, String::new()),
+                                };
                                 reason = "client_close";
-                                debug!(peer = %peer_short, close = ?cf, "close frame received");
+                                debug!(peer = %peer_short, code, reason = %why, "close frame received");
                                 break;
                             }
                             // Ping frames are answered automatically by axum's WS;
@@ -301,7 +347,10 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                         // Frames with a top-level "type" are handled by the relay itself.
                         if let Some(t) = frame.get("type").and_then(|v| v.as_str()) {
                             stats.rx_control += 1;
-                            debug!(peer = %peer_short, frame_type = %t, "control frame");
+                            // Peer-chosen string: bounded before it reaches a
+                            // log line, so it cannot add volume or forge one.
+                            let frame_type = bounded(t, 32);
+                            debug!(peer = %peer_short, frame_type = %frame_type, "control frame");
                             let peers: Vec<String> = frame
                                 .get("peers")
                                 .and_then(|v| v.as_array())
@@ -473,11 +522,28 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                                                 .unwrap_or_else(|| "unknown".to_owned()),
                                                 _ => "unknown".to_owned(),
                                             };
-                                            warn!(
-                                                peer = %peer_short,
-                                                reason = %why,
-                                                "pi_envelope rejected"
-                                            );
+                                            // A destination that is simply not connected is
+                                            // the normal state for a closed phone app: the
+                                            // sender already receives the same
+                                            // `transport_error`, and the extension reannounces
+                                            // every minute, so a WARN here was ~500
+                                            // lines/hour of nothing. Keep WARN for the
+                                            // reasons that mean the frame was wrong (auth,
+                                            // shape) — and bound the value either way.
+                                            let why = bounded(&why, 32);
+                                            if why == "offline" {
+                                                debug!(
+                                                    peer = %peer_short,
+                                                    reason = %why,
+                                                    "pi_envelope destination offline"
+                                                );
+                                            } else {
+                                                warn!(
+                                                    peer = %peer_short,
+                                                    reason = %why,
+                                                    "pi_envelope rejected"
+                                                );
+                                            }
                                             if send_or_log(
                                                 &mut sink,
                                                 err_msg,
@@ -497,7 +563,7 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                                 _ => {
                                     warn!(
                                         peer = %peer_short,
-                                        frame_type = %t,
+                                        frame_type = %frame_type,
                                         "unknown control frame type, dropping"
                                     );
                                 }
