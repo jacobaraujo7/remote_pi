@@ -73,15 +73,31 @@ fn frame_bytes(msg: &Message) -> usize {
     }
 }
 
-/// `sink.send` with the error surfaced. The plain `is_err()` form threw the
-/// reason away, which made every teardown indistinguishable from every other
-/// — the root of the "connection keeps dropping" investigation that motivated
-/// these logs.
-async fn send_or_log(sink: &mut PeerSink, msg: Message, what: &str) -> Result<(), ()> {
+/// `sink.send` with the error surfaced, tagged with the connection it belongs
+/// to. The plain `is_err()` form threw the reason away, which made every
+/// teardown indistinguishable from every other — the root of the "connection
+/// keeps dropping" investigation that motivated these logs. Without the peer
+/// and room tags the line was also unattributable: it said *a* send had failed,
+/// not whose.
+async fn send_or_log(
+    sink: &mut PeerSink,
+    msg: Message,
+    what: &str,
+    peer: &str,
+    room: &str,
+) -> Result<(), ()> {
+    let kind = frame_kind(&msg);
     match sink.send(msg).await {
         Ok(()) => Ok(()),
         Err(e) => {
-            warn!(what = %what, err = %e, "send failed, closing peer");
+            warn!(
+                peer = %peer,
+                room = %room,
+                what = %what,
+                kind = %kind,
+                err = %e,
+                "send failed, closing peer"
+            );
             Err(())
         }
     }
@@ -390,9 +406,15 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                                         metrics.inc_presence_suppressed(1);
                                     } else {
                                         last_presence_resp = Some(resp.clone());
-                                        if send_or_log(&mut sink, Message::Text(resp), "presence")
-                                            .await
-                                            .is_err()
+                                        if send_or_log(
+                                            &mut sink,
+                                            Message::Text(resp),
+                                            "presence",
+                                            &peer_short,
+                                            &room_id,
+                                        )
+                                        .await
+                                        .is_err()
                                         {
                                             reason = "tx_failed";
                                             break;
@@ -426,9 +448,15 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                                             continue;
                                         }
                                         last_rooms_resp.insert(target_peer.clone(), resp.clone());
-                                        if send_or_log(&mut sink, Message::Text(resp), "rooms")
-                                            .await
-                                            .is_err()
+                                        if send_or_log(
+                                            &mut sink,
+                                            Message::Text(resp),
+                                            "rooms",
+                                            &peer_short,
+                                            &room_id,
+                                        )
+                                        .await
+                                        .is_err()
                                         {
                                             reason = "tx_failed";
                                             break 'routing;
@@ -555,6 +583,8 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                                                 &mut sink,
                                                 err_msg,
                                                 "pi_forward_error",
+                                                &peer_short,
+                                                &room_id,
                                             )
                                             .await
                                             .is_err()
@@ -626,7 +656,10 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
             result = rx.recv() => {
                 match result {
                     Some(msg) => {
-                        if send_or_log(&mut sink, msg, "outbound").await.is_err() {
+                        if send_or_log(&mut sink, msg, "outbound", &peer_short, &room_id)
+                            .await
+                            .is_err()
+                        {
                             reason = "tx_failed";
                             break;
                         }
@@ -643,9 +676,15 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                 // incremented (and logged as "sent") before the send, so a
                 // heartbeat that failed still told the teardown line the peer
                 // had been given a chance to answer.
-                if send_or_log(&mut sink, Message::Ping(Vec::new()), "heartbeat")
-                    .await
-                    .is_err()
+                if send_or_log(
+                    &mut sink,
+                    Message::Ping(Vec::new()),
+                    "heartbeat",
+                    &peer_short,
+                    &room_id,
+                )
+                .await
+                .is_err()
                 {
                     reason = "heartbeat_failed";
                     break;
