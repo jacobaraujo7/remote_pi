@@ -15,7 +15,7 @@ use crate::AppState;
 use crate::auth::challenge::{
     AUTH_TIMEOUT_MS, HELLO_TIMEOUT_MS, challenge_line, gen_nonce, parse_hello, verify_auth,
 };
-use crate::log_safe::bounded;
+use crate::log_safe::{bounded, tail};
 use crate::protocol::outer::{OuterEnvelope, parse_line};
 use crate::rooms::{RoomMeta, RoomMetaPatch};
 
@@ -196,7 +196,7 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
     }
 
     let peer_id = B64.encode(vk.to_bytes());
-    let peer_short = peer_id[peer_id.len().saturating_sub(8)..].to_string();
+    let peer_short = tail(&peer_id, 8);
 
     // Extract room_id and room_meta from hello (auth handled separately above).
     let room_meta = {
@@ -580,8 +580,10 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                                 let ct_len = env.ct.len();
                                 let dest_peer = env.peer;
                                 let dest_room = env.room;
-                                let dest_tail =
-                                    dest_peer[dest_peer.len().saturating_sub(8)..].to_string();
+                                // `env.peer` is whatever the sender put in the JSON: not
+                                // validated, not necessarily ASCII. Cutting it at byte
+                                // `len - 8` panicked inside a multi-byte sequence.
+                                let dest_tail = tail(&dest_peer, 8);
                                 // Rewrite: recipient sees sender's peer_id + sender's room_id.
                                 let rewritten = OuterEnvelope {
                                     peer: peer_id.clone(),
@@ -604,7 +606,7 @@ async fn handle_peer(socket: WebSocket, peer_addr: SocketAddr, state: AppState) 
                                     warn!(
                                         from = %peer_short,
                                         dest = %dest_tail,
-                                        room = %dest_room,
+                                        room = %bounded(&dest_room, 32),
                                         bytes = ct_len,
                                         "dest (peer, room) not found, dropping",
                                     );

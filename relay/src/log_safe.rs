@@ -44,6 +44,21 @@ pub fn bounded(value: &str, max_chars: usize) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// The last `max_chars` characters of `value`, bounded like [`bounded`].
+///
+/// Peer identifiers are logged as their tail. That used to be cut with
+/// `&value[value.len().saturating_sub(8)..]`, which panics whenever byte
+/// `len - 8` lands inside a multi-byte sequence — the same defect as the
+/// `/mesh/:hash` prefix, on an authenticated path this time.
+pub fn tail(value: &str, max_chars: usize) -> Cow<'_, str> {
+    let keep_from = value.chars().count().saturating_sub(max_chars);
+    match value.char_indices().nth(keep_from) {
+        Some((cut, _)) => bounded(&value[cut..], max_chars),
+        // Empty value: there is nothing to cut.
+        None => bounded(value, max_chars),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,5 +98,14 @@ mod tests {
         let logged = bounded(&long, 7);
         assert_eq!(logged.chars().count(), 7 + TRUNCATED.len());
         assert!(logged.ends_with(TRUNCATED));
+    }
+
+    #[test]
+    fn tail_counts_characters_not_bytes() {
+        // `&"a€€€€"[len - 8..]` panics: byte 5 is inside the second `€`.
+        assert_eq!(tail("a€€€€", 8), "a€€€€");
+        assert_eq!(tail("abcd€€€€", 8), "abcd€€€€");
+        assert_eq!(tail("0123456789€€", 8), "456789€€");
+        assert_eq!(tail("", 8), "");
     }
 }

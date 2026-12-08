@@ -99,3 +99,38 @@ async fn invalid_sig_closes_ws() {
         Some(Ok(other)) => panic!("unexpected message after bad auth: {other:?}"),
     }
 }
+
+/// An envelope whose `peer` is multi-byte text must not take the connection
+/// down.
+///
+/// The destination tail in the "not found, dropping" log was cut at byte
+/// `len - 8`, which lands inside a `€` here. `env.peer` comes straight out of
+/// the JSON, so any authenticated client could hit it with one frame.
+#[tokio::test]
+async fn multibyte_dest_tail_does_not_panic() {
+    let port = start_relay().await;
+    let (mut ws, _) = connect_and_auth(port).await;
+
+    ws.send(Message::text(
+        json!({"peer": "a€€€€", "ct": "aGVsbG8="}).to_string(),
+    ))
+    .await
+    .unwrap();
+
+    // A control frame is answered on the same connection: if the envelope had
+    // panicked the routing task, nothing would come back and this would time
+    // out.
+    ws.send(Message::text(
+        json!({"type": "presence_check", "peers": []}).to_string(),
+    ))
+    .await
+    .unwrap();
+
+    let reply = tokio::time::timeout(tokio::time::Duration::from_secs(2), ws.next())
+        .await
+        .expect("connection died: the relay never answered after the envelope")
+        .expect("stream ended")
+        .expect("frame unreadable");
+    let reply: serde_json::Value = serde_json::from_str(reply.to_text().unwrap()).unwrap();
+    assert_eq!(reply["type"], "presence");
+}
