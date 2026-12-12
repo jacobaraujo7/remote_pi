@@ -229,6 +229,10 @@ class _Translations$workspaceView$zh extends Translations$workspaceView$en {
 	@override String get save => '保存';
 	@override String get saved => 'Configuration saved';
 	@override String get startCli => 'Start CLI';
+	@override String get cliLaunchQueued => '等待启动';
+	@override String get cliLaunchAlreadyQueued => '此终端已有 CLI 启动任务在排队。';
+	@override String get cliLaunchChanged => 'CLI 启动前终端已发生变化。';
+	@override String get cliLaunchMemoryPressure => 'Windows 内存不足。请在有可用内存后重试启动 CLI。';
 	@override String get compact => 'Compact context';
 	@override String get handoff => 'Prepare handoff';
 	@override String get handoffTitle => 'Handoff summary';
@@ -1157,6 +1161,10 @@ class _Translations$cockpit$projectsRail$zh extends Translations$cockpit$project
 	@override String get push => '推送';
 	@override String get switchBranch => '切换分支…';
 	@override String get createWorktree => '创建 worktree';
+	@override String terminalCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n,
+		one: '${n} 个打开的终端',
+		other: '${n} 个打开的终端',
+	);
 	@override String worktreeCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n,
 		one: '1 个 worktree',
 		other: '${n} 个 worktree',
@@ -2861,6 +2869,7 @@ extension on TranslationsZh {
 			'cockpit.projectsRail.push' => '推送',
 			'cockpit.projectsRail.switchBranch' => '切换分支…',
 			'cockpit.projectsRail.createWorktree' => '创建 worktree',
+			'cockpit.projectsRail.terminalCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n, one: '${n} 个打开的终端', other: '${n} 个打开的终端', ),
 			'cockpit.projectsRail.worktreeCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n, one: '1 个 worktree', other: '${n} 个 worktree', ), 
 			'cockpit.projectsRail.expandWorktrees' => '展开 worktree',
 			'cockpit.projectsRail.collapseWorktrees' => '折叠 worktree',
@@ -3283,9 +3292,9 @@ extension on TranslationsZh {
 			'settings.page.appearance.sectionTheme' => '主题',
 			'settings.page.appearance.themeTitle' => '主题',
 			'settings.page.appearance.themeDesc' => '应用颜色、代码高亮和终端配色。',
-			'settings.page.appearance.modeTitle' => '模式',
 			_ => null,
 		} ?? switch (path) {
+			'settings.page.appearance.modeTitle' => '模式',
 			'settings.page.appearance.modeDesc' => '使用主题的哪个变体。',
 			'settings.page.appearance.modeOnlyDark' => ({required Object theme}) => '「${theme}」只有深色变体，此项不生效。',
 			'settings.page.appearance.modeOnlyLight' => ({required Object theme}) => '「${theme}」只有浅色变体，此项不生效。',
@@ -3493,6 +3502,10 @@ extension on TranslationsZh {
 			'workspaceView.save' => '保存',
 			'workspaceView.saved' => 'Configuration saved',
 			'workspaceView.startCli' => 'Start CLI',
+			'workspaceView.cliLaunchQueued' => '等待启动',
+			'workspaceView.cliLaunchAlreadyQueued' => '此终端已有 CLI 启动任务在排队。',
+			'workspaceView.cliLaunchChanged' => 'CLI 启动前终端已发生变化。',
+			'workspaceView.cliLaunchMemoryPressure' => 'Windows 内存不足。请在有可用内存后重试启动 CLI。',
 			'workspaceView.compact' => 'Compact context',
 			'workspaceView.handoff' => 'Prepare handoff',
 			'workspaceView.handoffTitle' => 'Handoff summary',

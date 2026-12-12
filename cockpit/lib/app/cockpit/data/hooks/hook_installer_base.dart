@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:path/path.dart' as paths;
 
 import 'package:cockpit/app/cockpit/domain/contracts/hook_installer.dart';
 import 'package:cockpit/app/core/data/setup/remote_pi_resolver.dart';
@@ -18,6 +19,8 @@ abstract class HookInstallerBase implements HookInstaller {
   const HookInstallerBase();
 
   bool get isolatedRuntime => cockpitIsolatedRoot() != null;
+
+  String? get privateAgentHome => cockpitPrivateAgentHome();
 
   /// Serializa, POR CAMINHO DE DESTINO, quem escreve um binário.
   ///
@@ -53,24 +56,19 @@ abstract class HookInstallerBase implements HookInstaller {
 
   @override
   Future<Result<void, String>> ensureInstalled() async {
-    if (isolatedRuntime) {
-      // Materialize this app's CLI only. Never rewrite global agent hooks or
-      // skills while another app instance may be running the user's work.
-      try {
-        return await ensureCli() == null
-            ? const Failure<void, String>('isolated CLI unavailable')
-            : const Success<void, String>(null);
-      } on Object catch (error) {
-        return Failure<void, String>(error.toString());
-      }
-    }
-    final home = remotePiHome();
-    if (home == null) {
-      return const Failure<void, String>('HOME não resolvido');
-    }
+    final home = isolatedRuntime ? privateAgentHome : remotePiHome();
     try {
+      if (!isolatedRuntime && home == null) {
+        return const Failure<void, String>('HOME não resolvido');
+      }
       // A CLI vem primeiro: é dela que sai o comando do hook.
       final cliPath = await ensureCli();
+      if (isolatedRuntime && cliPath == null) {
+        return const Failure<void, String>('isolated CLI unavailable');
+      }
+      // An isolated window that uses the real agent profile may materialize
+      // its CLI, but must leave that profile's hooks and skills alone.
+      if (home == null) return const Success<void, String>(null);
       final hookCommand = await resolveHookCommand(cliPath);
       if (hookCommand == null) {
         return const Failure<void, String>('helper de hook não encontrado');
@@ -80,6 +78,26 @@ abstract class HookInstallerBase implements HookInstaller {
     } catch (e) {
       return Failure<void, String>('$e');
     }
+  }
+
+  /// Refuse links that could make a private profile modify real agent files.
+  Future<bool> privateHookFilesAreSafe(String home, List<File> files) async {
+    if (!isolatedRuntime) return true;
+    final resolvedHome = await Directory(home).resolveSymbolicLinks();
+    for (final file in files) {
+      final parent = file.parent;
+      if (await FileSystemEntity.type(file.path, followLinks: false) ==
+              FileSystemEntityType.link ||
+          await FileSystemEntity.type(parent.path, followLinks: false) ==
+              FileSystemEntityType.link) {
+        return false;
+      }
+      if (await parent.exists()) {
+        final resolvedParent = await parent.resolveSymbolicLinks();
+        if (!paths.isWithin(resolvedHome, resolvedParent)) return false;
+      }
+    }
+    return true;
   }
 
   /// Grava a configuração do harness. [command] já vem citado e com o caminho

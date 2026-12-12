@@ -175,6 +175,63 @@ extension OrchestrationWorkspace on CockpitViewModel {
           : _layoutStore.save(projectId, layout);
     }
 
+    Future<String> createOwnedShell(
+      OrchestrationBox box, {
+      bool preserveSession = false,
+    }) async {
+      if (session.disposed ||
+          session.closing ||
+          !identical(_orchestrations[session.id], session)) {
+        throw StateError('Orchestration is closing');
+      }
+      final hostId = _projectById(projectId)?.remoteHostId;
+      if (hostId != null && _remoteHosts.isDisconnected(hostId)) {
+        throw StateError(
+          'Host disconnected; reconnect and reload this document',
+        );
+      }
+      final ctx = path.Context(
+        style: _isRemoteWorkspace(projectId) ? path.Style.posix : path.style,
+      );
+      final configuredDirectory = ctx.normalize(
+        ctx.join(projectRootOf(projectId)!, box.directory),
+      );
+      final previousId = session.controller.bindings[box.box.id];
+      final previous = previousId == null
+          ? null
+          : session.terminals.session(previousId);
+      final pane = previousId == null
+          ? null
+          : session.terminals.paneOf(previousId);
+      final index = pane?.tabs.indexOf(previousId!);
+      final current = preserveSession ? previous : null;
+      final sid = current?.claudeSessionId;
+      final snapshot =
+          current?.scrollbackSnapshot ??
+          (previous?.hasExited == true ? previous!.scrollbackSnapshot : '');
+      final created = _buildTerminal(
+        'ot-${newUid()}',
+        projectId,
+        current?.currentDirectory ??
+            current?.workingDirectory ??
+            configuredDirectory,
+        title: box.box.title,
+        manualLabel: box.box.title,
+        ownedBy: session,
+        ownedPane: pane?.id,
+        profile: current?.profile,
+        engine: current?.terminal.engine,
+        replay: snapshot.isEmpty ? null : '\x1bc$snapshot\x1b[<9u\r\n',
+        startupCommand: sid == null || sid.isEmpty
+            ? null
+            : current!.agentHarness.resumeCommand(sid),
+      );
+      if (pane != null && index != null) {
+        session.terminals.move(created.id, pane.id, index: index);
+      }
+      return created.id;
+    }
+
     final controller = OrchestrationController(
       read: () => _readOrchestrationFile(projectId, session.path),
       write: (text) => _writeOrchestrationFile(projectId, session.path, text),
@@ -184,48 +241,21 @@ extension OrchestrationWorkspace on CockpitViewModel {
       ],
       newBoxId: newUid,
       flushLocalState: saveLocal,
-      createShell: (box) async {
-        if (session.disposed ||
+      createShell: createOwnedShell,
+      recreateSession: (box) => createOwnedShell(box, preserveSession: true),
+      stopTerminalForRestart: (tabId) async {
+        final terminal = session.terminals.session(tabId);
+        if (terminal == null ||
             session.closing ||
-            !identical(_orchestrations[session.id], session)) {
-          throw StateError('Orchestration is closing');
+            session.disposed ||
+            !session.closingTerminals.add(tabId)) {
+          throw StateError('Terminal is no longer available for restart');
         }
-        final hostId = _projectById(projectId)?.remoteHostId;
-        if (hostId != null && _remoteHosts.isDisconnected(hostId)) {
-          throw StateError(
-            'Host disconnected; reconnect and reload this document',
-          );
+        try {
+          await terminal.stopProcess();
+        } finally {
+          session.closingTerminals.remove(tabId);
         }
-        final ctx = path.Context(
-          style: _isRemoteWorkspace(projectId) ? path.Style.posix : path.style,
-        );
-        final cwd = ctx.normalize(
-          ctx.join(projectRootOf(projectId)!, box.directory),
-        );
-        final previousId = session.controller.bindings[box.box.id];
-        final previous = previousId == null
-            ? null
-            : session.terminals.session(previousId);
-        final pane = previousId == null
-            ? null
-            : session.terminals.paneOf(previousId);
-        final index = pane?.tabs.indexOf(previousId!);
-        final created = _buildTerminal(
-          'ot-${newUid()}',
-          projectId,
-          cwd,
-          title: box.box.title,
-          manualLabel: box.box.title,
-          ownedBy: session,
-          ownedPane: pane?.id,
-          replay: previous?.hasExited == true
-              ? '\x1bc${previous!.scrollbackSnapshot}\x1b[<9u\r\n'
-              : null,
-        );
-        if (pane != null && index != null) {
-          session.terminals.move(created.id, pane.id, index: index);
-        }
-        return created.id;
       },
       closeTerminal: (tabId) async {
         final result = await _closeOwnedTerminal(
@@ -387,6 +417,7 @@ extension OrchestrationWorkspace on CockpitViewModel {
       owner.terminals.restoreLayout(state!.multiplexer);
       owner.context.restorePresentation(state!.presentation);
       owner.pendingRestoration = null;
+      _updateTerminalCount(owner.projectId);
       owner.controller.beforeReconcile = null;
       _watchOrchestration(owner);
       owner.controller.startPolling();
@@ -502,6 +533,7 @@ extension OrchestrationWorkspace on CockpitViewModel {
       if (forgetDefinition) await owner.controller.forgetTerminal(tabId);
       _clearGraphRole(tabId);
       owner.terminals.detach(tabId);
+      _updateTerminalCount(owner.projectId);
       await _endOfFrame();
       await terminal.dispose();
       return Success(tabId);
@@ -565,9 +597,31 @@ extension OrchestrationWorkspace on CockpitViewModel {
           ? Success(terminal.id)
           : const Failure('Another agent is already running in this tab');
     }
-    _typeWhenReady(terminal.id, command);
-    _queueGraphRole(terminal.id, box.role, box.harness);
-    return Success(terminal.id);
+    if (!terminal.usesManagedCliLaunchQueue) {
+      _typeWhenReady(terminal.id, command);
+      _queueGraphRole(terminal.id, box.role, box.harness);
+      return Success(terminal.id);
+    }
+
+    return terminal.queueCliLaunch(
+      settle: const Duration(milliseconds: 700),
+      stillOwned: () =>
+          !owner.disposed &&
+          !owner.closing &&
+          identical(owner.terminals.session(terminal.id), terminal) &&
+          !owner.closingTerminals.contains(terminal.id) &&
+          owner.controller.bindings[boxId] == terminal.id &&
+          owner.context.graphBoxes.any(
+            (current) =>
+                current.id == boxId &&
+                _graphCliCommand(current) == command &&
+                current.role == box.role,
+          ),
+      launch: () {
+        terminal.insertText('$command\r');
+        _queueGraphRole(terminal.id, box.role, box.harness);
+      },
+    );
   }
 
   Future<Result<String, String>> _handoffOwned(

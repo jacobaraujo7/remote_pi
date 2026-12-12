@@ -9,54 +9,57 @@ final class GhosttySgrWeightNormalizer {
 
   String add(String chunk) {
     if (chunk.isEmpty) return '';
-    final input = '$_pending$chunk';
+    final input = _pending.isEmpty ? chunk : '$_pending$chunk';
     _pending = '';
-    final output = StringBuffer();
-    var index = 0;
+    StringBuffer? output;
+    var scanFrom = 0;
+    var unwritten = 0;
+    var completeThrough = input.length;
 
-    while (index < input.length) {
-      if (input.codeUnitAt(index) != 0x1b) {
-        output.writeCharCode(input.codeUnitAt(index));
-        index++;
-        continue;
-      }
-
-      if (index + 1 >= input.length) {
-        _pending = input.substring(index);
+    while (scanFrom < input.length) {
+      final escape = input.indexOf('\x1b', scanFrom);
+      if (escape == -1) break;
+      if (escape + 1 == input.length) {
+        completeThrough = escape;
         break;
       }
-      if (input.codeUnitAt(index + 1) != 0x5b) {
-        output.writeCharCode(0x1b);
-        index++;
-        continue;
-      }
+      scanFrom = escape + 1;
+      if (input.codeUnitAt(scanFrom) != 0x5b) continue;
 
-      var end = index + 2;
+      var end = escape + 2;
       while (end < input.length) {
         final code = input.codeUnitAt(end);
         if (code >= 0x40 && code <= 0x7e) break;
         end++;
       }
-      if (end >= input.length) {
-        _pending = input.substring(index);
+      if (end == input.length) {
+        completeThrough = escape;
         break;
       }
 
-      final finalByte = input.codeUnitAt(end);
-      if (finalByte != 0x6d) {
-        output.write(input.substring(index, end + 1));
-        index = end + 1;
-        continue;
+      if (input.codeUnitAt(end) == 0x6d) {
+        var parameterStart = escape + 2;
+        for (var i = parameterStart; i <= end; i++) {
+          if (i != end && input.codeUnitAt(i) != 0x3b) continue;
+          if (i == parameterStart + 1 &&
+              input.codeUnitAt(parameterStart) == 0x31) {
+            output ??= StringBuffer();
+            output
+              ..write(input.substring(unwritten, parameterStart))
+              ..write('22');
+            unwritten = i;
+          }
+          parameterStart = i + 1;
+        }
       }
-
-      final parameters = input.substring(index + 2, end).split(';');
-      output
-        ..write('\x1b[')
-        ..writeAll(parameters.map((value) => value == '1' ? '22' : value), ';')
-        ..write('m');
-      index = end + 1;
+      scanFrom = end + 1;
     }
 
-    return output.toString();
+    if (completeThrough < input.length) {
+      _pending = input.substring(completeThrough);
+    }
+    if (output == null && completeThrough == input.length) return input;
+    final suffix = input.substring(unwritten, completeThrough);
+    return output == null ? suffix : (output..write(suffix)).toString();
   }
 }

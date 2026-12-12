@@ -698,6 +698,10 @@
       "push": "Push",
       "switchBranch": "Cambiar branch…",
       "createWorktree": "Crear worktree",
+      "terminalCount": {
+        "one": "1 terminal abierto",
+        "other": "${n} terminales abiertos"
+      },
       "worktreeCount": {
         "one": "1 worktree",
         "other": "${n} worktrees"
@@ -1485,6 +1489,10 @@
     "save": "Guardar",
     "saved": "Configuración guardada",
     "startCli": "Iniciar CLI",
+    "cliLaunchQueued": "Pendiente de inicio",
+    "cliLaunchAlreadyQueued": "Ya hay un inicio de CLI en cola para este terminal.",
+    "cliLaunchChanged": "El terminal cambió antes de que se iniciara la CLI.",
+    "cliLaunchMemoryPressure": "Windows tiene poca memoria. Vuelve a iniciar la CLI cuando haya memoria disponible.",
     "compact": "Compactar contexto",
     "handoff": "Preparar handoff",
     "handoffTitle": "Resumen de handoff",

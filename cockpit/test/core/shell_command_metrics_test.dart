@@ -10,7 +10,7 @@ void main() {
   final diagnostics = PerformanceDiagnostics.instance;
   final samples = <Map<String, Object>>[];
   late bool wasEnabled;
-  late PerfSink previousSink;
+  PerfSink? previousSink;
   final profile = TerminalProfile(
     id: Platform.isWindows
         ? TerminalProfile.cmdId

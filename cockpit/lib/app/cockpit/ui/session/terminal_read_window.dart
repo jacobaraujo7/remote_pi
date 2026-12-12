@@ -26,31 +26,19 @@ Map<String, dynamic> readTerminalWindow(
   };
   final fromStart = args['fromStart'] == true;
 
-  final buf = switch (term) {
-    final CockpitTerminalController controller => controller.plainLines(),
-    final xterm.Terminal terminal => [
-      for (var i = 0; i < terminal.buffer.lines.length; i++)
-        terminal.buffer.lines[i].getText(),
-    ],
+  final rows = switch (term) {
+    final CockpitTerminalController controller => controller.plainRows,
+    final xterm.Terminal terminal => xtermPlainRows(terminal),
     _ => throw ArgumentError.value(term, 'term', 'unsupported terminal'),
   };
-  // Total efetivo: ignora o vazio do viewport abaixo da última linha escrita.
-  var total = buf.length;
-  while (total > 0 && buf[total - 1].isEmpty) {
-    total--;
-  }
+  final total = rows.total;
 
   final start = fromStart
       ? (offset < total ? offset : total)
       : (total - offset - lines).clamp(0, total);
   final end = (start + lines).clamp(0, total);
-  final out = StringBuffer();
-  for (var i = start; i < end; i++) {
-    if (i > start) out.write('\n');
-    out.write(buf[i]);
-  }
   return <String, dynamic>{
-    'text': base64.encode(utf8.encode(out.toString())),
+    'text': base64.encode(utf8.encode(rows.read(start, end))),
     'lines': end - start,
     'total': total,
     'truncated': requested > maxLines,

@@ -39,4 +39,32 @@ void main() {
     expect(buffer.read().offset, 6);
     expect(buffer.read().bytes, [6, 7, 8, 9]);
   });
+
+  test('preserves replay offsets through growth and wrap', () {
+    const capacity = 9000;
+    final buffer = ScrollbackBuffer(capacity: capacity);
+    final stream = bytes(List.generate(18500, (i) => i % 251));
+    var previous = 0;
+    for (final end in [2000, 6000, 8600, 9800, 18500]) {
+      buffer.add(Uint8List.sublistView(stream, previous, end));
+      final earliest = end > capacity ? end - capacity : 0;
+      expect(buffer.totalLength, end);
+      expect(buffer.retainedFrom, earliest);
+      expect(buffer.read().offset, earliest);
+      expect(buffer.read().bytes, stream.sublist(earliest, end));
+      expect(
+        buffer.read(fromOffset: end - 777).bytes,
+        stream.sublist(end - 777, end),
+      );
+      previous = end;
+    }
+  });
+
+  test('zero capacity keeps stream offsets without retaining bytes', () {
+    final buffer = ScrollbackBuffer(capacity: 0)..add(bytes([1, 2, 3]));
+    expect(buffer.totalLength, 3);
+    expect(buffer.retainedFrom, 3);
+    expect(buffer.read().offset, 3);
+    expect(buffer.read().bytes, isEmpty);
+  });
 }

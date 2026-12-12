@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cockpit/app/core/utils/text_clipboard.dart';
@@ -9,9 +10,39 @@ import 'package:cockpit/app/core/terminal/xterm/xterm.dart' as xterm;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flterm/flterm.dart' as ghost;
-import 'package:libghostty/libghostty.dart' show FormatterFormat;
+// The native formatter supports ranges; the pinned public flterm API does not.
+// ignore: implementation_imports, invalid_use_of_internal_member
+import 'package:flterm/src/controller/terminal_controller.dart'
+    as flterm_internal;
+import 'package:libghostty/libghostty.dart' as native;
 
 typedef TerminalResizeCallback = void Function(int columns, int rows);
+
+/// Synchronous view of the current screen's non-padding rows. Read before
+/// processing any PTY output or resize that could change the row indices.
+typedef TerminalPlainRows = ({
+  int total,
+  String Function(int start, int end) read,
+});
+
+TerminalPlainRows xtermPlainRows(xterm.Terminal terminal) {
+  final lines = terminal.buffer.lines;
+  var total = lines.length;
+  while (total > 0 && lines[total - 1].getText().isEmpty) {
+    total--;
+  }
+  return (
+    total: total,
+    read: (start, end) {
+      final text = StringBuffer();
+      for (var i = start; i < end; i++) {
+        if (i > start) text.write('\n');
+        text.write(lines[i].getText());
+      }
+      return text.toString();
+    },
+  );
+}
 
 /// API comum entre o xterm absorvido e o libghostty.
 ///
@@ -21,6 +52,9 @@ sealed class CockpitTerminalController {
   TerminalEngine get engine;
   bool get isAlternateScreen;
 
+  /// True while the emulator is producing a reply to live PTY output.
+  bool get isReplyingToPty;
+
   ValueChanged<Uint8List>? onOutput;
   TerminalResizeCallback? onResize;
   ValueChanged<String>? onTitleChanged;
@@ -29,6 +63,7 @@ sealed class CockpitTerminalController {
   void restore(String data);
   void paste(String text);
   List<String> plainLines();
+  TerminalPlainRows get plainRows;
 
   /// Conteúdo textual renderizado, sem ANSI e sem as linhas vazias que existem
   /// apenas para completar a grade do terminal.
@@ -72,14 +107,29 @@ final class XtermTerminalController implements CockpitTerminalController {
   @override
   ValueChanged<String>? onTitleChanged;
 
+  bool _isReplyingToPty = false;
+
   @override
-  void write(String data) => terminal.write(data);
+  bool get isReplyingToPty => _isReplyingToPty;
+
+  @override
+  void write(String data) {
+    _isReplyingToPty = true;
+    try {
+      terminal.write(data);
+    } finally {
+      _isReplyingToPty = false;
+    }
+  }
 
   @override
   void restore(String data) => write(data);
 
   @override
   void paste(String text) => terminal.paste(text);
+
+  @override
+  TerminalPlainRows get plainRows => xtermPlainRows(terminal);
 
   @override
   List<String> plainLines() {
@@ -140,7 +190,9 @@ final class GhosttyTerminalController implements CockpitTerminalController {
     // (o clipboard de verdade); `selection`/`primary` são do X11. Leitura
     // (`onClipboardRead`) fica desligada de propósito: conteúdo não confiável
     // do terminal não lê o clipboard do usuário.
-    controller.onClipboardWrite = handleClipboardWrite;
+    controller.onClipboardWrite = (write) => _replaying
+        ? ghost.ClipboardWriteResult.unsupported
+        : handleClipboardWrite(write);
   }
 
   /// Política do OSC 52 (write). Pública e pura pra testar: devolve o resultado
@@ -239,19 +291,42 @@ final class GhosttyTerminalController implements CockpitTerminalController {
   bool _deferWritesUntilPostFrame = false;
   bool _disposed = false;
   bool _replaying = false;
+  bool _isReplyingToPty = false;
+
+  @override
+  bool get isReplyingToPty => _isReplyingToPty;
   // Filas separadas durante o defer (até o 1º resize): `_pendingReplay` é o
   // scrollback restaurado (respostas suprimidas); `_pendingLive` é saída viva do
   // shell que chegou cedo (respostas normais). Separadas porque a supressão de
   // `onOutput` vale só pro replay — misturar dropava resposta de query viva.
   List<String>? _pendingReplay;
   List<String>? _pendingLive;
+  int _pendingLiveChars = 0;
+  Timer? _initialReplayDeadline;
+  static const _pendingLiveLimit = 256 * 1024;
+  static const _initialResizeGrace = Duration(milliseconds: 500);
 
   @override
   void write(String data) {
-    if (_deferWritesUntilPostFrame ||
-        (!_hasInitialResize && _pendingReplay != null)) {
+    if (data.isEmpty) return;
+    if (_deferWritesUntilPostFrame) {
       (_pendingLive ??= <String>[]).add(data);
       return;
+    }
+    if (!_hasInitialResize && _pendingReplay != null) {
+      if (_pendingLiveChars + data.length <= _pendingLiveLimit) {
+        (_pendingLive ??= <String>[]).add(data);
+        _pendingLiveChars += data.length;
+        // A workspace can run indefinitely without its first layout. Give a
+        // visible view a chance to size the grid, then use the bootstrap grid
+        // so live VT queries can complete without waiting for the view.
+        _initialReplayDeadline ??= Timer(
+          _initialResizeGrace,
+          _flushPendingWrites,
+        );
+        return;
+      }
+      _flushPendingWrites();
     }
     _writeNow(data);
   }
@@ -267,7 +342,10 @@ final class GhosttyTerminalController implements CockpitTerminalController {
 
   void _flushPendingWrites() {
     if (_disposed) return;
+    _initialReplayDeadline?.cancel();
+    _initialReplayDeadline = null;
     _deferWritesUntilPostFrame = false;
+    _pendingLiveChars = 0;
     final replay = _pendingReplay;
     final live = _pendingLive;
     _pendingReplay = null;
@@ -299,16 +377,84 @@ final class GhosttyTerminalController implements CockpitTerminalController {
   void _writeNow(String data) {
     final normalized = _weightNormalizer.add(data);
     if (normalized.isEmpty) return;
-    controller.write(Uint8List.fromList(utf8.encode(normalized)));
+    _isReplyingToPty = true;
+    try {
+      controller.write(utf8.encoder.convert(normalized));
+    } finally {
+      _isReplyingToPty = false;
+    }
   }
 
   @override
   void paste(String text) => controller.paste(text);
 
   @override
+  TerminalPlainRows get plainRows {
+    // ignore: invalid_use_of_internal_member
+    final terminal = (controller as flterm_internal.TerminalSession).terminal;
+    final lastColumn = terminal.geometry.cols - 1;
+
+    String formatRows(int start, int end) {
+      final selection = native.Selection.fromRefs(
+        start: native.GridRef.at(
+          terminal,
+          native.Position(col: 0, row: start),
+          pointTag: native.PointTag.screen,
+        ),
+        end: native.GridRef.at(
+          terminal,
+          native.Position(col: lastColumn, row: end - 1),
+          pointTag: native.PointTag.screen,
+        ),
+      );
+      final formatter = native.Formatter(
+        terminal: terminal,
+        format: native.FormatterFormat.plain,
+        selection: selection,
+      );
+      try {
+        return formatter.format();
+      } finally {
+        formatter.dispose();
+      }
+    }
+
+    // The formatter omits blank rows at the end of a range. Scan backward
+    // in small blocks to find the effective end without exporting scrollback.
+    var total = terminal.scrollbar.total;
+    while (total > 0) {
+      final start = (total - 32).clamp(0, total);
+      final count = _formattedRowCount(formatRows(start, total));
+      total = start + count;
+      if (count > 0) break;
+    }
+
+    return (
+      total: total,
+      read: (start, end) {
+        if (start == end) return '';
+        final text = formatRows(start, end);
+        // A requested range can end with blank rows inside the real history.
+        // Restore those row separators to keep pagination identical.
+        final count = _formattedRowCount(text);
+        return text + '\n' * (end - start - (count == 0 ? 1 : count));
+      },
+    );
+  }
+
+  static int _formattedRowCount(String text) {
+    if (text.isEmpty) return 0;
+    var count = 1;
+    for (var i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) {
+      count++;
+    }
+    return count;
+  }
+
+  @override
   List<String> plainLines() {
     final formatter = controller.createFormatter(
-      format: FormatterFormat.plain,
+      format: native.FormatterFormat.plain,
       unwrap: false,
       trim: false,
     );
@@ -322,7 +468,7 @@ final class GhosttyTerminalController implements CockpitTerminalController {
   @override
   String plainText() {
     final formatter = controller.createFormatter(
-      format: FormatterFormat.plain,
+      format: native.FormatterFormat.plain,
       unwrap: true,
       trim: true,
     );
@@ -343,6 +489,10 @@ final class GhosttyTerminalController implements CockpitTerminalController {
   @override
   void dispose() {
     _disposed = true;
+    _initialReplayDeadline?.cancel();
+    _initialReplayDeadline = null;
+    _pendingReplay = null;
+    _pendingLive = null;
     _lineReader?.dispose();
     controller.dispose();
     scrollController.dispose();

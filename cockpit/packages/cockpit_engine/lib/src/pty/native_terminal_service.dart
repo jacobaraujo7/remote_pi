@@ -132,7 +132,8 @@ class NativeTerminalService implements TerminalService {
             ...Platform.environment,
             ...spec.environment,
           }.entries)
-            '${e.key}=${e.value}',
+            if (!Platform.isWindows || e.key.toUpperCase() != 'TERM')
+              '${e.key}=${e.value}',
         ])
         // Sem working directory = ponteiro NULO, nunca string vazia. No
         // Windows, `lpCurrentDirectory = L""` faz o CreateProcessW falhar com

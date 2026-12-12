@@ -1,3 +1,4 @@
+import '../../domain/services/managed_agent_launch_queue.dart';
 import '../../../core/ui/widgets/app_menu.dart';
 import '../../../core/ui/widgets/app_tooltip.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -5,7 +6,27 @@ import '../../domain/entities/workspace_graph.dart';
 import '../../../core/ui/themes/themes.dart';
 import '../../../../i18n/strings.g.dart';
 
-enum WorkspaceBoxStatus { shell, working, waiting, idle, closed, disconnected }
+import '../session/terminal_session.dart';
+
+enum WorkspaceBoxStatus {
+  shell,
+  working,
+  waiting,
+  queued,
+  idle,
+  closed,
+  disconnected,
+}
+
+String workspaceLaunchError(BuildContext context, String failure) {
+  final t = context.t.workspaceView;
+  return switch (failure) {
+    ManagedAgentLaunchError.alreadyQueued => t.cliLaunchAlreadyQueued,
+    ManagedAgentLaunchError.changed => t.cliLaunchChanged,
+    ManagedAgentLaunchError.memoryPressure => t.cliLaunchMemoryPressure,
+    _ => failure,
+  };
+}
 
 class WorkspaceBoxEntry {
   const WorkspaceBoxEntry({
@@ -73,12 +94,33 @@ List<String> reorderWorkspaceBoxIds(
   ];
 }
 
+WorkspaceBoxStatus workspaceTerminalStatus(
+  TerminalSession? terminal, {
+  required bool hostDisconnected,
+}) {
+  if (hostDisconnected || terminal == null) {
+    return WorkspaceBoxStatus.disconnected;
+  }
+  if (terminal.hasExited) return WorkspaceBoxStatus.closed;
+  if (terminal.transportDisconnected) return WorkspaceBoxStatus.disconnected;
+  if (terminal.managedLaunchPending) return WorkspaceBoxStatus.queued;
+  return switch (terminal.status) {
+    TerminalStatus.working => WorkspaceBoxStatus.working,
+    TerminalStatus.waiting => WorkspaceBoxStatus.waiting,
+    TerminalStatus.idle =>
+      terminal.activeHarness == null
+          ? WorkspaceBoxStatus.shell
+          : WorkspaceBoxStatus.idle,
+  };
+}
+
 String workspaceStatusLabel(BuildContext context, WorkspaceBoxStatus status) {
   final t = context.t.workspaceView;
   return switch (status) {
     WorkspaceBoxStatus.shell => t.shell,
     WorkspaceBoxStatus.working => t.working,
     WorkspaceBoxStatus.waiting => t.waiting,
+    WorkspaceBoxStatus.queued => t.cliLaunchQueued,
     WorkspaceBoxStatus.idle => t.idle,
     WorkspaceBoxStatus.closed => t.closed,
     WorkspaceBoxStatus.disconnected => t.disconnected,
@@ -89,6 +131,7 @@ Color workspaceStatusColor(BuildContext context, WorkspaceBoxStatus status) =>
     switch (status) {
       WorkspaceBoxStatus.working => context.colors.online,
       WorkspaceBoxStatus.waiting ||
+      WorkspaceBoxStatus.queued ||
       WorkspaceBoxStatus.disconnected => context.colors.warn,
       _ => context.colors.text3,
     };
@@ -101,6 +144,7 @@ class WorkspaceBoxList extends StatefulWidget {
     required this.onSelect,
     required this.onOpen,
     required this.onConfigure,
+    this.onContextMenu,
     this.boxOrder = const [],
     this.onReorder,
     this.onNewTerminal,
@@ -119,6 +163,7 @@ class WorkspaceBoxList extends StatefulWidget {
   final ValueChanged<String> onSelect;
   final ValueChanged<String> onOpen;
   final ValueChanged<String> onConfigure;
+  final void Function(BuildContext, Offset, GraphBox)? onContextMenu;
   @override
   State<WorkspaceBoxList> createState() => _WorkspaceBoxListState();
 }
@@ -331,6 +376,15 @@ class _WorkspaceBoxListState extends State<WorkspaceBoxList> {
                                           ),
                                         Expanded(
                                           child: GestureDetector(
+                                            onSecondaryTapUp:
+                                                widget.onContextMenu == null
+                                                ? null
+                                                : (event) =>
+                                                      widget.onContextMenu!(
+                                                        context,
+                                                        event.globalPosition,
+                                                        entry.box,
+                                                      ),
                                             onDoubleTap: () =>
                                                 widget.onOpen(entry.box.id),
                                             child: Container(

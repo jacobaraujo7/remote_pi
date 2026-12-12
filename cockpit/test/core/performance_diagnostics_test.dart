@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:cockpit/app/core/data/diagnostics/diagnostics_log.dart';
 import 'package:cockpit/app/core/data/diagnostics/performance_diagnostics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,11 +56,51 @@ void main() {
     expect(diagnostics.entries, isEmpty);
   });
 
+  test(
+    'file sink preserves capture time without appending to the crash log',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('cockpit_perf_test');
+      addTearDown(() => dir.delete(recursive: true));
+      final log = DiagnosticsLog.instance;
+      await log.init(appVersion: 'test', baseDir: dir.path);
+      final diagnostics = PerformanceDiagnostics(enabled: true);
+      diagnostics.record(PerfMetric.pty, {PerfField.pending: 42});
+      final captured = diagnostics.entries.single['at'];
+
+      await Future<void>.sync(diagnostics.flush);
+      final file = (await dir.list().toList()).whereType<File>().singleWhere(
+        (entry) => entry.path.endsWith('-perf-$pid.log'),
+      );
+      final line = (await file.readAsLines()).single;
+      final stamp = DateTime.parse(line.split(' ').first);
+      expect(stamp.toUtc().toIso8601String(), captured);
+      expect(line, contains('[perf] {"metric":"pty","pending":42}'));
+      expect(await log.currentFile!.readAsString(), isNot(contains('[perf]')));
+    },
+  );
+
   test('disabled instance records nothing', () {
     final diagnostics = PerformanceDiagnostics(enabled: false, sink: (_, _) {});
     diagnostics.record(PerfMetric.pty, {PerfField.pending: 1}, force: true);
     diagnostics.markBootReady();
     expect(diagnostics.entries, isEmpty);
+  });
+
+  testWidgets('disabling capture drains samples and cancels both timers', (
+    _,
+  ) async {
+    final seen = <String>[];
+    final diagnostics = PerformanceDiagnostics(
+      enabled: false,
+      sink: (metric, _) => seen.add(metric),
+    );
+    diagnostics.enable(true);
+    diagnostics.record(PerfMetric.pty, {PerfField.pending: 42});
+    diagnostics.enable(false);
+
+    expect(seen, ['pty']);
+    expect(diagnostics.entries, isEmpty);
+    // WidgetTester fails the test if a watchdog or flush timer is left alive.
   });
 
   testWidgets('coalesces resize measurements within one frame', (tester) async {

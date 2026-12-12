@@ -19,7 +19,8 @@ const _cellContent = 3;
 
 class BufferLine with IndexedItem {
   BufferLine(this._length, {this.isWrapped = false})
-    : _data = Uint32List(_calcCapacity(_length) * _cellSize);
+    : assert(_length >= 0),
+      _data = Uint32List(_length * _cellSize);
 
   int _length;
 
@@ -234,14 +235,12 @@ class BufferLine with IndexedItem {
       return;
     }
 
-    if (length > _length) {
-      final newBufferSize = _calcCapacity(length) * _cellSize;
-
-      if (newBufferSize > _data.length) {
-        final newBuffer = Uint32List(newBufferSize);
-        newBuffer.setRange(0, _data.length, _data);
-        _data = newBuffer;
-      }
+    // Keep spare capacity only after growth so ordinary scrollback lines
+    // allocate exactly one row.
+    if (length * _cellSize > _data.length) {
+      final newBuffer = Uint32List(_calcCapacity(length) * _cellSize);
+      newBuffer.setRange(0, _data.length, _data);
+      _data = newBuffer;
     }
 
     _length = length;

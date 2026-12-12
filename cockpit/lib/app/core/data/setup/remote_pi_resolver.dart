@@ -28,6 +28,39 @@ String? cockpitIsolatedRoot({
   return parser.normalize(raw);
 }
 
+/// A namespaced app may still run agents from the user's actual profile.
+/// Accept hook writes only when both the home and agent config directories
+/// already point at the private profile.
+String? cockpitPrivateAgentHome({
+  Map<String, String>? environment,
+  paths.Context? context,
+}) {
+  final env = environment ?? Platform.environment;
+  final parser = context ?? paths.context;
+  final root = cockpitIsolatedRoot(environment: env, context: parser);
+  if (root == null) return null;
+
+  bool matches(String? value, String expected) =>
+      value != null &&
+      parser.isAbsolute(value) &&
+      parser.equals(parser.normalize(value), expected);
+
+  if (!matches(env['HOME'] ?? env['USERPROFILE'], root)) return null;
+  if (parser.style == paths.Style.windows &&
+      !matches(env['USERPROFILE'], root)) {
+    return null;
+  }
+  if (env['CODEX_HOME'] case final path?
+      when !matches(path, parser.join(root, '.codex'))) {
+    return null;
+  }
+  if (env['CLAUDE_CONFIG_DIR'] case final path?
+      when !matches(path, parser.join(root, '.claude'))) {
+    return null;
+  }
+  return root;
+}
+
 String? cockpitRuntimeHome() => cockpitIsolatedRoot() ?? remotePiHome();
 
 /// Onde a **CLI interna** (`cockpit`) é materializada, e o único diretório que o

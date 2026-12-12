@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:cockpit/app/core/data/setup/remote_pi_resolver.dart';
 
 import 'package:cockpit/app/cockpit/domain/contracts/terminal_status_server.dart';
@@ -13,11 +14,10 @@ import 'package:flutter/foundation.dart';
 /// remoto conectado a ele via loopback (plano 58, Wave 1).
 ///
 /// Ciclo de vida (decisões F/I do plano):
-/// - **Descoberta antes de spawn**: se o socket responde, adota o servidor
-///   existente — nunca dois servidores no mesmo estado.
-/// - Se ninguém responde, spawna o binário como filho com `--exit-on-idle`,
-///   que é o seguro contra órfão (GUI morreu sem matar o filho → o servidor
-///   se encerra sozinho ao ficar sem clientes).
+/// - Cada instância do app cria seu próprio endpoint local. Só o filho
+///   gerenciado por este conector pode ser usado para novas sessões ou replay.
+/// - O EOF no stdin encerra o filho com o app. A conexão pode ser restabelecida
+///   enquanto o mesmo filho continua vivo.
 /// - `null` = sidecar indisponível (binário não empacotado/ambiente mínimo);
 ///   o chamador faz fallback pro PTY in-process e o app segue como antes.
 /// - **Veredito negativo é definitivo pela sessão do app** ([unavailableReason]):
@@ -25,10 +25,29 @@ import 'package:flutter/foundation.dart';
 ///   deixou toda aba de terminal ~5.8s mais lenta na 1.28.0, com o bundle
 ///   universal quebrado pelo `lipo`.
 class SidecarTerminalConnector implements TurnStatusSource {
+  SidecarTerminalConnector()
+    : _isolatedRootOverride = null,
+      _serverBinaryOverride = null;
+
+  @visibleForTesting
+  SidecarTerminalConnector.forTesting({
+    required String isolatedRoot,
+    required String serverBinary,
+  }) : _isolatedRootOverride = isolatedRoot,
+       _serverBinaryOverride = serverBinary;
+
+  final String? _isolatedRootOverride;
+  final String? _serverBinaryOverride;
+  final String _socketName = _newSocketName();
+
+  String? get _isolatedRoot => _isolatedRootOverride ?? cockpitIsolatedRoot();
+
   RemoteConnection? _connection;
   RemoteTerminalService? _service;
   Future<RemoteTerminalService?>? _inflight;
   Process? _child;
+  final _serverPids = Expando<int>();
+  bool _disposed = false;
 
   /// Por que o sidecar não está disponível, ou `null` enquanto ele serve.
   /// Uma vez preenchido, [ensure] devolve `null` na hora (fallback in-process)
@@ -82,7 +101,7 @@ class SidecarTerminalConnector implements TurnStatusSource {
   /// Serviço conectado, reusando a conexão viva; reconecta (ou respawna) se
   /// o sidecar caiu. Nunca lança: falha vira `null` (fallback local).
   Future<RemoteTerminalService?> ensure() {
-    if (unavailableReason != null) return Future.value(null);
+    if (_disposed || unavailableReason != null) return Future.value(null);
     final connection = _connection;
     if (connection != null && connection.isOpen) {
       return Future.value(_service);
@@ -90,28 +109,58 @@ class SidecarTerminalConnector implements TurnStatusSource {
     return _inflight ??= _connect().whenComplete(() => _inflight = null);
   }
 
+  /// Whether the child that owned this service has definitively stopped.
+  bool ownerExited(RemoteTerminalService service) {
+    final ownerPid = _serverPids[service];
+    return ownerPid != null && (_disposed || _child?.pid != ownerPid);
+  }
+
+  /// Restore access to the server that owns an existing PTY without spawning
+  /// or evicting a server. Concurrent callers share the connection attempt.
+  Future<RemoteTerminalService?> reconnect(
+    RemoteTerminalService previous,
+  ) async {
+    final expectedPid = _serverPids[previous];
+    if (_disposed || expectedPid == null) return null;
+    if (_connection?.isOpen == true) {
+      return _connection?.serverPid == expectedPid ? _service : null;
+    }
+    final service = await (_inflight ??= _connectExisting(
+      expectedPid,
+    ).whenComplete(() => _inflight = null));
+    return service != null && _serverPids[service] == expectedPid
+        ? service
+        : null;
+  }
+
+  Future<RemoteTerminalService?> _connectExisting(int expectedPid) async {
+    final socketPath = _socketPath();
+    if (socketPath == null) return null;
+    final connection = await _tryConnect(socketPath);
+    if (connection == null) return null;
+    if (_disposed || connection.serverPid != expectedPid) {
+      await connection.close();
+      return null;
+    }
+    return _adopt(connection);
+  }
+
   Future<RemoteTerminalService?> _connect() async {
     try {
       final socketPath = _socketPath();
       if (socketPath == null) return _giveUp('no home directory');
 
-      // 1. Descoberta: já existe servidor atendendo este socket?
-      final binary = _resolveServerBinary();
-      final adopted = await _tryConnect(socketPath);
-      if (adopted != null) {
-        if (_isOurBinary(adopted, binary)) return _adopt(adopted);
-        // Servidor de OUTRA instalação (release anterior, pasta temporária).
-        // Adotar em silêncio faz o app novo seguir rodando código velho — foi
-        // assim que uma correção publicada não chegou a rodar na máquina do
-        // usuário. Encerra o intruso e sobe o nosso.
-        debugPrint(
-          'sidecar: servidor alheio no socket '
-          '(${adopted.serverExecutable}); encerrando e subindo o meu',
-        );
-        await _evict(adopted);
+      final current = _child;
+      if (current != null) {
+        final service = await _connectExisting(current.pid);
+        // A transient failure must not spawn over an endpoint still owned by
+        // our live child. Another call can retry the connection later.
+        if (service != null || _disposed || identical(_child, current)) {
+          return service;
+        }
       }
 
-      // 2. Spawn do sidecar.
+      final binary = _resolveServerBinary();
       if (binary == null) {
         return _giveUp('cockpit-server binary not found');
       }
@@ -122,28 +171,31 @@ class SidecarTerminalConnector implements TurnStatusSource {
       // que é onde os bundles de Windows/Linux a colocam.
       final libDir = '${File(binary).parent.parent.path}/lib';
       final ptyDylib = File('$libDir/${_ptyLibName()}');
-      _child = await Process.start(
+      final child = await Process.start(
         binary,
         serverArguments(
           socketPath: socketPath,
-          isolatedRuntime: cockpitIsolatedRoot() != null,
+          isolatedRuntime: _isolatedRoot != null,
         ),
         environment: {
           ...Platform.environment,
           if (ptyDylib.existsSync()) 'COCKPIT_PTY_DYLIB': ptyDylib.path,
         },
       );
-      // Windows: o filho morre com o app (Job Object). Órfão vivo no caminho
-      // anunciado é o que faz um app novo conversar com build antiga.
-      tieChildToThisProcess(_child!.pid);
+      if (_disposed) {
+        await _stopChild(child);
+        return null;
+      }
+      _child = child;
+      tieChildToThisProcess(child.pid);
       // Drena stdout/stderr: pipe cheio bloquearia o servidor (e SIGPIPE já
       // é tratado no AppDelegate, lição do fechamento silencioso). O stderr,
       // além de drenado, é GUARDADO: é a única explicação de um sidecar que
       // morre no arranque (binário inválido, dylib faltando) — antes ia pro
       // lixo e a falha ficava muda.
-      unawaited(_child!.stdout.drain<void>());
+      unawaited(child.stdout.drain<void>());
       final diagnostics = StringBuffer();
-      _child!.stderr.transform(const Utf8Decoder(allowMalformed: true)).listen((
+      child.stderr.transform(const Utf8Decoder(allowMalformed: true)).listen((
         chunk,
       ) {
         if (diagnostics.length < 2000) diagnostics.write(chunk);
@@ -155,23 +207,25 @@ class SidecarTerminalConnector implements TurnStatusSource {
       var died = false;
       var exitCode = 0;
       unawaited(
-        _child!.exitCode.then((code) {
+        child.exitCode.then((code) {
           died = true;
           exitCode = code;
+          if (identical(_child, child)) _child = null;
         }),
       );
 
       // 3. Retry com backoff curto até o listener subir.
       for (var attempt = 0; attempt < 20; attempt++) {
         await Future<void>.delayed(Duration(milliseconds: 50 + attempt * 25));
-        final connection = await _tryConnect(socketPath);
-        if (connection != null) return _adopt(connection);
+        if (_disposed) return null;
         if (died) {
           final why = diagnostics.toString().trim();
           return _giveUp(
             'server exited with code $exitCode${why.isEmpty ? '' : ': $why'}',
           );
         }
+        final service = await _connectExisting(child.pid);
+        if (service != null) return service;
       }
       return _giveUp('server did not come up');
     } catch (e) {
@@ -179,53 +233,10 @@ class SidecarTerminalConnector implements TurnStatusSource {
     }
   }
 
-  /// O servidor que atendeu é o MESMO binário que este app subiria?
-  ///
-  /// A versão do handshake não serve para decidir: ela é a do pacote
-  /// `cockpit_server`, que raramente muda entre releases do app. O caminho do
-  /// executável distingue. Servidor antigo demais para informar o caminho é
-  /// tratado como alheio — ele é, por definição, de outra build.
-  bool _isOurBinary(RemoteConnection connection, String? binary) {
-    final theirs = connection.serverExecutable;
-    if (theirs == null || binary == null) return false;
-    return _samePath(theirs, binary);
-  }
-
-  /// Comparação de caminho tolerante ao que muda sem mudar o arquivo:
-  /// separador e caixa no Windows.
-  static bool _samePath(String a, String b) {
-    String norm(String p) {
-      final unified = p.replaceAll(r'\', '/');
-      return Platform.isWindows ? unified.toLowerCase() : unified;
-    }
-
-    return norm(a) == norm(b);
-  }
-
-  /// Fecha a conexão com o servidor alheio e o encerra, para o nosso poder
-  /// bindar o socket. Sem matá-lo, ele continuaria dono do caminho anunciado.
-  Future<void> _evict(RemoteConnection intruder) async {
-    final pid = intruder.serverPid;
-    await intruder.close();
-    if (pid == null) return;
-    final announced = _socketPath();
-    try {
-      // SIGTERM: o servidor tem desligamento com teto e limpa o anúncio.
-      Process.killPid(pid);
-      for (var i = 0; i < 20; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        if (announced == null || !File(announced).existsSync()) return;
-      }
-      // Insistente (SIGTERM não existe no Windows): força.
-      Process.killPid(pid, ProcessSignal.sigkill);
-    } on Object {
-      // Sem permissão / já morto: o bind por cima ainda costuma funcionar.
-    }
-  }
-
   RemoteTerminalService _adopt(RemoteConnection connection) {
     _connection = connection;
-    _service = RemoteTerminalService(connection);
+    final service = _service = RemoteTerminalService(connection);
+    _serverPids[service] = connection.serverPid;
     _bindTurnStatus(); // reassina a cada (re)conexão/respawn do sidecar.
     return _service!;
   }
@@ -262,30 +273,26 @@ class SidecarTerminalConnector implements TurnStatusSource {
   ];
 
   String? _socketPath() {
-    final home = cockpitIsolatedRoot() ?? userHome();
+    final home = _isolatedRoot ?? userHome();
     if (home == null) return null;
     final dir = Directory('$home/.cockpit');
     if (!dir.existsSync()) dir.createSync(recursive: true);
-    // Namespaceado por debug/release, pela mesma razão do `status.sock` e do
-    // `bin/` da CLI: `~/.cockpit` é o HOME real (não é isolado por bundle id),
-    // então uma build de dev e a instalada disputavam ESTE socket. E aqui a
-    // disputa é pior que sobrescrever um arquivo: cada app vê o servidor do
-    // outro como alheio (`_isOurBinary` compara o caminho do executável) e o
-    // ENCERRA para subir o seu — em cima do app vizinho, que perde o sidecar e
-    // os terminais dele. Abrir a build de dev com a instalada aberta derrubava
-    // as duas em revezamento.
-    //
-    // Só o socket LOCAL leva o sufixo: o caminho do socket no host REMOTO
-    // (`posix_host_shell`/`windows_host_shell`) é o da máquina do outro lado,
-    // que roda release — sufixar lá quebraria conexão remota a partir de um
-    // debug.
-    final suffix = kDebugMode ? '-debug' : '';
-    return '${dir.path}/cockpit-server$suffix.sock';
+    return '${dir.path}/$_socketName';
+  }
+
+  static String _newSocketName() {
+    final random = Random.secure();
+    final suffix = List.generate(
+      12,
+      (_) => random.nextInt(16).toRadixString(16),
+    );
+    return 'cockpit-${suffix.join()}.sock';
   }
 
   /// Resolve o binário NATIVO do servidor no bundle `bin/`+`lib/`.
   /// Bundles de outras plataformas são usados apenas pelo bootstrap SSH.
-  String? _resolveServerBinary() => resolveServerBundleBinary();
+  String? _resolveServerBinary() =>
+      _serverBinaryOverride ?? resolveServerBundleBinary();
 
   /// Nome da lib nativa do PTY por plataforma (o servidor a carrega por FFI).
   static String _ptyLibName() => Platform.isMacOS
@@ -428,13 +435,28 @@ class SidecarTerminalConnector implements TurnStatusSource {
   }
 
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     await _turnSub?.cancel();
     await _turnStatus.close();
     await _connection?.close();
     _connection = null;
     _service = null;
-    // Cortesia: pede pro filho sair já; o --exit-on-idle é o fallback.
-    _child?.kill(ProcessSignal.sigterm);
+    final child = _child;
     _child = null;
+    if (child != null) await _stopChild(child);
+  }
+
+  static Future<void> _stopChild(Process child) async {
+    try {
+      await child.stdin.close();
+    } on Object {
+      child.kill();
+    }
+    try {
+      await child.exitCode.timeout(const Duration(seconds: 4));
+    } on TimeoutException {
+      child.kill(ProcessSignal.sigkill);
+    }
   }
 }

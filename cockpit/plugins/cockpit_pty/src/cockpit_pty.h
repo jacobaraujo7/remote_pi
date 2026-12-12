@@ -58,6 +58,11 @@ FFI_PLUGIN_EXPORT int pty_kill(PtyHandle *handle);
 
 FFI_PLUGIN_EXPORT int pty_getpid(PtyHandle *handle);
 
+#if _WIN32
+/// Release the handle after the exit worker has signalled completion.
+FFI_PLUGIN_EXPORT void pty_release(PtyHandle *handle);
+#endif
+
 FFI_PLUGIN_EXPORT char *pty_error(void);
 
 /// Windows: 1 se o ConPTY em uso é o `conpty.dll`/`OpenConsole.exe` embarcado

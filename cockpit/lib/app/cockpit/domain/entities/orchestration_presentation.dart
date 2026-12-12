@@ -10,6 +10,8 @@ class OrchestrationPresentation {
     this.inspectorWidth = 340,
     this.boxesTerminalFraction = .6,
     this.graphTerminalFraction = .35,
+    this.terminalBesideOverview = false,
+    this.sideTerminalFraction = .5,
   });
   final OrchestrationViewMode mode;
   final String? selectedBoxId;
@@ -18,6 +20,8 @@ class OrchestrationPresentation {
   final double inspectorWidth;
   final double boxesTerminalFraction;
   final double graphTerminalFraction;
+  final bool terminalBesideOverview;
+  final double sideTerminalFraction;
   double get terminalFraction => mode == OrchestrationViewMode.boxes
       ? boxesTerminalFraction
       : graphTerminalFraction;
@@ -33,6 +37,8 @@ class OrchestrationPresentation {
     double? inspectorWidth,
     double? boxesTerminalFraction,
     double? graphTerminalFraction,
+    bool? terminalBesideOverview,
+    double? sideTerminalFraction,
   }) => OrchestrationPresentation(
     mode: mode ?? this.mode,
     selectedBoxId: clearSelection ? null : selectedBoxId ?? this.selectedBoxId,
@@ -41,6 +47,9 @@ class OrchestrationPresentation {
     inspectorWidth: inspectorWidth ?? this.inspectorWidth,
     boxesTerminalFraction: boxesTerminalFraction ?? this.boxesTerminalFraction,
     graphTerminalFraction: graphTerminalFraction ?? this.graphTerminalFraction,
+    terminalBesideOverview:
+        terminalBesideOverview ?? this.terminalBesideOverview,
+    sideTerminalFraction: sideTerminalFraction ?? this.sideTerminalFraction,
   );
   Map<String, Object?> toJson() => {
     'mode': mode.name,
@@ -50,6 +59,8 @@ class OrchestrationPresentation {
     'inspectorWidth': inspectorWidth,
     'boxesTerminalFraction': boxesTerminalFraction,
     'graphTerminalFraction': graphTerminalFraction,
+    'terminalBesideOverview': terminalBesideOverview,
+    'sideTerminalFraction': sideTerminalFraction,
   };
   factory OrchestrationPresentation.fromJson(Object? raw) {
     if (raw is! Map) return const OrchestrationPresentation();
@@ -76,6 +87,8 @@ class OrchestrationPresentation {
       inspectorOpen: raw['inspectorOpen'] == true,
       boxesTerminalFraction: fraction('boxesTerminalFraction', .6),
       graphTerminalFraction: fraction('graphTerminalFraction', .35),
+      terminalBesideOverview: raw['terminalBesideOverview'] == true,
+      sideTerminalFraction: fraction('sideTerminalFraction', .5),
       inspectorWidth: width is num && width.isFinite
           ? width.toDouble().clamp(280, 520)
           : 340,

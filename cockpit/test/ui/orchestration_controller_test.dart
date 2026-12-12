@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cockpit/app/cockpit/domain/entities/orchestration_document.dart';
 import 'package:cockpit/app/cockpit/domain/entities/workspace_graph.dart';
@@ -16,7 +18,11 @@ OrchestrationBox box(String id) => OrchestrationBox(
 );
 
 class Fixture {
-  Fixture({String prefix = 'local', Future<void> Function()? flushLocalState}) {
+  Fixture({
+    String prefix = 'local',
+    Future<void> Function()? flushLocalState,
+    Future<void> Function(String)? stopTerminalForRestart,
+  }) {
     controller = OrchestrationController(
       read: () async => disk,
       write: (text) async {
@@ -26,6 +32,7 @@ class Fixture {
       terminals: () => [...live],
       newBoxId: () => 'discovered-${++ids}',
       flushLocalState: flushLocalState,
+      stopTerminalForRestart: stopTerminalForRestart,
       createShell: (b) async {
         if (b.box.id == failBox) throw StateError('disconnected host');
         final id = '$prefix-${++spawns}';
@@ -170,6 +177,59 @@ void main() {
       f.controller.dispose();
     },
   );
+  test(
+    'session restart waits for the previous process before reopening',
+    () async {
+      final stopping = Completer<String>();
+      final stopped = Completer<void>();
+      final f = Fixture(
+        stopTerminalForRestart: (id) {
+          stopping.complete(id);
+          return stopped.future;
+        },
+      );
+      addTearDown(f.controller.dispose);
+      await f.controller.load();
+      final original = f.controller.bindings['a']!;
+      final restart = f.controller.restartShell(
+        'a',
+        expectedTabId: original,
+        preserveSession: true,
+      );
+      await Future<void>.delayed(Duration.zero);
+      try {
+        expect(stopping.isCompleted, isTrue);
+        expect(await stopping.future, original);
+        expect(f.spawns, 2);
+        expect(f.controller.bindings['a'], original);
+      } finally {
+        stopped.complete();
+        await restart;
+      }
+      expect(f.spawns, 3);
+      expect(f.closed, [original]);
+      expect(f.controller.bindings['a'], isNot(original));
+    },
+  );
+
+  test('failed stop keeps the original restart target unchanged', () async {
+    final f = Fixture(
+      stopTerminalForRestart: (_) async => throw StateError('stop timed out'),
+    );
+    addTearDown(f.controller.dispose);
+    await f.controller.load();
+    final original = f.controller.bindings['a']!;
+    await f.controller.restartShell(
+      'a',
+      expectedTabId: original,
+      preserveSession: true,
+    );
+    expect(f.controller.error, contains('stop timed out'));
+    expect(f.spawns, 2);
+    expect(f.closed, isEmpty);
+    expect(f.controller.bindings['a'], original);
+  });
+
   test(
     'restart close failure keeps both owned terminals represented',
     () async {

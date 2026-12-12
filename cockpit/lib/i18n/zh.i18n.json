@@ -695,6 +695,10 @@
       "push": "推送",
       "switchBranch": "切换分支…",
       "createWorktree": "创建 worktree",
+      "terminalCount": {
+        "one": "${n} 个打开的终端",
+        "other": "${n} 个打开的终端"
+      },
       "worktreeCount": {
         "one": "1 个 worktree",
         "other": "${n} 个 worktree"
@@ -1435,6 +1439,10 @@
     "save": "保存",
     "saved": "Configuration saved",
     "startCli": "Start CLI",
+    "cliLaunchQueued": "等待启动",
+    "cliLaunchAlreadyQueued": "此终端已有 CLI 启动任务在排队。",
+    "cliLaunchChanged": "CLI 启动前终端已发生变化。",
+    "cliLaunchMemoryPressure": "Windows 内存不足。请在有可用内存后重试启动 CLI。",
     "compact": "Compact context",
     "handoff": "Prepare handoff",
     "handoffTitle": "Handoff summary",

@@ -183,13 +183,184 @@ static DWORD WINAPI old_semantics_thread(LPVOID arg)
     return 0;
 }
 
-int main(void)
+static HANDLE lifecycleFinished;
+static char lifecycleOutput[4096];
+static size_t lifecycleOutputLength;
+static int64_t lifecycleExitCode;
+
+static bool capture_output(Dart_Port_DL port, Dart_CObject *message)
 {
+    (void)port;
+    if (message->type == Dart_CObject_kTypedData)
+    {
+        size_t available = sizeof(lifecycleOutput) - lifecycleOutputLength - 1;
+        size_t incoming = (size_t)message->value.as_typed_data.length;
+        size_t length = incoming < available ? incoming : available;
+        memcpy(lifecycleOutput + lifecycleOutputLength,
+               message->value.as_typed_data.values, length);
+        lifecycleOutputLength += length;
+        lifecycleOutput[lifecycleOutputLength] = 0;
+    }
+    return true;
+}
+
+static bool capture_exit(Dart_Port_DL port, int64_t code)
+{
+    (void)port;
+    lifecycleExitCode = code;
+    return SetEvent(lifecycleFinished) != 0;
+}
+
+static DWORD owned_console_count(void)
+{
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE)
+        return MAXDWORD;
+    PROCESSENTRY32W process = {sizeof(process)};
+    DWORD count = 0;
+    if (Process32FirstW(snapshot, &process))
+    {
+        do
+        {
+            if (process.th32ParentProcessID == GetCurrentProcessId() &&
+                (_wcsicmp(process.szExeFile, L"OpenConsole.exe") == 0 ||
+                 _wcsicmp(process.szExeFile, L"conhost.exe") == 0))
+                count++;
+        } while (Process32NextW(snapshot, &process));
+    }
+    CloseHandle(snapshot);
+    return count;
+}
+
+static BOOL check_pty_lifecycle(void)
+{
+    ensure_conpty();
+    DWORD warmedHandles = 0;
+    DWORD consolesBefore = owned_console_count();
+    lifecycleFinished = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (consolesBefore == MAXDWORD || lifecycleFinished == NULL)
+        return FALSE;
+
+    Dart_PostCObject_DL = capture_output;
+    Dart_PostInteger_DL = capture_exit;
+    char *shell[] = {"cmd.exe", "/d", "/q", NULL};
+    char *natural[] = {"cmd.exe", "/d", "/q", "/c", "echo PTY-FINAL-OUTPUT", NULL};
+    char *missing[] = {"cockpit-test-absent-executable-72fd5.exe", NULL};
+    PtyOptions options = {0};
+    options.rows = 24;
+    options.cols = 80;
+    options.stdout_port = 1;
+    options.exit_port = 2;
+    options.ackRead = true;
+    for (int i = 0; i < 12; ++i)
+    {
+        options.executable = missing[0];
+        options.arguments = missing;
+        if (pty_create(&options) != NULL)
+            return FALSE;
+
+        BOOL naturalExit = i % 3 == 0;
+        ResetEvent(lifecycleFinished);
+        lifecycleOutput[0] = 0;
+        lifecycleOutputLength = 0;
+        lifecycleExitCode = -1;
+        options.executable = shell[0];
+        options.arguments = naturalExit ? natural : shell;
+        PtyHandle *pty = pty_create(&options);
+        if (pty == NULL)
+        {
+            printf("Lifecycle cycle %d failed to spawn: %s\n", i, pty_error());
+            return FALSE;
+        }
+
+        if (!naturalExit)
+        {
+            if (i % 3 == 1)
+            {
+                char burst[] = "for /L %i in (1,1,50000) do @echo OUTPUT-WAITS-FOR-ACK\r";
+                pty_write(pty, burst, (int)strlen(burst));
+                Sleep(50);
+                char paste[65536];
+                memset(paste, 'x', sizeof(paste));
+                pty_write(pty, paste, sizeof(paste));
+            }
+            Sleep(100);
+            if (pty_kill(pty) != 0)
+            {
+                printf("Lifecycle cycle %d failed to kill\n", i);
+                return FALSE;
+            }
+        }
+        if (WaitForSingleObject(lifecycleFinished, 6000) != WAIT_OBJECT_0)
+        {
+            printf("Lifecycle cycle %d timed out\n", i);
+            return FALSE;
+        }
+        if (naturalExit && (lifecycleExitCode != 0 ||
+                           strstr(lifecycleOutput, "PTY-FINAL-OUTPUT") == NULL))
+        {
+            printf("Lifecycle cycle %d lost output (exit %lld, output bytes %zu)\n",
+                   i, (long long)lifecycleExitCode, lifecycleOutputLength);
+            return FALSE;
+        }
+        pty_release(pty);
+        DWORD handles;
+        if (!GetProcessHandleCount(GetCurrentProcess(), &handles))
+            return FALSE;
+        // First use of ConPTY can create process-wide Windows handles.
+        if (i == 0)
+            warmedHandles = handles;
+        else if (handles > warmedHandles)
+        {
+            printf("Lifecycle cycle %d increased handles from %lu to %lu\n",
+                   i, warmedHandles, handles);
+            return FALSE;
+        }
+    }
+
+    CloseHandle(lifecycleFinished);
+    for (int attempt = 0; attempt < 100; ++attempt)
+    {
+        DWORD handlesAfter;
+        if (owned_console_count() == consolesBefore &&
+            GetProcessHandleCount(GetCurrentProcess(), &handlesAfter) &&
+            handlesAfter < warmedHandles)
+            return TRUE;
+        Sleep(20);
+    }
+    DWORD handlesAfter = 0;
+    GetProcessHandleCount(GetCurrentProcess(), &handlesAfter);
+    printf("Lifecycle resources: consoles %lu to %lu, handles %lu to %lu\n",
+           consolesBefore, owned_console_count(), warmedHandles, handlesAfter);
+    return FALSE;
+}
+
+int main(int argc, char **argv)
+{
+    setvbuf(stdout, NULL, _IONBF, 0);
+    if (argc == 2 && strcmp(argv[1], "--lifecycle") == 0)
+    {
+        BOOL ok = check_pty_lifecycle();
+        printf("T4 %s  PTY handles after natural exit, kill and spawn failure\n",
+               ok ? "PASS" : "FAIL");
+        return ok ? 0 : 1;
+    }
+
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
     pNtSuspend = (NtSuspendResume)GetProcAddress(ntdll, "NtSuspendProcess");
     pNtResume = (NtSuspendResume)GetProcAddress(ntdll, "NtResumeProcess");
 
     int pass = 0, fail = 0;
+    if (check_pty_lifecycle())
+    {
+        printf("T4 PASS  PTY handles after natural exit, kill and spawn failure\n");
+        pass++;
+    }
+    else
+    {
+        printf("T4 FAIL  PTY lifecycle, final output or resource count\n");
+        fail++;
+    }
     DWORD known[16] = {0};
     int knownCount = 0;
 
@@ -203,7 +374,7 @@ int main(void)
     known[knownCount++] = A.conhostPid;
 
     PtyHandle hA = {0};
-    hA.inputWriteSide = (PHANDLE)A.inWrite;
+    InitializeCriticalSection(&hA.lifecycle);
     hA.writeQueue = start_write_thread(A.inWrite);
 
     char echoCmd[] = "echo PTYFIX-T1-OK\r\n";
@@ -296,7 +467,6 @@ int main(void)
     // Encerra os cmd.exe pra nao vazar processo
     TerminateProcess(A.pi.hProcess, 0);
     TerminateProcess(B.pi.hProcess, 0);
-
     printf("\nRESULTADO: %d pass, %d fail\n", pass, fail);
     return fail == 0 ? 0 : 1;
 }

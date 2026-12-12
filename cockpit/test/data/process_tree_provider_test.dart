@@ -1,4 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:cockpit/app/cockpit/domain/services/process_tree_resolver.dart';
+import 'package:cockpit/app/core/domain/entities/harness.dart';
 import 'package:cockpit/app/cockpit/data/process/linux_process_tree_provider.dart';
 import 'package:cockpit/app/cockpit/data/process/macos_process_tree_provider.dart';
 import 'package:cockpit/app/cockpit/data/process/windows_process_tree_provider.dart';
@@ -155,6 +159,102 @@ void main() {
       );
     }
 
+    for (final available in ['all', 'partial', 'error']) {
+      test(
+        'Windows native details $available only fall back for unresolved PIDs',
+        () async {
+          const agent = ProcessSnapshot(
+            pid: 101,
+            ppid: 100,
+            executable: 'claude.exe',
+            argv: ['claude.exe', '--help'],
+          );
+          const wrapper = ProcessSnapshot(
+            pid: 102,
+            ppid: 100,
+            executable: 'node.exe',
+            argv: ['node.exe', 'codex.js'],
+          );
+          var nativeCalls = 0;
+          final fallback = <Set<int>>[];
+          final provider = WindowsProcessTreeProvider(
+            snapshotter: () => const [
+              ProcessSnapshot(
+                pid: 100,
+                ppid: 1,
+                executable: 'pwsh.exe',
+                argv: ['pwsh.exe'],
+              ),
+              ProcessSnapshot(
+                pid: 101,
+                ppid: 100,
+                executable: 'claude.exe',
+                argv: ['claude.exe'],
+                creationTimeTicks: 1,
+              ),
+              ProcessSnapshot(
+                pid: 102,
+                ppid: 100,
+                executable: 'node.exe',
+                argv: ['node.exe'],
+                creationTimeTicks: 2,
+              ),
+              ProcessSnapshot(
+                pid: 999,
+                ppid: 1,
+                executable: 'node.exe',
+                argv: ['node.exe'],
+              ),
+            ],
+            nativeDetailsQuery: (targets) async {
+              nativeCalls++;
+              expect(targets.map((p) => p.pid).toSet(), {101, 102});
+              if (available == 'error') throw StateError('query unavailable');
+              return [agent, if (available == 'all') wrapper];
+            },
+            runner: (executable, arguments) async {
+              final requested = {
+                for (final p in [agent, wrapper])
+                  if (arguments.last.contains('ProcessId=${p.pid}')) p.pid,
+              };
+              fallback.add(requested);
+              return ProcessResult(
+                0,
+                0,
+                jsonEncode([
+                  for (final p in [agent, wrapper])
+                    if (requested.contains(p.pid))
+                      {
+                        'ProcessId': p.pid,
+                        'ParentProcessId': p.ppid,
+                        'ExecutablePath': p.executable,
+                        'CommandLine': p.argv.join(' '),
+                      },
+                ]),
+                '',
+              );
+            },
+          );
+
+          for (var i = 0; i < 2; i++) {
+            final results = await provider.getProcessSnapshots(rootPids: [100]);
+            expect(results.firstWhere((p) => p.pid == 101).argv, agent.argv);
+            expect(results.firstWhere((p) => p.pid == 102).argv, wrapper.argv);
+          }
+          expect(nativeCalls, 1);
+          expect(fallback, switch (available) {
+            'partial' => [
+              {102},
+            ],
+            'error' => [
+              {101, 102},
+            ],
+            _ => isEmpty,
+          });
+        },
+      );
+    }
+
     test('Windows native snapshot contains the current process', () {
       if (!Platform.isWindows) return;
       final snapshots = windowsNativeProcessSnapshot();
@@ -162,6 +262,53 @@ void main() {
       expect(current, hasLength(1));
       expect(current.single.executable, isNotEmpty);
     });
+
+    test(
+      'Windows native details read an owned child and preserve Unicode',
+      () async {
+        if (!Platform.isWindows) return;
+        final shell =
+            Platform.environment['ComSpec'] ?? r'C:\Windows\System32\cmd.exe';
+        final child = await Process.start(shell, [
+          '/D',
+          '/Q',
+          '/K',
+          'rem native-query café',
+        ]);
+        addTearDown(() async {
+          child.kill();
+          await child.exitCode;
+        });
+        final candidates = windowsNativeProcessSnapshot();
+        final root = candidates.singleWhere(
+          (snapshot) => snapshot.pid == child.pid,
+        );
+        final results = windowsNativeProcessDetails([root]);
+        expect(results, hasLength(1));
+        expect(results.single.pid, child.pid);
+        expect(results.single.executable.toLowerCase(), endsWith('cmd.exe'));
+        expect(results.single.argv.join(' '), contains('native-query café'));
+        final creation = windowsNativeProcessCreationTimes([child.pid]);
+        expect(creation[child.pid], isNotNull);
+        expect(results.single.creationTimeTicks, creation[child.pid]);
+        final earlierInstance = ProcessSnapshot(
+          pid: root.pid,
+          ppid: root.ppid,
+          executable: root.executable,
+          argv: root.argv,
+          creationTimeTicks: creation[child.pid]! - 1,
+        );
+        expect(windowsNativeProcessDetails([earlierInstance]), isEmpty);
+
+        final stale = ProcessSnapshot(
+          pid: child.pid,
+          ppid: pid,
+          executable: 'claude.exe',
+          argv: const [],
+        );
+        expect(windowsNativeProcessDetails([stale]), isEmpty);
+      },
+    );
 
     test('Windows provider enumerates off the UI isolate', () async {
       if (!Platform.isWindows) return;
@@ -228,6 +375,7 @@ void main() {
               ppid: 100,
               executable: 'codex.exe',
               argv: ['codex.exe'],
+              creationTimeTicks: 1,
             ),
           ],
           runner: (executable, arguments) async {
@@ -267,6 +415,7 @@ void main() {
               ppid: 100,
               executable: 'claude.exe',
               argv: ['claude.exe'],
+              creationTimeTicks: 1,
             ),
             if (includeSecond)
               const ProcessSnapshot(
@@ -295,6 +444,79 @@ void main() {
         await provider.getProcessSnapshots(rootPids: [100]);
         expect(filters, hasLength(2));
         expect(filters.last, contains('ProcessId=102'));
+      },
+    );
+
+    test(
+      'Windows provider drops Pi details when the Node PID is reused',
+      () async {
+        var now = DateTime.utc(2026);
+        const root = ProcessSnapshot(
+          pid: 100,
+          ppid: 1,
+          executable: 'pwsh.exe',
+          argv: [],
+        );
+        const codex = ProcessSnapshot(
+          pid: 101,
+          ppid: 100,
+          executable: 'codex.exe',
+          argv: ['codex.exe'],
+          creationTimeTicks: 1,
+        );
+        var node = const ProcessSnapshot(
+          pid: 102,
+          ppid: 101,
+          executable: 'node.exe',
+          argv: ['node.exe', r'C:\fixture\pi-coding-agent\dist\cli.js'],
+          creationTimeTicks: 2,
+        );
+        var current = [root, codex, node];
+        var queries = 0;
+        final provider = WindowsProcessTreeProvider(
+          clock: () => now,
+          snapshotter: () => current,
+          nativeDetailsQuery: (targets) async {
+            queries++;
+            return current
+                .where((process) => targets.contains(process))
+                .toList();
+          },
+        );
+
+        Future<HarnessKind?> detected() async => ProcessTreeResolver.resolve(
+          rootPid: root.pid,
+          snapshots: await provider.getProcessSnapshots(rootPids: [root.pid]),
+        );
+
+        expect(await detected(), HarnessKind.pi);
+        node = const ProcessSnapshot(
+          pid: 102,
+          ppid: 101,
+          executable: 'node.exe',
+          argv: ['node.exe', 'helper.js'],
+          creationTimeTicks: 3,
+        );
+        current = [root, codex, node];
+        expect(await detected(), HarnessKind.codex);
+        expect(queries, 1);
+        now = now.add(const Duration(seconds: 3));
+        expect(await detected(), HarnessKind.codex);
+        expect(queries, 2);
+
+        // An actual Pi launched in the shell after Codex exits still wins.
+        current = [
+          root,
+          const ProcessSnapshot(
+            pid: 102,
+            ppid: 100,
+            executable: 'node.exe',
+            argv: ['node.exe', r'C:\fixture\pi-coding-agent\dist\cli.js'],
+            creationTimeTicks: 4,
+          ),
+        ];
+        now = now.add(const Duration(seconds: 3));
+        expect(await detected(), HarnessKind.pi);
       },
     );
 

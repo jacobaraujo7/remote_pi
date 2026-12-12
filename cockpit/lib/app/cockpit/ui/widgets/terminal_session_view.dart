@@ -6,14 +6,17 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../../../i18n/strings.g.dart';
 import '../../../core/domain/entities/harness.dart';
+import '../../../core/domain/result.dart';
 import '../../../core/terminal/xterm/xterm.dart';
 import '../../../core/ui/widgets/app_menu.dart';
 import '../../../core/ui/settings_controller.dart';
 import '../../../core/ui/themes/themes.dart';
+import '../../../core/ui/window_activity_controller.dart';
 import '../../../core/utils/platform_kind.dart';
 import '../session/terminal_session.dart';
 import 'adaptive_terminal_pane.dart';
 import 'terminal_attachment_drop_target.dart';
+import 'workspace_box_list.dart';
 
 /// Shared presentation for normal docks and an owned multiplexer. All focus
 /// and file actions are supplied by the owner; no global VM is accessed here.
@@ -44,11 +47,25 @@ class TerminalSessionView extends StatefulWidget {
 class _TerminalSessionViewState extends State<TerminalSessionView> {
   final FocusNode _focus = FocusNode();
   HarnessSpec? _cli;
+  bool _windowActive = true;
+
   @override
   void initState() {
     super.initState();
-    widget.session.setVisible(widget.active);
     if (widget.focused) _requestFocusSoon();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _windowActive = WindowActivityScope.maybeOf(context)?.isActive ?? true;
+    _updateOutputPriority();
+  }
+
+  void _updateOutputPriority() {
+    // Keep the renderer mounted and drain the PTY on the existing timer
+    // while the window is inactive, without requesting a frame per burst.
+    widget.session.setVisible(widget.active && _windowActive);
   }
 
   @override
@@ -59,7 +76,7 @@ class _TerminalSessionViewState extends State<TerminalSessionView> {
       _cli = null;
     }
     if (old.session != widget.session || old.active != widget.active) {
-      widget.session.setVisible(widget.active);
+      _updateOutputPriority();
     }
     if (widget.focused &&
         (!old.focused || old.focusRevision != widget.focusRevision)) {
@@ -95,9 +112,17 @@ class _TerminalSessionViewState extends State<TerminalSessionView> {
     setState(() => _cli = service);
   }
 
-  void _startCli() {
+  Future<void> _startCli() async {
     final service = _cli;
-    if (service == null || !widget.session.startCli(service)) return;
+    final session = widget.session;
+    if (service == null) return;
+    final result = await session.startCli(service);
+    if (!mounted || !widget.active || widget.session != session) return;
+    if (result case Failure(:final error)) {
+      final message = workspaceLaunchError(context, error);
+      showToast(context: context, builder: (_, _) => Text(message));
+      return;
+    }
     widget.onFocus();
     _focus.requestFocus();
   }
@@ -174,7 +199,11 @@ class _TerminalSessionViewState extends State<TerminalSessionView> {
                         onPressed: _cli != null && widget.session.canStartCli
                             ? _startCli
                             : null,
-                        child: Text(t.startCli),
+                        child: Text(
+                          widget.session.managedLaunchPending
+                              ? t.cliLaunchQueued
+                              : t.startCli,
+                        ),
                       ),
                     ],
                   ),

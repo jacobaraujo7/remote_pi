@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:cockpit/app/cockpit/ui/session/terminal_read_window.dart';
+import 'package:cockpit/app/core/terminal/terminal_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cockpit/app/core/terminal/xterm/xterm.dart';
 
@@ -20,6 +21,74 @@ List<String> _linesOf(Map<String, dynamic> r) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('xterm formats only requested rows and trailing padding', () {
+    final terminal = Terminal(maxLines: 10000);
+    final formatted = <int>[];
+    final rows = terminal.buffer.lines;
+    final padding = rows.length;
+    for (var i = 0; i < 9500; i++) {
+      rows.push(_CountedLine('L$i', () => formatted.add(i)));
+    }
+    rows.push(_CountedLine('', () => formatted.add(9500)));
+
+    final result = readTerminalWindow(terminal, const {'lines': 3});
+    expect(_linesOf(result), ['L9497', 'L9498', 'L9499']);
+    expect(result['total'], padding + 9500);
+    expect(formatted.toSet(), {9497, 9498, 9499, 9500});
+  });
+
+  test('Ghostty windows match the full formatter across screen changes', () {
+    final terminal = GhosttyTerminalController();
+    addTearDown(terminal.dispose);
+    void verifyWindows() {
+      final all = terminal.plainLines();
+      var total = all.length;
+      while (total > 0 && all[total - 1].isEmpty) {
+        total--;
+      }
+      for (final fromStart in [true, false]) {
+        for (final offset in [0, 1, 16, 81, total + 5]) {
+          for (final lines in [1, 3, 47, 2500]) {
+            final limit = lines.clamp(0, 2000);
+            final start = fromStart
+                ? offset.clamp(0, total)
+                : (total - offset - limit).clamp(0, total);
+            final end = (start + limit).clamp(0, total);
+            final result = readTerminalWindow(terminal, {
+              'fromStart': fromStart,
+              'offset': offset,
+              'lines': lines,
+            });
+            expect(result, {
+              'text': base64.encode(
+                utf8.encode(all.getRange(start, end).join('\n')),
+              ),
+              'lines': end - start,
+              'total': total,
+              'truncated': lines > limit,
+            }, reason: 'start=$fromStart offset=$offset lines=$lines');
+          }
+        }
+      }
+    }
+
+    verifyWindows();
+    final wrappedText = 'w' * 100;
+    terminal.write('one  \r\n\r\n \r\n界e\u0301 $wrappedText\r\nfive\r\n');
+    for (var i = 0; i < 130; i++) {
+      terminal.write(i % 4 == 0 ? '\r\n' : 'line-$i\r\n');
+    }
+    verifyWindows();
+    terminal.controller.scrollToTop();
+    verifyWindows();
+    terminal.write('\x1b[?1049h\x1b[HA\r\nB\x1b[5;4H C\x1b[23;3H ');
+    verifyWindows();
+    terminal.write('\x1b[?1049l');
+    verifyWindows();
+  });
+
   test('tail default: last 100 lines, chronological', () {
     final r = readTerminalWindow(_filled(300), const {});
     final lines = _linesOf(r);
@@ -93,4 +162,17 @@ void main() {
     expect(r['lines'], 0);
     expect(_linesOf(r), const <String>[]);
   });
+}
+
+class _CountedLine extends BufferLine {
+  _CountedLine(this.text, this.onFormat) : super(0);
+
+  final String text;
+  final void Function() onFormat;
+
+  @override
+  String getText([int? from, int? to]) {
+    onFormat();
+    return text;
+  }
 }

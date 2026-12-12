@@ -1140,7 +1140,8 @@ class _TabState extends State<_Tab> {
                   ),
                 ),
                 const SizedBox(width: 7),
-              ] else if (s.unseenFinish) ...[
+              ] else if (s.unseenFinish ||
+                  (s is OrchestrationSession && s.hasUnreadTerminals)) ...[
                 Container(
                   width: 7,
                   height: 7,
@@ -1709,14 +1710,16 @@ class _PaneBodyState extends State<_PaneBody> {
     final item = widget.item;
 
     if (item is OrchestrationSession) {
+      final vm = context.read<CockpitViewModel>();
       return OrchestrationView(
         session: item,
         active: widget.active,
         focused: widget.focused,
-        displayPath: context.read<CockpitViewModel>().displayPath(
-          item.projectId,
-          item.path,
-        ),
+        displayPath: vm.displayPath(item.projectId, item.path),
+        onRevealInFileManager:
+            !isMobilePlatform && vm.canOpenInWindow(item.projectId)
+            ? vm.revealInFileManager
+            : null,
       );
     }
     // Viewer de diff (read-only, split): comparação com o HEAD do git.

@@ -7,6 +7,43 @@ import 'package:flutter_test/flutter_test.dart';
 /// frames, mas a saída do PTY precisa continuar sendo consumida — senão o ack
 /// para, o pipe enche e o processo filho bloqueia no write.
 void main() {
+  test('handles visible output before a backlog of hidden terminals', () {
+    fakeAsync((async) {
+      final frames = <VoidCallback>[];
+      final scheduler = PtyOutputScheduler(
+        scheduleFrame: frames.add,
+        maxSliceChars: 1,
+        maxCharsPerFrame: 1,
+      );
+      final flushed = <int>[];
+      final sources = List.generate(13, (index) {
+        final source = PtyOutputCoalescer(
+          scheduler: scheduler,
+          onAcknowledge: () {},
+          onFlush: (_) => flushed.add(index),
+        )..visible = index == 12;
+        source.add('abc');
+        return source;
+      });
+
+      frames.removeAt(0)();
+      expect(flushed, [12]);
+      frames.removeAt(0)();
+      frames.removeAt(0)();
+      frames.removeAt(0)();
+      expect(flushed, [12, 0, 12, 1]);
+
+      sources[4].visible = true;
+      sources[12].visible = false;
+      frames.removeAt(0)();
+      expect(flushed.last, 4);
+      for (final source in sources) {
+        source.dispose();
+      }
+      expect(scheduler.pendingChars, 0);
+      expect(scheduler.readySources, 0);
+    });
+  });
   test('sem frame, drena por timer e mantém o ack fluindo', () {
     fakeAsync((async) {
       final frames = <VoidCallback>[];
@@ -98,6 +135,45 @@ void main() {
       source.dispose();
     });
   });
+
+  test(
+    'continues a hidden backlog without waiting the idle interval again',
+    () {
+      fakeAsync((async) {
+        final frames = <VoidCallback>[];
+        final flushed = <String>[];
+        final scheduler = PtyOutputScheduler(
+          scheduleFrame: frames.add,
+          maxSliceChars: 2,
+          maxCharsPerFrame: 2,
+          hiddenDrainInterval: const Duration(milliseconds: 100),
+        );
+        final source = PtyOutputCoalescer(
+          scheduler: scheduler,
+          onAcknowledge: () {},
+          onFlush: flushed.add,
+        )..visible = false;
+
+        source.add('abcdef');
+        async.elapse(const Duration(milliseconds: 100));
+        expect(flushed, ['ab']);
+
+        async.elapse(const Duration(milliseconds: 32));
+        expect(flushed, ['ab', 'cd']);
+        async.elapse(const Duration(milliseconds: 32));
+        expect(flushed, ['ab', 'cd', 'ef']);
+        expect(scheduler.pendingChars, 0);
+        expect(frames, isEmpty);
+
+        source.add('g');
+        async.elapse(const Duration(milliseconds: 99));
+        expect(flushed, ['ab', 'cd', 'ef']);
+        async.elapse(const Duration(milliseconds: 1));
+        expect(flushed, ['ab', 'cd', 'ef', 'g']);
+        source.dispose();
+      });
+    },
+  );
 
   test('timer drains do not queue duplicate callbacks without vsync', () {
     fakeAsync((async) {

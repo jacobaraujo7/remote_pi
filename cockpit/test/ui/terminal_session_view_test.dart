@@ -16,6 +16,7 @@ import 'package:cockpit/app/core/domain/entities/terminal_profile.dart';
 import 'package:cockpit/app/core/terminal/terminal_controller.dart';
 import 'package:cockpit/app/core/terminal/xterm/xterm.dart' as xterm;
 import 'package:cockpit/app/core/ui/settings_controller.dart';
+import 'package:cockpit/app/core/ui/window_activity_controller.dart';
 import 'package:cockpit/app/core/ui/themes/themes.dart';
 import 'package:flterm/flterm.dart' as ghost;
 import 'package:flutter_modular/flutter_modular.dart';
@@ -36,7 +37,86 @@ class _Gateway extends AttachmentTerminalGateway {
   void resize(int rows, int columns) => sizes.add((rows, columns));
 }
 
+class _VisibilitySession extends TerminalSession {
+  _VisibilitySession()
+    : super(
+        id: 'visibility-test',
+        projectId: 'test',
+        workingDirectory: '/test',
+        gateway: _Gateway(),
+        profile: const TerminalProfile(
+          id: 'shell',
+          label: 'Shell',
+          executable: 'sh',
+        ),
+      );
+
+  bool visibleToScheduler = false;
+
+  @override
+  void setVisible(bool visible) {
+    visibleToScheduler = visible;
+    super.setVisible(visible);
+  }
+}
+
 void main() {
+  testWidgets(
+    'background terminal releases frame priority and resumes on focus',
+    (tester) async {
+      final activity = WindowActivityController();
+      final session = _VisibilitySession();
+      await tester.pumpWidget(
+        ModularApp(
+          module: createModule(register: (_) {}),
+          provide: (scope) => scope.addChangeNotifier<SettingsController>(
+            () => SettingsController(_Settings()),
+          ),
+          child: ShadcnApp(
+            builder: (context, child) {
+              final tokens = buildTokens(
+                brightness: Brightness.dark,
+                settings: const AppSettings(),
+              );
+              return CockpitTheme(
+                colors: tokens.colors,
+                typo: tokens.typo,
+                syntax: tokens.syntax,
+                terminal: tokens.terminal,
+                child: WindowActivityBoundary(
+                  activity: activity,
+                  child: child!,
+                ),
+              );
+            },
+            home: TerminalSessionView(
+              session: session,
+              active: true,
+              focused: false,
+              focusRevision: 0,
+              onFocus: () {},
+              onOpenFile: (_, {line}) {},
+            ),
+          ),
+        ),
+      );
+      final view = find.byType(TerminalSessionView);
+      final originalState = tester.state(view);
+      expect(session.visibleToScheduler, isTrue);
+      activity.blur();
+      await tester.pump();
+      final backgroundPriority = session.visibleToScheduler;
+      expect(tester.state(view), same(originalState));
+      activity.focus();
+      await tester.pump();
+      expect(session.visibleToScheduler, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(session.dispose);
+      activity.dispose();
+      expect(backgroundPriority, isFalse);
+    },
+  );
+
   testWidgets('Ghostty hover repaints without rebuilding the terminal view', (
     tester,
   ) async {

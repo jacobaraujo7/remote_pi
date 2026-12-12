@@ -47,6 +47,7 @@ class ClaudeHookInstallerImpl extends HookInstallerBase {
     required String command,
   }) async {
     final file = File('$home/.claude/settings.json');
+    if (!await privateHookFilesAreSafe(home, [file])) return;
     Map<String, dynamic> root = <String, dynamic>{};
     if (await file.exists()) {
       final decoded = jsonDecode(await file.readAsString());

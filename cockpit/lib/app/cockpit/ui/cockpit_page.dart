@@ -933,6 +933,7 @@ class _RailPanel extends StatelessWidget {
           onWorktreesExpanded: vm.setWorktreesExpanded,
           selectedId: vm.selectedProjectId,
           notificationCounts: vm.notificationCounts,
+          terminalCountOf: vm.terminalCountOf,
           gitInfo: vm.gitInfo,
           rootsSummary: vm.rootsGitSummary,
           forkOriginName: vm.forkOriginName,

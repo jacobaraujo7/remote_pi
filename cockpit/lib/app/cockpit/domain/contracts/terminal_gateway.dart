@@ -36,7 +36,6 @@ abstract class TerminalGateway {
   /// Windows `wsl.exe` PID for a WSL terminal.
   int? get wslProcessId => null;
 
-
   /// Bytes do stdout/stderr do shell.
   Stream<List<int>> get output;
 
@@ -52,6 +51,11 @@ abstract class TerminalGateway {
   /// Libera o próximo chunk do PTY quando o spawn usa backpressure (`ackRead`).
   /// Fakes / gateways sem flow control devem implementar como no-op.
   void acknowledgeOutput();
+}
+
+/// Distinguishes a loss of transport from the shell's confirmed exit.
+abstract interface class RecoverableTerminalGateway {
+  Stream<bool> get disconnectionChanges;
 }
 
 /// Optional capability for a gateway whose PTY runs on another machine.

@@ -34,6 +34,7 @@ class WorkspaceGraphView extends StatefulWidget {
     this.embedded = false,
     this.selectedBoxId,
     this.onSelectBox,
+    this.onContextMenu,
     this.onDeselect,
     this.onNewTerminal,
   });
@@ -48,6 +49,7 @@ class WorkspaceGraphView extends StatefulWidget {
   final bool embedded;
   final String? selectedBoxId;
   final ValueChanged<String>? onSelectBox;
+  final void Function(BuildContext, Offset, GraphBox)? onContextMenu;
   final WorkspaceGraphContext vm;
   final ProcessMetricsProvider processMetrics;
   final VoidCallback onExit;
@@ -506,6 +508,7 @@ class _WorkspaceGraphViewState extends State<WorkspaceGraphView> {
                                   _selected == box.id || _linkFrom == box.id,
                               connecting: _linkMode,
                               onTap: () => _select(box),
+                              onContextMenu: widget.onContextMenu,
                               onOpen: () {
                                 final tabId = box.tabId;
                                 if (tabId != null && tabId.isNotEmpty) {
@@ -873,6 +876,7 @@ class _GraphBoxCard extends StatelessWidget {
     required this.processTelemetry,
     required this.selected,
     required this.connecting,
+    required this.onContextMenu,
     required this.onTap,
     required this.onOpen,
     required this.onDrag,
@@ -886,6 +890,7 @@ class _GraphBoxCard extends StatelessWidget {
   final Future<ProcessMetricsSnapshot>? processTelemetry;
   final bool selected;
   final bool connecting;
+  final void Function(BuildContext, Offset, GraphBox)? onContextMenu;
   final VoidCallback onTap;
   final VoidCallback onOpen;
   final ValueChanged<Offset> onDrag;
@@ -913,44 +918,44 @@ class _GraphBoxCard extends StatelessWidget {
   ) {
     final colors = context.colors;
     final tr = context.t.graphView;
-    final rawStatus = disconnected
-        ? 'disconnected'
-        : switch (session) {
-            TerminalSession(:final status, :final hasExited) =>
-              hasExited ? 'stopped' : status.name,
-            null => 'stopped',
-            _ => metric?.activity.name ?? 'idle',
-          };
     final terminal = session is TerminalSession
         ? session as TerminalSession
         : null;
+    final boxStatus = terminal != null || session == null || disconnected
+        ? workspaceTerminalStatus(terminal, hostDisconnected: disconnected)
+        : null;
+    final rawStatus = boxStatus?.name ?? metric?.activity.name ?? 'idle';
     final cli = terminal?.activeHarness == null
         ? context.t.orchestration.noCli
         : HarnessCatalog.specs[terminal!.activeHarness]!.label;
-    final status = switch (rawStatus) {
-      'working' || 'streaming' => tr.working,
-      'waiting' => tr.waiting,
-      'idle' => tr.idle,
-      'starting' || 'booting' => tr.starting,
-      'stopped' || 'crashed' => tr.ended,
-      'disconnected' => tr.disconnected,
-      'unknown' => tr.unknown,
-      _ => rawStatus,
-    };
+    final status = boxStatus != null
+        ? workspaceStatusLabel(context, boxStatus)
+        : switch (rawStatus) {
+            'working' || 'streaming' => tr.working,
+            'waiting' => tr.waiting,
+            'idle' => tr.idle,
+            'starting' || 'booting' => tr.starting,
+            'stopped' || 'crashed' => tr.ended,
+            'disconnected' => tr.disconnected,
+            'unknown' => tr.unknown,
+            _ => rawStatus,
+          };
     final statusSymbol = switch (rawStatus) {
       'working' || 'streaming' => '●',
       'waiting' => '◐',
-      'idle' => '○',
-      'starting' || 'booting' => '◌',
-      'stopped' || 'crashed' || 'disconnected' => '×',
+      'idle' || 'shell' => '○',
+      'queued' || 'starting' || 'booting' => '◌',
+      'closed' || 'stopped' || 'crashed' || 'disconnected' => '×',
       _ => '?',
     };
-    final statusColor = switch (rawStatus) {
-      'working' || 'streaming' => colors.online,
-      'waiting' || 'starting' || 'booting' => colors.warn,
-      'disconnected' => colors.warn,
-      _ => colors.text3,
-    };
+    final statusColor = boxStatus != null
+        ? workspaceStatusColor(context, boxStatus)
+        : switch (rawStatus) {
+            'working' || 'streaming' => colors.online,
+            'waiting' || 'starting' || 'booting' => colors.warn,
+            'disconnected' => colors.warn,
+            _ => colors.text3,
+          };
     final contextUsed = metric?.contextTokens?.value;
     final contextWindow = metric?.contextWindow?.value;
     final contextPercent = metric?.contextPercent;
@@ -1007,6 +1012,10 @@ class _GraphBoxCard extends StatelessWidget {
         },
         child: GestureDetector(
           onTap: onTap,
+          onSecondaryTapUp: connecting || onContextMenu == null
+              ? null
+              : (details) =>
+                    onContextMenu!(context, details.globalPosition, box),
           // Endpoint selection must not wait for or trigger terminal opening.
           onDoubleTap: connecting ? null : onOpen,
           onPanUpdate: connecting ? null : (event) => onDrag(event.delta),

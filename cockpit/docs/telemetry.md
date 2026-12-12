@@ -106,12 +106,12 @@ verbo). Sem envio para fora.
 ## Métricas de performance (dev, opt-in)
 
 `PerformanceDiagnostics` (`core/data/diagnostics/`) liga junto com o
-**Developer mode** (ou por `COCKPIT_PERF=1`, alias legado
-`COCKPIT_PERF_DIAGNOSTICS=1`, para quem sobe pelo terminal) em qualquer SO e
-grava, no run do app, eventos `info` com `metric` + campos numéricos (só
-enums fechados: nenhum path, comando ou output). Desligada por padrão por
-decisão: sem Datadog, o número só serve a quem lê, e quem lê é o dono na
-própria máquina.
+**Developer mode** e grava eventos `info` no run do app. Ao iniciar pelo
+terminal com `COCKPIT_PERF=1` (ou o alias `COCKPIT_PERF_DIAGNOSTICS=1`), a
+coleta também pode gravar em lotes no arquivo
+`cockpit-AAAA-MM-DD-perf-<pid>.log`, na pasta de diagnósticos. Cada linha
+do arquivo leva o horário da amostra. As métricas usam nomes fixos e
+campos numéricos. A coleta fica desligada por padrão e é local.
 
 | Métrica | Campos | Como |
 |---|---|---|

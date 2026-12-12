@@ -127,6 +127,7 @@ Widget _rail({
           onWorktreesExpanded: onWorktreesExpanded ?? (_, _) {},
           selectedId: selectedId,
           notificationCounts: const {},
+          terminalCountOf: (_) => ValueNotifier(0),
           gitInfo: (_) => const GitInfo(branch: 'main'),
           rootsSummary: (_) => (1, 0),
           rootsOf: (_) => [

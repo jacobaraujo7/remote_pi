@@ -30,6 +30,35 @@ void main() {
       '/tmp/simulation',
     );
   });
+  test('private hook installation requires the redirected agent homes', () {
+    const environment = {
+      'COCKPIT_ISOLATED_ROOT': r'C:\pilot',
+      'HOME': r'c:\PILOT',
+      'USERPROFILE': r'C:\pilot',
+      'CODEX_HOME': r'C:\pilot\.codex',
+      'CLAUDE_CONFIG_DIR': r'C:\pilot\.claude',
+    };
+    expect(
+      cockpitPrivateAgentHome(environment: environment, context: paths.windows),
+      r'C:\pilot',
+    );
+    for (final variable in [
+      'HOME',
+      'USERPROFILE',
+      'CODEX_HOME',
+      'CLAUDE_CONFIG_DIR',
+    ]) {
+      expect(
+        cockpitPrivateAgentHome(
+          environment: {...environment, variable: r'C:\real-profile'},
+          context: paths.windows,
+        ),
+        isNull,
+        reason: variable,
+      );
+    }
+  });
+
   test(
     'invalid explicit roots cannot silently use the current live profile',
     () {

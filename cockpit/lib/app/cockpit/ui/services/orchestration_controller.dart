@@ -16,6 +16,8 @@ class OrchestrationController extends ChangeNotifier {
     required this.read,
     required this.write,
     required this.createShell,
+    this.recreateSession,
+    this.stopTerminalForRestart,
     required this.closeTerminal,
     required this.terminals,
     required this.newBoxId,
@@ -40,6 +42,8 @@ class OrchestrationController extends ChangeNotifier {
   final Future<String> Function() read;
   final Future<void> Function(String) write;
   final Future<String> Function(OrchestrationBox) createShell;
+  final Future<String> Function(OrchestrationBox)? recreateSession;
+  final Future<void> Function(String)? stopTerminalForRestart;
   final Future<void> Function(String) closeTerminal;
   final List<OrchestrationTerminal> Function() terminals;
   final String Function() newBoxId;
@@ -217,46 +221,54 @@ class OrchestrationController extends ChangeNotifier {
 
   /// Replacing an exited session is serialized with file reconciliation.
   /// An expected binding makes repeated concurrent restart requests idempotent.
-  Future<void> restartShell(String boxId, {required String expectedTabId}) =>
-      _run(() async {
-        if (bindings[boxId] != expectedTabId) return;
-        final box = document?.boxes.where((b) => b.box.id == boxId).firstOrNull;
-        if (box == null) throw StateError('Box not found');
-        final replacement = await createShell(box);
-        bindings[boxId] = replacement;
-        try {
-          await closeTerminal(expectedTabId);
-        } catch (e, st) {
-          // A disconnect may prevent the old session from closing after the
-          // replacement exists. Keep both represented instead of orphaning it.
-          final doc = document!;
-          if (terminals().any((t) => t.id == expectedTabId)) {
-            final historyId = newBoxId();
-            bindings[historyId] = expectedTabId;
-            document = OrchestrationDocument(
-              boxes: [
-                ...doc.boxes,
-                OrchestrationBox(
-                  box: GraphBox(
-                    id: historyId,
-                    title: '${box.box.title} (${doc.boxes.length + 1})',
-                    role: box.box.role,
-                    harness: box.box.harness,
-                    model: box.box.model,
-                    position: autoPosition(doc.boxes.length),
-                  ),
-                  directory: box.directory,
-                ),
-              ],
-              links: doc.links,
-              extra: doc.extra,
-            );
-            dirty = true;
-            await _save();
-          }
-          Error.throwWithStackTrace(e, st);
-        }
-      });
+  Future<void> restartShell(
+    String boxId, {
+    required String expectedTabId,
+    bool preserveSession = false,
+  }) => _run(() async {
+    if (bindings[boxId] != expectedTabId) return;
+    final box = document?.boxes.where((b) => b.box.id == boxId).firstOrNull;
+    if (box == null) throw StateError('Box not found');
+    // The replacement may resume the same conversation on startup.
+    if (preserveSession) await stopTerminalForRestart?.call(expectedTabId);
+    final reopen = preserveSession
+        ? recreateSession ?? createShell
+        : createShell;
+    final replacement = await reopen(box);
+    bindings[boxId] = replacement;
+    try {
+      await closeTerminal(expectedTabId);
+    } catch (e, st) {
+      // A disconnect may prevent the old session from closing after the
+      // replacement exists. Keep both represented instead of orphaning it.
+      final doc = document!;
+      if (terminals().any((t) => t.id == expectedTabId)) {
+        final historyId = newBoxId();
+        bindings[historyId] = expectedTabId;
+        document = OrchestrationDocument(
+          boxes: [
+            ...doc.boxes,
+            OrchestrationBox(
+              box: GraphBox(
+                id: historyId,
+                title: '${box.box.title} (${doc.boxes.length + 1})',
+                role: box.box.role,
+                harness: box.box.harness,
+                model: box.box.model,
+                position: autoPosition(doc.boxes.length),
+              ),
+              directory: box.directory,
+            ),
+          ],
+          links: doc.links,
+          extra: doc.extra,
+        );
+        dirty = true;
+        await _save();
+      }
+      Error.throwWithStackTrace(e, st);
+    }
+  });
 
   Future<void> handoff(String boxId, {required String historyTitle}) =>
       _run(() async {
