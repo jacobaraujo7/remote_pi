@@ -7105,6 +7105,9 @@ class CockpitViewModel extends ChangeNotifier
     final workspaceEnv = remote
         ? (_remoteWorkspaceEnv[projectId] ?? const <String, String>{})
         : _workspaceEnvFor(projectId);
+    final terminalProfile =
+        profile ??
+        (remote ? TerminalProfile.hostLoginShell : defaultTerminalProfile);
     final gateway = _gatewayForProject(projectId);
     TerminalSession? built;
     if (remote && gateway is RemoteHostTerminalGateway) {
@@ -7127,11 +7130,7 @@ class CockpitViewModel extends ChangeNotifier
       // Workspace REMOTO sem escolha explícita: quem decide o shell é o host.
       // O padrão local não vale do outro lado — um cliente Windows pedia
       // `powershell.exe` num host macOS e a aba abria vazia, sem erro.
-      profile:
-          profile ??
-          (_isRemoteWorkspace(projectId)
-              ? TerminalProfile.hostLoginShell
-              : defaultTerminalProfile),
+      profile: terminalProfile,
       engine: engine ?? _defaultTerminalEngine,
       title: title,
       // Persistência do scrollback: grava a saída pra replay no próximo boot.
@@ -7152,6 +7151,8 @@ class CockpitViewModel extends ChangeNotifier
       // scrollback nem no `read-tab` de um agente.
       redactSecrets: workspaceEnv.values,
       spawnEnv: <String, String>{
+        if (!remote && terminalProfile.wslDistro == null)
+          ...cockpitPrivateCodexEnvironment(),
         // Env do workspace vem PRIMEIRO pra nunca sobrescrever o
         // roteamento/transporte do Cockpit abaixo.
         ...workspaceEnv,

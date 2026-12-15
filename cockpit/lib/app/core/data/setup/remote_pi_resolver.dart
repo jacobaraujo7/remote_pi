@@ -61,6 +61,25 @@ String? cockpitPrivateAgentHome({
   return root;
 }
 
+/// A Windows child can resolve the OS profile even when USERPROFILE was
+/// redirected. Give Codex the same private home used for hook installation.
+Map<String, String> cockpitPrivateCodexEnvironment({
+  Map<String, String>? environment,
+}) {
+  final env = environment ?? Platform.environment;
+  if (!Platform.isWindows || env.containsKey('CODEX_HOME')) return const {};
+
+  final home = cockpitPrivateAgentHome(environment: env);
+  if (home == null) return const {};
+  final codex = paths.join(home, '.codex');
+  // An explicit CODEX_HOME must already be a directory.
+  if (FileSystemEntity.typeSync(codex, followLinks: false) !=
+      FileSystemEntityType.directory) {
+    return const {};
+  }
+  return {'CODEX_HOME': codex};
+}
+
 String? cockpitRuntimeHome() => cockpitIsolatedRoot() ?? remotePiHome();
 
 /// Onde a **CLI interna** (`cockpit`) é materializada, e o único diretório que o
