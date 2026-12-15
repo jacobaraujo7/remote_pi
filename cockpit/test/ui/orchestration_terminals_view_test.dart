@@ -474,6 +474,70 @@ void main() {
     unawaited(fixture.app.dispose());
   });
 
+  for (final engine in TerminalEngine.values) {
+    testWidgets(
+      '${engine.name}: narrow ORC gives its terminal the full width',
+      (tester) async {
+        final fixture = _Fixture('narrow', engine);
+        addTearDown(fixture.app.dispose);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.binding.setSurfaceSize(const Size(1000, 500));
+        await fixture.app.controller.load();
+        fixture.app.context.openBoxInTerminals('one');
+        await tester.pumpWidget(
+          _keyboardHost(
+            OrchestrationView(
+              session: fixture.app,
+              active: true,
+              focused: true,
+              processMetrics: _UnusedMetrics(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final terminal = find.byType(TerminalSessionView);
+        final originalView = tester.element(terminal);
+        final row = find.byKey(const ValueKey('box-row-one'));
+        final area = find.byType(OrchestrationDocumentArea);
+        final wide = tester.getRect(area);
+        final saved = fixture.app.context.presentation.toJson();
+        final originalDocument = fixture.disk;
+
+        await tester.binding.setSurfaceSize(const Size(480, 340));
+        await tester.pumpAndSettle();
+        expect(tester.getSize(area).width, 480);
+        expect(
+          tester.getRect(area).top,
+          greaterThan(tester.getRect(row).bottom),
+        );
+        expect(tester.element(terminal), same(originalView));
+        expect(fixture.app.context.presentation.toJson(), saved);
+
+        fixture.app.context.setWorkspaceView(OrchestrationViewMode.graph);
+        fixture.app.context.updatePresentation(
+          fixture.app.context.presentation.copyWith(
+            terminalBesideOverview: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getSize(area).width, 480);
+        expect(tester.element(terminal), same(originalView));
+
+        fixture.app.context.setWorkspaceView(OrchestrationViewMode.boxes);
+        await tester.binding.setSurfaceSize(const Size(1000, 500));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(area), wide);
+        expect(tester.element(terminal), same(originalView));
+        expect(fixture.app.context.presentation.sideTerminalFraction, .6);
+        expect(fixture.disk, originalDocument);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        unawaited(fixture.app.dispose());
+      },
+    );
+  }
+
   testWidgets('remove from ORC is available for an unbound box', (
     tester,
   ) async {

@@ -60,6 +60,8 @@ class OrchestrationView extends StatefulWidget {
 }
 
 class _OrchestrationViewState extends State<OrchestrationView> {
+  static const _sideLayoutMinWidth = 760.0;
+
   final Map<GraphTelemetryKey, GraphTelemetrySnapshot> _metrics = {};
   Timer? _timer;
   bool _refreshing = false;
@@ -397,9 +399,14 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                     ],
                   );
                   const dividerSize = 6.0;
+                  final compact = constraints.maxWidth < _sideLayoutMinWidth;
                   final beside =
-                      state.mode == OrchestrationViewMode.boxes ||
-                      state.terminalBesideOverview;
+                      !compact &&
+                      (state.mode == OrchestrationViewMode.boxes ||
+                          state.terminalBesideOverview);
+                  final showTerminal =
+                      open ||
+                      (beside && state.mode == OrchestrationViewMode.boxes);
                   final extent = beside
                       ? constraints.maxWidth
                       : constraints.maxHeight;
@@ -410,12 +417,24 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                   final terminalFraction = beside
                       ? state.sideTerminalFraction
                       : state.terminalFraction;
-                  final minPane = beside
-                      ? (available / 2).clamp(0.0, 160.0)
+                  final minTerminal = beside
+                      ? 400.0
+                      : compact
+                      ? (available / 2).clamp(0.0, 120.0)
+                      : 0.0;
+                  final minOverview = beside
+                      ? 240.0
+                      : compact
+                      ? (available - minTerminal).clamp(
+                          0.0,
+                          state.mode == OrchestrationViewMode.boxes
+                              ? 168.0
+                              : 112.0,
+                        )
                       : 0.0;
                   final terminalExtent = (available * terminalFraction).clamp(
-                    minPane,
-                    available - minPane,
+                    minTerminal,
+                    available - minOverview,
                   );
                   return IgnorePointer(
                     ignoring: controller.busy,
@@ -441,8 +460,7 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                             ),
                           ),
                         ),
-                        if (open ||
-                            state.mode == OrchestrationViewMode.boxes) ...[
+                        if (showTerminal) ...[
                           SizedBox(
                             width: beside ? dividerSize : null,
                             height: beside ? null : dividerSize,
@@ -522,19 +540,25 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                 },
               ),
             ),
-            _Footer(
-              path: widget.displayPath ?? path.basename(widget.session.path),
-              selectedTitle: selected?.title,
-              mode: state.mode,
-              onMode: vm.setWorkspaceView,
-              terminalBesideOverview: state.terminalBesideOverview,
-              onTerminalPosition: (beside) => vm.updatePresentation(
-                vm.presentation.copyWith(terminalBesideOverview: beside),
+            LayoutBuilder(
+              builder: (context, constraints) => _Footer(
+                path: widget.displayPath ?? path.basename(widget.session.path),
+                selectedTitle: selected?.title,
+                mode: state.mode,
+                onMode: vm.setWorkspaceView,
+                terminalBesideOverview: state.terminalBesideOverview,
+                onTerminalPosition: constraints.maxWidth < _sideLayoutMinWidth
+                    ? null
+                    : (beside) => vm.updatePresentation(
+                        vm.presentation.copyWith(
+                          terminalBesideOverview: beside,
+                        ),
+                      ),
+                onReload: () async {
+                  await controller.load();
+                  await _refresh();
+                },
               ),
-              onReload: () async {
-                await controller.load();
-                await _refresh();
-              },
             ),
           ],
         );
@@ -1029,7 +1053,7 @@ class _Footer extends StatelessWidget {
   final OrchestrationViewMode mode;
   final ValueChanged<OrchestrationViewMode> onMode;
   final bool terminalBesideOverview;
-  final ValueChanged<bool> onTerminalPosition;
+  final ValueChanged<bool>? onTerminalPosition;
   final VoidCallback onReload;
 
   @override
@@ -1104,7 +1128,8 @@ class _Footer extends StatelessWidget {
               child: Icon(Icons.refresh, size: 13, color: colors.text2),
             ),
           ),
-          if (mode == OrchestrationViewMode.graph)
+          if (onTerminalPosition case final setPosition?
+              when mode == OrchestrationViewMode.graph)
             Builder(
               builder: (anchor) {
                 final tr = anchor.t.cockpit.paneView;
@@ -1113,7 +1138,7 @@ class _Footer extends StatelessWidget {
                   message: beside ? tr.splitDown : tr.splitRight,
                   child: HoverTap(
                     key: const ValueKey('orchestration-terminal-position'),
-                    onTap: () => onTerminalPosition(!beside),
+                    onTap: () => setPosition(!beside),
                     borderRadius: const BorderRadius.all(Radius.circular(4)),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 5,
