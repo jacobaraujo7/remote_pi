@@ -468,7 +468,7 @@ void main() {
           pid: 102,
           ppid: 101,
           executable: 'node.exe',
-          argv: ['node.exe', r'C:\fixture\pi-coding-agent\dist\cli.js'],
+          argv: ['node.exe', 'pi-coding-agent/dist/cli.js'],
           creationTimeTicks: 2,
         );
         var current = [root, codex, node];
@@ -511,7 +511,7 @@ void main() {
             pid: 102,
             ppid: 100,
             executable: 'node.exe',
-            argv: ['node.exe', r'C:\fixture\pi-coding-agent\dist\cli.js'],
+            argv: ['node.exe', 'pi-coding-agent/dist/cli.js'],
             creationTimeTicks: 4,
           ),
         ];
