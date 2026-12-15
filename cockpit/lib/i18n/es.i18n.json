@@ -1537,6 +1537,7 @@
     "savePending": "Unsaved changes",
     "removed": "A definition was removed from the file. Close its terminal?",
     "closeTerminal": "Close terminal",
+    "removeBox": "Quitar del ORC",
     "restoreDefinition": "Keep terminal and restore definition",
     "directory": "Directory relative to worktree",
     "openTerminal": "Go to terminal",

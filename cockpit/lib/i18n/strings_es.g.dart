@@ -354,6 +354,7 @@ class _Translations$orchestration$es extends Translations$orchestration$en {
 	@override String get savePending => 'Unsaved changes';
 	@override String get removed => 'A definition was removed from the file. Close its terminal?';
 	@override String get closeTerminal => 'Close terminal';
+	@override String get removeBox => 'Quitar del ORC';
 	@override String get restoreDefinition => 'Keep terminal and restore definition';
 	@override String get directory => 'Directory relative to worktree';
 	@override String get openTerminal => 'Go to terminal';
@@ -3673,6 +3674,7 @@ extension on TranslationsEs {
 			'orchestration.savePending' => 'Unsaved changes',
 			'orchestration.removed' => 'A definition was removed from the file. Close its terminal?',
 			'orchestration.closeTerminal' => 'Close terminal',
+			'orchestration.removeBox' => 'Quitar del ORC',
 			'orchestration.restoreDefinition' => 'Keep terminal and restore definition',
 			'orchestration.directory' => 'Directory relative to worktree',
 			'orchestration.openTerminal' => 'Go to terminal',

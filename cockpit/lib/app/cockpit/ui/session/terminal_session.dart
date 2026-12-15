@@ -587,6 +587,7 @@ class TerminalSession extends PaneItem {
   bool get isPlainShell =>
       !_disposed &&
       !hasExited &&
+      _stopProcess == null &&
       activeHarness == null &&
       status == TerminalStatus.idle &&
       !terminal.isAlternateScreen;
@@ -594,6 +595,8 @@ class TerminalSession extends PaneItem {
   bool get canStartCli =>
       isPlainShell &&
       !_managedLaunchPending &&
+      !transportDisconnected &&
+      _startupTimer?.isActive != true &&
       _cliLaunchCooldown?.isActive != true;
 
   /// Both the inline launcher and the document actions use the same queue.
@@ -648,20 +651,33 @@ class TerminalSession extends PaneItem {
   }
 
   /// Starts the selected CLI in this shell with the service's defaults.
-  Future<Result<String, String>> startCli(HarnessSpec service) async {
+  Future<Result<String, String>> startCli(HarnessSpec service) =>
+      startCliCommand(service.primaryEntryPoint);
+
+  Future<Result<String, String>> startCliCommand(
+    String command, {
+    Duration settle = Duration.zero,
+    bool Function()? stillOwned,
+  }) async {
     if (_managedLaunchPending) {
       return const Failure(ManagedAgentLaunchError.alreadyQueued);
     }
-    if (!canStartCli || _startupTimer?.isActive == true) {
+    if (!canStartCli || stillOwned?.call() == false) {
       return const Failure(ManagedAgentLaunchError.changed);
     }
     void launch() {
       _cliLaunchCooldown = Timer(const Duration(seconds: 1), notifyListeners);
-      insertText('${service.primaryEntryPoint}\r');
+      insertText('$command\r');
       notifyListeners();
     }
 
-    if (usesManagedCliLaunchQueue) return queueCliLaunch(launch: launch);
+    if (usesManagedCliLaunchQueue || settle != Duration.zero) {
+      return queueCliLaunch(
+        launch: launch,
+        settle: settle,
+        stillOwned: stillOwned,
+      );
+    }
     launch();
     return Success(id);
   }
@@ -928,6 +944,7 @@ class TerminalSession extends PaneItem {
       Object e,
       StackTrace st,
     ) {
+      if (hasExited) return;
       if (identical(_stopProcess, operation)) _stopProcess = null;
       Error.throwWithStackTrace(e, st);
     });

@@ -329,17 +329,30 @@ class OrchestrationController extends ChangeNotifier {
         dirty = true;
         await _save();
       });
-  Future<void> forgetTerminal(String tabId) => _run(() async {
-    final ids = bindings.entries
-        .where((e) => e.value == tabId)
-        .map((e) => e.key)
-        .toSet();
+  Future<void> forgetTerminal(String tabId) => _run(
+    () => _forgetBoxes(
+      bindings.entries.where((e) => e.value == tabId).map((e) => e.key).toSet(),
+    ),
+  );
+
+  /// Remove a definition even if reconciliation never created its terminal.
+  Future<void> removeBox(String boxId) => _run(() async {
+    final tabId = bindings[boxId];
+    if (tabId != null && terminals().any((terminal) => terminal.id == tabId)) {
+      await closeTerminal(tabId);
+    }
+    await _forgetBoxes({boxId});
+  });
+
+  Future<void> _forgetBoxes(Set<String> ids) async {
     for (final id in ids) {
       bindings.remove(id);
       pendingRemovals.remove(id);
     }
     final doc = document;
-    if (doc == null || ids.isEmpty) return;
+    if (doc == null || !doc.boxes.any((box) => ids.contains(box.box.id))) {
+      return;
+    }
     document = OrchestrationDocument(
       boxes: doc.boxes.where((b) => !ids.contains(b.box.id)).toList(),
       links: doc.links
@@ -349,7 +362,8 @@ class OrchestrationController extends ChangeNotifier {
     );
     dirty = true;
     await _save();
-  });
+  }
+
   Future<void> resolveRemoval(String boxId, {required bool close}) =>
       _run(() async {
         final old = pendingRemovals[boxId];

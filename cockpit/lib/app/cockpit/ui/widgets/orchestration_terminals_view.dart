@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:flutter/services.dart';
 import '../../../core/ui/themes/themes.dart';
+import '../../../core/domain/result.dart';
 import '../../../../i18n/strings.g.dart';
+import '../../domain/services/orchestration_cli_command.dart';
 import '../session/orchestration_session.dart';
 import 'terminal_session_view.dart';
 
@@ -47,6 +49,48 @@ class OrchestrationTerminalsView extends StatelessWidget {
                   session: mux.session(tabId)!,
                   active: active && tabId == shownId,
                   showCliLauncher: true,
+                  onCliLaunch: (service) async {
+                    final terminal = mux.session(tabId);
+                    final definition = session.context.graphBoxForTab(tabId);
+                    if (terminal == null ||
+                        definition == null ||
+                        session.closing ||
+                        session.context.selectedRemoteDisconnected ||
+                        session.closingTerminals.contains(tabId) ||
+                        session.startingCliBoxes.contains(definition.id)) {
+                      return const Failure(
+                        'Terminal is no longer available in this app',
+                      );
+                    }
+                    final tool = service.primaryEntryPoint;
+                    final configured = definition.harness == 'claudeCode'
+                        ? 'claude'
+                        : definition.harness;
+                    final command = orchestrationCliBaseCommand(
+                      tool,
+                      configured == tool ? definition.model : '',
+                    );
+                    if (command == null) return terminal.startCli(service);
+                    return terminal.startCliCommand(
+                      orchestrationCliCommand(
+                        command,
+                        definition.role,
+                        terminal.profile,
+                      ),
+                      stillOwned: () {
+                        final current = session.context.graphBoxForTab(tabId);
+                        return !session.disposed &&
+                            !session.closing &&
+                            !session.context.selectedRemoteDisconnected &&
+                            !session.closingTerminals.contains(tabId) &&
+                            identical(mux.session(tabId), terminal) &&
+                            current?.id == definition.id &&
+                            current?.harness == definition.harness &&
+                            current?.model == definition.model &&
+                            current?.role == definition.role;
+                      },
+                    );
+                  },
                   focused:
                       tabId == shownId && focused && mux.keyboardTabId == tabId,
                   focusRevision: mux.focusRevision,

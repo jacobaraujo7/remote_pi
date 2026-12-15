@@ -11,7 +11,7 @@ class OrchestrationPresentation {
     this.boxesTerminalFraction = .6,
     this.graphTerminalFraction = .35,
     this.terminalBesideOverview = false,
-    this.sideTerminalFraction = .5,
+    this.sideTerminalFraction = .6,
   });
   final OrchestrationViewMode mode;
   final String? selectedBoxId;
@@ -88,7 +88,7 @@ class OrchestrationPresentation {
       boxesTerminalFraction: fraction('boxesTerminalFraction', .6),
       graphTerminalFraction: fraction('graphTerminalFraction', .35),
       terminalBesideOverview: raw['terminalBesideOverview'] == true,
-      sideTerminalFraction: fraction('sideTerminalFraction', .5),
+      sideTerminalFraction: fraction('sideTerminalFraction', .6),
       inspectorWidth: width is num && width.isFinite
           ? width.toDouble().clamp(280, 520)
           : 340,

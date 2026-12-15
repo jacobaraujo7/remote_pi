@@ -579,8 +579,6 @@ extension OrchestrationWorkspace on CockpitViewModel {
     OrchestrationSession owner,
     String boxId,
   ) async {
-    final opened = await _openOwnedShell(owner, boxId);
-    if (opened case Failure()) return opened;
     final box = owner.context.graphBoxes
         .where((b) => b.id == boxId)
         .firstOrNull;
@@ -589,39 +587,57 @@ extension OrchestrationWorkspace on CockpitViewModel {
     if (command == null) {
       return const Failure('Configure Claude, Codex or Pi before starting');
     }
-    final terminal = owner.terminals.session(
-      (opened as Success<String, String>).value,
-    )!;
-    if (terminal.activeHarness != null) {
-      return _graphHarnessMatches(terminal, box.harness)
-          ? Success(terminal.id)
-          : const Failure('Another agent is already running in this tab');
+    if (!owner.startingCliBoxes.add(boxId)) {
+      return const Failure('The CLI is already starting in this terminal');
     }
-    if (!terminal.usesManagedCliLaunchQueue) {
-      _typeWhenReady(terminal.id, command);
-      _queueGraphRole(terminal.id, box.role, box.harness);
-      return Success(terminal.id);
-    }
-
-    return terminal.queueCliLaunch(
-      settle: const Duration(milliseconds: 700),
-      stillOwned: () =>
+    try {
+      final previous = owner.terminals.session(box.tabId ?? '');
+      if (previous != null && !previous.hasExited && !previous.canStartCli) {
+        return const Failure('Start CLI requires an available shell');
+      }
+      final opened = await _openOwnedShell(owner, boxId);
+      if (opened case Failure()) return opened;
+      final tabId = (opened as Success<String, String>).value;
+      final terminal = owner.terminals.session(tabId);
+      if (owner.disposed ||
+          owner.closing ||
+          owner.context.selectedRemoteDisconnected ||
+          owner.controller.bindings[boxId] != tabId ||
+          owner.closingTerminals.contains(tabId) ||
+          terminal == null) {
+        return const Failure('Terminal is no longer available in this app');
+      }
+      final launch = orchestrationCliCommand(
+        command,
+        box.role,
+        terminal.profile,
+      );
+      final result = await terminal.startCliCommand(
+        launch,
+        settle: const Duration(milliseconds: 700),
+        stillOwned: () =>
+            !owner.disposed &&
+            !owner.closing &&
+            !owner.context.selectedRemoteDisconnected &&
+            identical(owner.terminals.session(tabId), terminal) &&
+            owner.controller.bindings[boxId] == tabId &&
+            !owner.closingTerminals.contains(tabId) &&
+            owner.context.graphBoxes.any(
+              (current) =>
+                  current.id == boxId &&
+                  _graphCliCommand(current) == command &&
+                  current.role == box.role,
+            ),
+      );
+      if (result is Success<String, String> &&
           !owner.disposed &&
-          !owner.closing &&
-          identical(owner.terminals.session(terminal.id), terminal) &&
-          !owner.closingTerminals.contains(terminal.id) &&
-          owner.controller.bindings[boxId] == terminal.id &&
-          owner.context.graphBoxes.any(
-            (current) =>
-                current.id == boxId &&
-                _graphCliCommand(current) == command &&
-                current.role == box.role,
-          ),
-      launch: () {
-        terminal.insertText('$command\r');
-        _queueGraphRole(terminal.id, box.role, box.harness);
-      },
-    );
+          !owner.closing) {
+        owner.context.openBoxInTerminals(boxId);
+      }
+      return result;
+    } finally {
+      owner.startingCliBoxes.remove(boxId);
+    }
   }
 
   Future<Result<String, String>> _handoffOwned(

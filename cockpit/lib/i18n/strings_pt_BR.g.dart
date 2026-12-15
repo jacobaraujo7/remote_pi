@@ -354,6 +354,7 @@ class _Translations$orchestration$pt_BR extends Translations$orchestration$en {
 	@override String get savePending => 'Alterações não salvas';
 	@override String get removed => 'Uma definição foi removida do arquivo. Encerrar o terminal?';
 	@override String get closeTerminal => 'Encerrar terminal';
+	@override String get removeBox => 'Remover do ORC';
 	@override String get restoreDefinition => 'Manter terminal e restaurar definição';
 	@override String get directory => 'Diretório relativo à worktree';
 	@override String get openTerminal => 'Ir para terminal';
@@ -3681,6 +3682,7 @@ extension on TranslationsPtBr {
 			'orchestration.savePending' => 'Alterações não salvas',
 			'orchestration.removed' => 'Uma definição foi removida do arquivo. Encerrar o terminal?',
 			'orchestration.closeTerminal' => 'Encerrar terminal',
+			'orchestration.removeBox' => 'Remover do ORC',
 			'orchestration.restoreDefinition' => 'Manter terminal e restaurar definição',
 			'orchestration.directory' => 'Diretório relativo à worktree',
 			'orchestration.openTerminal' => 'Ir para terminal',

@@ -237,48 +237,30 @@ class _OrchestrationViewState extends State<OrchestrationView> {
             final box =
                 vm.graphBoxes.where((b) => b.id == selected.id).firstOrNull ??
                 selected;
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 560,
-                  maxHeight: 720,
+            return _OrchestrationDialog(
+              width: 560,
+              child: WorkspaceBoxInspector(
+                key: ValueKey('inspector-${session.path}-${box.id}'),
+                vm: vm,
+                box: box,
+                entry: _entry(box),
+                projectId: session.projectId,
+                directory:
+                    session.controller.document?.boxes
+                        .where((b) => b.box.id == box.id)
+                        .firstOrNull
+                        ?.directory ??
+                    '.',
+                onSuggestRole: () => vm.suggestRole(box.id),
+                onSave: (name, role, tool, model, directory) => vm.configureBox(
+                  box.id,
+                  title: name,
+                  role: role,
+                  harness: tool,
+                  model: model,
+                  directory: directory,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: dialogContext.colors.border),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: WorkspaceBoxInspector(
-                        key: ValueKey('inspector-${session.path}-${box.id}'),
-                        vm: vm,
-                        box: box,
-                        entry: _entry(box),
-                        projectId: session.projectId,
-                        directory:
-                            session.controller.document?.boxes
-                                .where((b) => b.box.id == box.id)
-                                .firstOrNull
-                                ?.directory ??
-                            '.',
-                        onSuggestRole: () => vm.suggestRole(box.id),
-                        onSave: (name, role, tool, model, directory) =>
-                            vm.configureBox(
-                              box.id,
-                              title: name,
-                              role: role,
-                              harness: tool,
-                              model: model,
-                              directory: directory,
-                            ),
-                        onClose: () => Navigator.of(dialogContext).pop(),
-                      ),
-                    ),
-                  ),
-                ),
+                onClose: () => Navigator.of(dialogContext).pop(),
               ),
             );
           },
@@ -415,7 +397,9 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                     ],
                   );
                   const dividerSize = 6.0;
-                  final beside = state.terminalBesideOverview;
+                  final beside =
+                      state.mode == OrchestrationViewMode.boxes ||
+                      state.terminalBesideOverview;
                   final extent = beside
                       ? constraints.maxWidth
                       : constraints.maxHeight;
@@ -426,7 +410,13 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                   final terminalFraction = beside
                       ? state.sideTerminalFraction
                       : state.terminalFraction;
-                  final terminalExtent = available * terminalFraction;
+                  final minPane = beside
+                      ? (available / 2).clamp(0.0, 160.0)
+                      : 0.0;
+                  final terminalExtent = (available * terminalFraction).clamp(
+                    minPane,
+                    available - minPane,
+                  );
                   return IgnorePointer(
                     ignoring: controller.busy,
                     child: Flex(
@@ -451,7 +441,8 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                             ),
                           ),
                         ),
-                        if (open) ...[
+                        if (open ||
+                            state.mode == OrchestrationViewMode.boxes) ...[
                           SizedBox(
                             width: beside ? dividerSize : null,
                             height: beside ? null : dividerSize,
@@ -497,20 +488,29 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                                   constraints: const BoxConstraints(
                                     maxWidth: 1100,
                                   ),
-                                  child: _TerminalBox(
-                                    session: widget.session,
-                                    box: selected,
-                                    entry: _entry(selected),
-                                    active: widget.active,
-                                    focused: widget.focused,
-                                    onActions: (anchor, position) => unawaited(
-                                      _terminalActions(
-                                        anchor,
-                                        selected,
-                                        position: position,
-                                      ),
-                                    ),
-                                  ),
+                                  child: selected == null
+                                      ? Padding(
+                                          padding: const EdgeInsets.all(12),
+                                          child: Text(
+                                            context.t.workspaceView.selectBox,
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        )
+                                      : _TerminalBox(
+                                          session: widget.session,
+                                          box: selected,
+                                          entry: _entry(selected),
+                                          active: widget.active,
+                                          focused: widget.focused,
+                                          onActions: (anchor, position) =>
+                                              unawaited(
+                                                _terminalActions(
+                                                  anchor,
+                                                  selected,
+                                                  position: position,
+                                                ),
+                                              ),
+                                        ),
                                 ),
                               ),
                             ),
@@ -556,6 +556,7 @@ class _OrchestrationViewState extends State<OrchestrationView> {
     final vm = session.context;
     final t = anchor.t.workspaceView;
     final tr = anchor.t.cockpit.paneView;
+    final orchestration = anchor.t.orchestration;
     final ordered = filterWorkspaceBoxes([
       for (final item in vm.graphBoxes) _entry(item),
     ], order: vm.presentation.boxOrder);
@@ -625,7 +626,10 @@ class _OrchestrationViewState extends State<OrchestrationView> {
             value: 'cli',
             label: t.startCli,
             icon: Icons.play_arrow_outlined,
-            enabled: !vm.selectedRemoteDisconnected && box.harness.isNotEmpty,
+            enabled:
+                !vm.selectedRemoteDisconnected &&
+                box.harness.isNotEmpty &&
+                (!alive || terminal.canStartCli),
           )
         else ...[
           AppMenuItem(
@@ -641,9 +645,14 @@ class _OrchestrationViewState extends State<OrchestrationView> {
             enabled: canControl,
           ),
         ],
+        const AppMenuItem.divider(),
+        AppMenuItem(
+          value: 'close',
+          label: orchestration.removeBox,
+          icon: Icons.close,
+          danger: true,
+        ),
         if (terminal != null) ...[
-          const AppMenuItem.divider(),
-          AppMenuItem(value: 'close', label: tr.close, icon: Icons.close),
           if (others.isNotEmpty)
             AppMenuItem(
               value: 'close-others',
@@ -722,9 +731,7 @@ class _OrchestrationViewState extends State<OrchestrationView> {
       case 'handoff':
         await _handoff(context, session, box);
       case 'close':
-        if (tabId != null && session.terminals.contains(tabId)) {
-          await session.closeTerminal(tabId);
-        }
+        await session.controller.removeBox(box.id);
       case 'close-others':
         await _closeTerminals(session, others);
       case 'close-to-the-right':
@@ -814,31 +821,49 @@ class _OrchestrationViewState extends State<OrchestrationView> {
     try {
       summary = await showDialog<String>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(t.handoffTitle),
-          content: SizedBox(
-            width: 440,
+        builder: (dialogContext) => _OrchestrationDialog(
+          width: 488,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(t.handoffHelp),
+                Text(t.handoffTitle, style: dialogContext.typo.title),
                 const SizedBox(height: 12),
-                TextField(controller: controller, maxLines: 7),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(t.handoffHelp),
+                        const SizedBox(height: 12),
+                        TextField(controller: controller, maxLines: 7),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlineButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      child: Text(t.cancel),
+                    ),
+                    PrimaryButton(
+                      onPressed: () => Navigator.of(
+                        dialogContext,
+                      ).pop(controller.text.trim()),
+                      child: Text(t.handoff),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
-          actions: [
-            OutlineButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(t.cancel),
-            ),
-            PrimaryButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(controller.text.trim()),
-              child: Text(t.handoff),
-            ),
-          ],
         ),
       );
     } finally {
@@ -862,6 +887,32 @@ class _OrchestrationViewState extends State<OrchestrationView> {
         }
     }
   }
+}
+
+class _OrchestrationDialog extends StatelessWidget {
+  const _OrchestrationDialog({required this.width, required this.child});
+
+  final double width;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(16) + MediaQuery.viewInsetsOf(context),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: width, maxHeight: 720),
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: context.colors.bg,
+            border: Border.all(color: context.colors.border),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: child,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Header strip (status, name, actions, close) above the owned terminal.
@@ -919,11 +970,15 @@ class _TerminalBox extends StatelessWidget {
                   ),
                 ),
                 if (entry.tool.isNotEmpty)
-                  Text(
-                    box.model.isEmpty
-                        ? entry.tool
-                        : '${entry.tool} · ${box.model}',
-                    style: context.typo.label.copyWith(color: colors.text3),
+                  Flexible(
+                    child: Text(
+                      box.model.isEmpty
+                          ? entry.tool
+                          : '${entry.tool} · ${box.model}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typo.label.copyWith(color: colors.text3),
+                    ),
                   ),
                 const SizedBox(width: 4),
                 Builder(
@@ -1049,30 +1104,31 @@ class _Footer extends StatelessWidget {
               child: Icon(Icons.refresh, size: 13, color: colors.text2),
             ),
           ),
-          Builder(
-            builder: (anchor) {
-              final tr = anchor.t.cockpit.paneView;
-              final beside = terminalBesideOverview;
-              return AppTooltip(
-                message: beside ? tr.splitDown : tr.splitRight,
-                child: HoverTap(
-                  key: const ValueKey('orchestration-terminal-position'),
-                  onTap: () => onTerminalPosition(!beside),
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 2,
+          if (mode == OrchestrationViewMode.graph)
+            Builder(
+              builder: (anchor) {
+                final tr = anchor.t.cockpit.paneView;
+                final beside = terminalBesideOverview;
+                return AppTooltip(
+                  message: beside ? tr.splitDown : tr.splitRight,
+                  child: HoverTap(
+                    key: const ValueKey('orchestration-terminal-position'),
+                    onTap: () => onTerminalPosition(!beside),
+                    borderRadius: const BorderRadius.all(Radius.circular(4)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 2,
+                    ),
+                    child: Icon(
+                      beside ? Icons.horizontal_split : Icons.vertical_split,
+                      semanticLabel: beside ? tr.splitDown : tr.splitRight,
+                      size: 15,
+                      color: colors.text2,
+                    ),
                   ),
-                  child: Icon(
-                    beside ? Icons.horizontal_split : Icons.vertical_split,
-                    semanticLabel: beside ? tr.splitDown : tr.splitRight,
-                    size: 15,
-                    color: colors.text2,
-                  ),
-                ),
-              );
-            },
-          ),
+                );
+              },
+            ),
           const SizedBox(width: 6),
           _Toggle(
             label: t.boxes,

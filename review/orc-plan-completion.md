@@ -1,0 +1,15 @@
+# Ajustes do Agent Orchestration
+
+Registro de 14/12/2026. A branch `feature/orc-plan-completion` reaproveita a implementação local de menu e divisão lateral em `1394affc`, baseada em `main` (`3d66d4af`). O destino de integração é `main`. A implementação e sua validação são responsabilidade do Codex nesta worktree. A próxima etapa é a revisão pelo mantenedor do ORC e a reconciliação dos arquivos compartilhados se o PR de desempenho entrar primeiro.
+
+| Mudança relacionada | Destino e responsável | Estado e encaminhamento |
+| --- | --- | --- |
+| [#358](https://github.com/jacobaraujo7/remote_pi/pull/358) | `main`, Thiago Moregola | Integrado em `e67d0322`. A implementação usa os controles de Start CLI já restaurados. |
+| [#362](https://github.com/jacobaraujo7/remote_pi/pull/362) | `main`, `moregola` | Aberto. Continuar a frente de desempenho separadamente. O patch toca o lançador, a sessão e a view do ORC. Revisar a sobreposição na integração. |
+| [#298](https://github.com/jacobaraujo7/remote_pi/pull/298) | `main`, `Quost` | Aberto. Continuar os atalhos e a confirmação de fechamento de abas em seu próprio PR. |
+| [#323](https://github.com/jacobaraujo7/remote_pi/pull/323) | `main`, `cfbraun` | Aberto. Continuar o ciclo de abas externas em seu próprio PR. O ciclo interno foi validado com xterm. |
+| [#351](https://github.com/jacobaraujo7/remote_pi/pull/351) | `main`, `pretodev` | Aberto. Continuar a bifurcação de sessões separadamente. |
+
+A lista usa a divisão lateral, os diálogos de configuração e handoff mantêm as ações acessíveis, a remoção usa o ID portátil da caixa em qualquer estado de sessão e Start CLI passa a função como mensagem inicial no terminal. O layout e os bindings continuam em estado local.
+
+A análise estática do diff passou. Passaram 58 testes focados em controlador, contexto, interface xterm e passagem de argumentos. A verificação de argumentos executou Bash e Windows PowerShell com programas de teste no lugar dos agentes, incluindo uma chamada a executável nativo no PowerShell. A compilação local de Ghostty falhou em Zig ao executar `uucode_generate.exe`. A suíte focada usou a biblioteca pré-compilada, com a qual os dois testes específicos do motor Ghostty não concluíram. A aceitação com Ghostty, agentes reais e macOS segue pendente.

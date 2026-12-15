@@ -1541,6 +1541,7 @@
     "savePending": "Alterações não salvas",
     "removed": "Uma definição foi removida do arquivo. Encerrar o terminal?",
     "closeTerminal": "Encerrar terminal",
+    "removeBox": "Remover do ORC",
     "restoreDefinition": "Manter terminal e restaurar definição",
     "directory": "Diretório relativo à worktree",
     "openTerminal": "Ir para terminal",

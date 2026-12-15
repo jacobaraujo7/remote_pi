@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:cockpit_core/cockpit_core.dart';
 import 'package:cockpit/app/cockpit/domain/contracts/file_change_watcher.dart';
+import 'package:cockpit/app/cockpit/domain/contracts/terminal_status_server.dart';
 import 'package:cockpit/app/cockpit/ui/document/worktree_document_host.dart';
 import 'package:cockpit/app/cockpit/ui/session/orchestration_file_presentation.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/orchestration_document_area.dart';
@@ -13,10 +14,12 @@ import 'package:cockpit/app/cockpit/domain/entities/orchestration_document.dart'
 import 'package:cockpit/app/cockpit/domain/entities/orchestration_presentation.dart';
 import 'package:cockpit/app/cockpit/domain/entities/workspace_graph.dart';
 import 'package:cockpit/app/cockpit/domain/services/managed_agent_launch_queue.dart';
+import 'package:cockpit/app/cockpit/domain/services/orchestration_cli_command.dart';
 import 'package:cockpit/app/cockpit/ui/services/orchestration_controller.dart';
 import 'package:cockpit/app/cockpit/ui/session/orchestration_session.dart';
 import 'package:cockpit/app/cockpit/ui/session/terminal_session.dart';
 import 'package:cockpit/app/cockpit/ui/states/pane_node.dart';
+import 'package:cockpit/app/cockpit/ui/widgets/pane_divider.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/orchestration_terminals_view.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/orchestration_view.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/workspace_box_inspector.dart';
@@ -56,6 +59,7 @@ class _Fixture {
     Future<Result<String, String>> Function(String)? closeTerminal,
     ManagedAgentLaunchQueue? launchQueue,
     bool graphFixture = false,
+    bool remote = false,
   }) {
     final controller = OrchestrationController(
       read: () async => disk,
@@ -67,7 +71,10 @@ class _Fixture {
         for (final t in app.terminals.sessions.values)
           OrchestrationTerminal(t.id, t.displayTitle, '.'),
       ],
-      closeTerminal: (_) async {},
+      closeTerminal: (id) async {
+        final terminal = app.terminals.detach(id);
+        if (terminal != null) unawaited(terminal.dispose());
+      },
       createShell: (box) async {
         final gateway = graphFixture
             ? RecoverableAttachmentTerminalGateway()
@@ -79,6 +86,7 @@ class _Fixture {
           workingDirectory: '/worktree',
           gateway: gateway,
           launchQueue: launchQueue,
+          attachmentsRemote: remote,
           profile: const TerminalProfile(
             id: 'shell',
             label: 'Shell',
@@ -360,13 +368,65 @@ void main() {
     unawaited(fixture.app.dispose());
   });
 
-  testWidgets('terminal position switches axes without replacing the view', (
+  for (final engine in TerminalEngine.values) {
+    testWidgets(
+      'ORC terminal launcher uses the configured role and model on $engine',
+      (tester) async {
+        final fixture = _Fixture(
+          'role-launch',
+          engine,
+          launchQueue: ManagedAgentLaunchQueue(underPressure: () => false),
+        );
+        addTearDown(fixture.app.dispose);
+        await fixture.app.controller.load();
+        const role = 'Revise os arquivos.\nAguarde uma solicitação.';
+        await fixture.app.context.configureBox(
+          'one',
+          title: 'Reviewer',
+          role: role,
+          harness: 'claude',
+          model: 'sonnet',
+          directory: '.',
+        );
+        const id = 'role-launch-one';
+        fixture.app.context.focusTerminalTab(id);
+        await tester.pumpWidget(
+          _keyboardHost(
+            OrchestrationTerminalsView(
+              session: fixture.app,
+              active: true,
+              focused: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(t.workspaceView.tool));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Claude Code'));
+        await tester.pumpAndSettle();
+        final gateway = fixture.gateways[id]!;
+        expect(gateway.text, isEmpty);
+        await tester.tap(find.text(t.workspaceView.startCli));
+        await tester.pumpAndSettle();
+        final profile = fixture.app.context.session(id)!.profile;
+        expect(
+          gateway.text,
+          '${orchestrationCliCommand('claude --model sonnet', role, profile)}\r',
+        );
+        expect(fixture.gateways['role-launch-two']!.text, isEmpty);
+        await tester.pumpWidget(const SizedBox());
+        unawaited(fixture.app.dispose());
+        await tester.pump(const Duration(seconds: 1));
+      },
+    );
+  }
+
+  testWidgets('list puts the terminal on the right and saves divider width', (
     tester,
   ) async {
     final fixture = _Fixture('position', TerminalEngine.xterm);
     addTearDown(fixture.app.dispose);
     await fixture.app.controller.load();
-    fixture.app.context.selectWorkspaceBox('one');
     final originalDocument = fixture.disk;
     await tester.pumpWidget(
       _keyboardHost(
@@ -379,33 +439,154 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final row = find.byKey(const ValueKey('box-row-one'));
+    final empty = find.text(t.workspaceView.selectBox);
+    expect(tester.getRect(empty).left, greaterThan(tester.getRect(row).right));
+    await tester.tap(find.text('position-one'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
     final terminal = find.byType(TerminalSessionView);
     final originalView = tester.element(terminal);
     final area = find.byType(OrchestrationDocumentArea);
-    final row = find.byKey(const ValueKey('box-row-one'));
-    final toggle = find.byKey(
-      const ValueKey('orchestration-terminal-position'),
-    );
-    final below = tester.getRect(area);
-    expect(below.top, greaterThan(tester.getRect(row).bottom));
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
-
     final beside = tester.getRect(area);
     expect(beside.left, greaterThanOrEqualTo(tester.getRect(row).right));
+    final divider = find.byWidgetPredicate(
+      (widget) => widget is PaneDivider && widget.dir == SplitDir.vertical,
+    );
+    await tester.drag(divider, const Offset(-60, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(area).width, greaterThan(beside.width));
     expect(tester.element(terminal), same(originalView));
     expect(
       OrchestrationPresentation.fromJson(
         fixture.app.context.presentation.toJson(),
-      ).terminalBesideOverview,
-      isTrue,
+      ).sideTerminalFraction,
+      greaterThan(.6),
     );
     expect(fixture.disk, originalDocument);
-    await tester.tap(toggle);
+    await tester.tap(find.text(t.workspaceView.graph).last);
     await tester.pumpAndSettle();
-    expect(tester.getRect(area), below);
     expect(tester.element(terminal), same(originalView));
+    expect(tester.getTopLeft(area).dy, greaterThan(beside.top));
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    unawaited(fixture.app.dispose());
+  });
+
+  testWidgets('remove from ORC is available for an unbound box', (
+    tester,
+  ) async {
+    final fixture = _Fixture('missing', TerminalEngine.xterm);
+    addTearDown(fixture.app.dispose);
+    await fixture.app.controller.load();
+    final terminal = fixture.app.terminals.detach('missing-two')!;
+    unawaited(terminal.dispose());
+    await tester.pumpWidget(
+      _keyboardHost(
+        OrchestrationView(
+          session: fixture.app,
+          active: true,
+          processMetrics: _UnusedMetrics(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('box-row-two')),
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.orchestration.removeBox));
+    await tester.pumpAndSettle();
+    expect(
+      OrchestrationDocument.parse(fixture.disk).boxes.single.box.id,
+      'one',
+    );
+    expect(find.byKey(const ValueKey('box-row-two')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    unawaited(fixture.app.dispose());
+  });
+
+  testWidgets('closed terminals remain removable from the ORC', (tester) async {
+    final fixture = _Fixture('ended', TerminalEngine.xterm);
+    addTearDown(fixture.app.dispose);
+    await fixture.app.controller.load();
+    final tabId = fixture.app.controller.bindings['two']!;
+    unawaited(fixture.gateways[tabId]!.kill());
+    await tester.pump();
+    expect(fixture.app.context.session(tabId)!.hasExited, isTrue);
+    await tester.pumpWidget(
+      _keyboardHost(
+        OrchestrationView(
+          session: fixture.app,
+          active: true,
+          processMetrics: _UnusedMetrics(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('box-row-two')),
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.orchestration.removeBox));
+    await tester.pumpAndSettle();
+    expect(fixture.app.context.session(tabId), isNull);
+    expect(
+      OrchestrationDocument.parse(fixture.disk).boxes.single.box.id,
+      'one',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    unawaited(fixture.app.dispose());
+  });
+
+  testWidgets('handoff keeps its actions visible in a short ORC window', (
+    tester,
+  ) async {
+    final fixture = _Fixture('handoff', TerminalEngine.xterm, remote: true);
+    addTearDown(fixture.app.dispose);
+    await fixture.app.controller.load();
+    final terminal = fixture.app.context.session('handoff-two')!;
+    terminal.observeRemoteHookHarness(AgentHarness.codex);
+    expect(
+      await terminal.startCliCommand('claude'),
+      isA<Failure<String, String>>(),
+    );
+    expect(fixture.gateways[terminal.id]!.bytes, isEmpty);
+    await tester.pumpWidget(
+      _keyboardHost(
+        OrchestrationView(
+          session: fixture.app,
+          active: true,
+          processMetrics: _UnusedMetrics(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('box-row-two')),
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(t.workspaceView.startCli), findsNothing);
+    await tester.tap(find.text(t.workspaceView.handoff));
+    await tester.pumpAndSettle();
+    await tester.binding.setSurfaceSize(const Size(540, 280));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpAndSettle();
+    expect(find.text(t.workspaceView.handoffTitle), findsOneWidget);
+    expect(find.text(t.workspaceView.handoff).hitTestable(), findsOneWidget);
+    expect(find.text(t.workspaceView.cancel).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text(t.workspaceView.cancel));
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     unawaited(fixture.app.dispose());
   });
@@ -493,6 +674,8 @@ void main() {
       tester,
     ) async {
       final fixture = _Fixture('start-cli', TerminalEngine.xterm);
+      await tester.binding.setSurfaceSize(const Size(540, 360));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       addTearDown(fixture.app.dispose);
       await fixture.app.controller.load();
       fixture.app.context.setWorkspaceView(mode);

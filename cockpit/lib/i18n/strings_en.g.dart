@@ -643,6 +643,9 @@ class Translations$orchestration$en {
 	/// en: 'Close terminal'
 	String get closeTerminal => 'Close terminal';
 
+	/// en: 'Remove from ORC'
+	String get removeBox => 'Remove from ORC';
+
 	/// en: 'Keep terminal and restore definition'
 	String get restoreDefinition => 'Keep terminal and restore definition';
 
@@ -6387,6 +6390,7 @@ extension on Translations {
 			'orchestration.savePending' => 'Unsaved changes',
 			'orchestration.removed' => 'A definition was removed from the file. Close its terminal?',
 			'orchestration.closeTerminal' => 'Close terminal',
+			'orchestration.removeBox' => 'Remove from ORC',
 			'orchestration.restoreDefinition' => 'Keep terminal and restore definition',
 			'orchestration.directory' => 'Directory relative to worktree',
 			'orchestration.openTerminal' => 'Go to terminal',

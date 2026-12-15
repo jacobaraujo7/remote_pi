@@ -98,6 +98,7 @@ import 'package:cockpit/app/cockpit/domain/services/layout_destinations.dart';
 import 'package:cockpit/app/cockpit/domain/entities/git_file_status.dart';
 import 'package:cockpit/app/cockpit/domain/entities/git_info.dart';
 import 'package:cockpit/app/cockpit/domain/entities/launchable_app.dart';
+import 'package:cockpit/app/cockpit/domain/services/orchestration_cli_command.dart';
 import 'package:cockpit/app/cockpit/domain/entities/project.dart';
 import 'package:cockpit/app/cockpit/domain/entities/realm.dart';
 import 'package:cockpit/app/cockpit/domain/value_objects/uid.dart';
@@ -1088,16 +1089,8 @@ class CockpitViewModel extends ChangeNotifier
     return Success(boxId);
   }
 
-  String? _graphCliCommand(GraphBox box) {
-    final harness = box.harness == 'claudeCode' ? 'claude' : box.harness;
-    if (!const {'claude', 'codex', 'pi'}.contains(harness)) return null;
-    if (box.model.isNotEmpty &&
-        !RegExp(r'^[a-zA-Z0-9._:/-]+$').hasMatch(box.model)) {
-      return null;
-    }
-    final modelArg = box.model.isEmpty ? '' : ' --model ${box.model}';
-    return '$harness$modelArg';
-  }
+  String? _graphCliCommand(GraphBox box) =>
+      orchestrationCliBaseCommand(box.harness, box.model);
 
   @override
   Result<String, String> relaunchGraphBox(String boxId, {String? workspaceId}) {
