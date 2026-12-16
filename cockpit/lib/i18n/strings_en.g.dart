@@ -646,6 +646,9 @@ class Translations$orchestration$en {
 	/// en: 'Remove from ORC'
 	String get removeBox => 'Remove from ORC';
 
+	/// en: 'Widen the ORC panel to put the terminal on the right'
+	String get terminalLayoutNarrow => 'Widen the ORC panel to put the terminal on the right';
+
 	/// en: 'Keep terminal and restore definition'
 	String get restoreDefinition => 'Keep terminal and restore definition';
 
@@ -6391,6 +6394,7 @@ extension on Translations {
 			'orchestration.removed' => 'A definition was removed from the file. Close its terminal?',
 			'orchestration.closeTerminal' => 'Close terminal',
 			'orchestration.removeBox' => 'Remove from ORC',
+			'orchestration.terminalLayoutNarrow' => 'Widen the ORC panel to put the terminal on the right',
 			'orchestration.restoreDefinition' => 'Keep terminal and restore definition',
 			'orchestration.directory' => 'Directory relative to worktree',
 			'orchestration.openTerminal' => 'Go to terminal',

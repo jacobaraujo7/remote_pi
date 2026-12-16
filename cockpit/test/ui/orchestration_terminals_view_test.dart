@@ -465,10 +465,38 @@ void main() {
       greaterThan(.6),
     );
     expect(fixture.disk, originalDocument);
+    await tester.drag(divider, const Offset(300, 0));
+    await tester.pumpAndSettle();
+    final minimum = tester.getSize(area).width;
+    await tester.drag(divider, const Offset(-36, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(area).width, greaterThan(minimum));
+    final control = find.byKey(
+      const ValueKey('orchestration-terminal-position'),
+    );
+    expect(tester.widget<IconButton>(control).onPressed, isNotNull);
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(area).dy, greaterThan(beside.top));
+    expect(tester.element(terminal), same(originalView));
+    expect(
+      OrchestrationPresentation.fromJson(
+        fixture.app.context.presentation.toJson(),
+      ).terminalBesideList,
+      isFalse,
+    );
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(area).dx, greaterThanOrEqualTo(beside.left - 60));
+    expect(tester.element(terminal), same(originalView));
     await tester.tap(find.text(t.workspaceView.graph).last);
     await tester.pumpAndSettle();
     expect(tester.element(terminal), same(originalView));
     expect(tester.getTopLeft(area).dy, greaterThan(beside.top));
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(area).dx, greaterThan(0));
+    expect(tester.element(terminal), same(originalView));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     unawaited(fixture.app.dispose());
@@ -506,6 +534,10 @@ void main() {
 
         await tester.binding.setSurfaceSize(const Size(480, 340));
         await tester.pumpAndSettle();
+        final control = find.byKey(
+          const ValueKey('orchestration-terminal-position'),
+        );
+        expect(tester.widget<IconButton>(control).onPressed, isNull);
         expect(tester.getSize(area).width, 480);
         expect(
           tester.getRect(area).top,
@@ -527,6 +559,7 @@ void main() {
         fixture.app.context.setWorkspaceView(OrchestrationViewMode.boxes);
         await tester.binding.setSurfaceSize(const Size(1000, 500));
         await tester.pumpAndSettle();
+        expect(tester.widget<IconButton>(control).onPressed, isNotNull);
         expect(tester.getRect(area), wide);
         expect(tester.element(terminal), same(originalView));
         expect(fixture.app.context.presentation.sideTerminalFraction, .6);

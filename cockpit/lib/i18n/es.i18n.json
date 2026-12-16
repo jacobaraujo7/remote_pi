@@ -1538,6 +1538,7 @@
     "removed": "A definition was removed from the file. Close its terminal?",
     "closeTerminal": "Close terminal",
     "removeBox": "Quitar del ORC",
+    "terminalLayoutNarrow": "Amplía el panel del ORC para colocar el terminal a la derecha",
     "restoreDefinition": "Keep terminal and restore definition",
     "directory": "Directory relative to worktree",
     "openTerminal": "Go to terminal",

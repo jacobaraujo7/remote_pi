@@ -1542,6 +1542,7 @@
     "removed": "Uma definição foi removida do arquivo. Encerrar o terminal?",
     "closeTerminal": "Encerrar terminal",
     "removeBox": "Remover do ORC",
+    "terminalLayoutNarrow": "Alargue o painel do ORC para colocar o terminal à direita",
     "restoreDefinition": "Manter terminal e restaurar definição",
     "directory": "Diretório relativo à worktree",
     "openTerminal": "Ir para terminal",

@@ -400,10 +400,7 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                   );
                   const dividerSize = 6.0;
                   final compact = constraints.maxWidth < _sideLayoutMinWidth;
-                  final beside =
-                      !compact &&
-                      (state.mode == OrchestrationViewMode.boxes ||
-                          state.terminalBesideOverview);
+                  final beside = !compact && state.prefersSideTerminal;
                   final showTerminal =
                       open ||
                       (beside && state.mode == OrchestrationViewMode.boxes);
@@ -471,12 +468,17 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                               onDelta: (delta) {
                                 if (available == 0) return;
                                 final current = vm.presentation;
+                                final currentFraction = beside
+                                    ? current.sideTerminalFraction
+                                    : current.terminalFraction;
+                                final minimum = minTerminal / available;
+                                final maximum =
+                                    (available - minOverview) / available;
                                 final fraction =
-                                    ((beside
-                                                ? current.sideTerminalFraction
-                                                : current.terminalFraction) -
+                                    (currentFraction.clamp(minimum, maximum) -
                                             delta / available)
-                                        .clamp(.15, .85);
+                                        .clamp(.15, .85)
+                                        .clamp(minimum, maximum);
                                 vm.updatePresentation(
                                   beside
                                       ? current.copyWith(
@@ -546,14 +548,19 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                 selectedTitle: selected?.title,
                 mode: state.mode,
                 onMode: vm.setWorkspaceView,
-                terminalBesideOverview: state.terminalBesideOverview,
+                terminalBesideOverview: state.prefersSideTerminal,
                 onTerminalPosition: constraints.maxWidth < _sideLayoutMinWidth
                     ? null
-                    : (beside) => vm.updatePresentation(
-                        vm.presentation.copyWith(
-                          terminalBesideOverview: beside,
-                        ),
-                      ),
+                    : (beside) {
+                        final current = vm.presentation;
+                        vm.updatePresentation(
+                          current.mode == OrchestrationViewMode.boxes
+                              ? current.copyWith(terminalBesideList: beside)
+                              : current.copyWith(
+                                  terminalBesideOverview: beside,
+                                ),
+                        );
+                      },
                 onReload: () async {
                   await controller.load();
                   await _refresh();
@@ -1062,6 +1069,12 @@ class _Footer extends StatelessWidget {
     final typo = context.typo;
     final t = context.t.workspaceView;
     final g = context.t.graphView;
+    final pane = context.t.cockpit.paneView;
+    final layoutAction = onTerminalPosition == null
+        ? context.t.orchestration.terminalLayoutNarrow
+        : terminalBesideOverview
+        ? pane.splitDown
+        : pane.splitRight;
     final legend = [
       '┄→ ${g.planned}',
       '━→ ${g.observed}',
@@ -1128,32 +1141,24 @@ class _Footer extends StatelessWidget {
               child: Icon(Icons.refresh, size: 13, color: colors.text2),
             ),
           ),
-          if (onTerminalPosition case final setPosition?
-              when mode == OrchestrationViewMode.graph)
-            Builder(
-              builder: (anchor) {
-                final tr = anchor.t.cockpit.paneView;
-                final beside = terminalBesideOverview;
-                return AppTooltip(
-                  message: beside ? tr.splitDown : tr.splitRight,
-                  child: HoverTap(
-                    key: const ValueKey('orchestration-terminal-position'),
-                    onTap: () => setPosition(!beside),
-                    borderRadius: const BorderRadius.all(Radius.circular(4)),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 2,
-                    ),
-                    child: Icon(
-                      beside ? Icons.horizontal_split : Icons.vertical_split,
-                      semanticLabel: beside ? tr.splitDown : tr.splitRight,
-                      size: 15,
-                      color: colors.text2,
-                    ),
-                  ),
-                );
-              },
+          AppTooltip(
+            message: layoutAction,
+            showOnFocus: true,
+            child: IconButton.ghost(
+              key: const ValueKey('orchestration-terminal-position'),
+              size: ButtonSize.small,
+              onPressed: onTerminalPosition == null
+                  ? null
+                  : () => onTerminalPosition!(!terminalBesideOverview),
+              icon: Icon(
+                onTerminalPosition != null && terminalBesideOverview
+                    ? Icons.horizontal_split
+                    : Icons.vertical_split,
+                semanticLabel: layoutAction,
+                size: 15,
+              ),
             ),
+          ),
           const SizedBox(width: 6),
           _Toggle(
             label: t.boxes,

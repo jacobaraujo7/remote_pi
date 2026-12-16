@@ -11,6 +11,7 @@ class OrchestrationPresentation {
     this.boxesTerminalFraction = .6,
     this.graphTerminalFraction = .35,
     this.terminalBesideOverview = false,
+    this.terminalBesideList = true,
     this.sideTerminalFraction = .6,
   });
   final OrchestrationViewMode mode;
@@ -21,6 +22,10 @@ class OrchestrationPresentation {
   final double boxesTerminalFraction;
   final double graphTerminalFraction;
   final bool terminalBesideOverview;
+  final bool terminalBesideList;
+  bool get prefersSideTerminal => mode == OrchestrationViewMode.boxes
+      ? terminalBesideList
+      : terminalBesideOverview;
   final double sideTerminalFraction;
   double get terminalFraction => mode == OrchestrationViewMode.boxes
       ? boxesTerminalFraction
@@ -38,6 +43,7 @@ class OrchestrationPresentation {
     double? boxesTerminalFraction,
     double? graphTerminalFraction,
     bool? terminalBesideOverview,
+    bool? terminalBesideList,
     double? sideTerminalFraction,
   }) => OrchestrationPresentation(
     mode: mode ?? this.mode,
@@ -49,6 +55,7 @@ class OrchestrationPresentation {
     graphTerminalFraction: graphTerminalFraction ?? this.graphTerminalFraction,
     terminalBesideOverview:
         terminalBesideOverview ?? this.terminalBesideOverview,
+    terminalBesideList: terminalBesideList ?? this.terminalBesideList,
     sideTerminalFraction: sideTerminalFraction ?? this.sideTerminalFraction,
   );
   Map<String, Object?> toJson() => {
@@ -60,6 +67,7 @@ class OrchestrationPresentation {
     'boxesTerminalFraction': boxesTerminalFraction,
     'graphTerminalFraction': graphTerminalFraction,
     'terminalBesideOverview': terminalBesideOverview,
+    'terminalBesideList': terminalBesideList,
     'sideTerminalFraction': sideTerminalFraction,
   };
   factory OrchestrationPresentation.fromJson(Object? raw) {
@@ -88,6 +96,7 @@ class OrchestrationPresentation {
       boxesTerminalFraction: fraction('boxesTerminalFraction', .6),
       graphTerminalFraction: fraction('graphTerminalFraction', .35),
       terminalBesideOverview: raw['terminalBesideOverview'] == true,
+      terminalBesideList: raw['terminalBesideList'] != false,
       sideTerminalFraction: fraction('sideTerminalFraction', .6),
       inspectorWidth: width is num && width.isFinite
           ? width.toDouble().clamp(280, 520)
