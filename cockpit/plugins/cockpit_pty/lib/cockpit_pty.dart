@@ -24,6 +24,11 @@ final DynamicLibrary _dylib = () {
 
 final _bindings = CockpitPtyBindings(_dylib);
 
+// Only the Windows backend releases the handle after all native workers exit.
+final _releaseWindowsPty = _dylib.lookupFunction<
+    Void Function(Pointer<PtyHandle>),
+    void Function(Pointer<PtyHandle>)>('pty_release');
+
 final _init = () {
   return _bindings.Dart_InitializeApiDL(NativeApi.initializeApiDLData);
 }();
@@ -68,7 +73,9 @@ class Pty {
     effectiveEnv.addAll(Platform.environment);
 
     // Terminal defaults, only when the parent didn't already provide them.
-    effectiveEnv.putIfAbsent('TERM', () => 'xterm-256color');
+    if (!Platform.isWindows) {
+      effectiveEnv.putIfAbsent('TERM', () => 'xterm-256color');
+    }
     // Without this, tools like "vi" produce sequences that are not UTF-8 friendly.
     effectiveEnv.putIfAbsent('LANG', () => 'en_US.UTF-8');
 
@@ -76,46 +83,51 @@ class Pty {
       effectiveEnv.addAll(environment);
     }
 
-    // build argv
-    final argv = calloc<Pointer<Utf8>>(arguments.length + 2);
-    (argv + 0).value = executable.toNativeUtf8();
-    for (var i = 0; i < arguments.length; i++) {
-      (argv + (i + 1)).value = arguments[i].toNativeUtf8();
-    }
-    (argv + (arguments.length + 1)).value = nullptr;
-
-    //build env
-    final envp = calloc<Pointer<Utf8>>(effectiveEnv.length + 1);
-    for (var i = 0; i < effectiveEnv.length; i++) {
-      final entry = effectiveEnv.entries.elementAt(i);
-      (envp + i).value = '${entry.key}=${entry.value}'.toNativeUtf8();
-    }
-    (envp + effectiveEnv.length).value = nullptr;
-
-    final options = calloc<PtyOptions>();
-    options.ref.rows = rows;
-    options.ref.cols = columns;
-    options.ref.executable = executable.toNativeUtf8().cast();
-    options.ref.arguments = argv.cast();
-    options.ref.environment = envp.cast();
-    options.ref.stdout_port = _stdoutPort.sendPort.nativePort;
-    options.ref.exit_port = _exitPort.sendPort.nativePort;
-    options.ref.ackRead = ackRead;
-
-    if (workingDirectory != null) {
-      options.ref.working_directory = workingDirectory.toNativeUtf8().cast();
-    } else {
-      options.ref.working_directory = nullptr;
+    // ConPTY does not use terminfo. An inherited TERM=dumb stops some TUIs,
+    // and even a valid TERM can disable PSReadLine.
+    if (Platform.isWindows) {
+      effectiveEnv.removeWhere((key, _) => key.toUpperCase() == 'TERM');
     }
 
-    _handle = _bindings.pty_create(options);
+    _handle = using((arena) {
+      final program = executable.toNativeUtf8(allocator: arena);
+      final argv = arena<Pointer<Utf8>>(arguments.length + 2);
+      argv[0] = program;
+      for (var i = 0; i < arguments.length; i++) {
+        argv[i + 1] = arguments[i].toNativeUtf8(allocator: arena);
+      }
+      argv[arguments.length + 1] = nullptr;
 
-    calloc.free(options);
+      final envp = arena<Pointer<Utf8>>(effectiveEnv.length + 1);
+      var index = 0;
+      for (final entry in effectiveEnv.entries) {
+        envp[index++] =
+            '${entry.key}=${entry.value}'.toNativeUtf8(allocator: arena);
+      }
+      envp[index] = nullptr;
 
+      final options = arena<PtyOptions>();
+      options.ref
+        ..rows = rows
+        ..cols = columns
+        ..executable = program.cast()
+        ..arguments = argv.cast()
+        ..environment = envp.cast()
+        ..stdout_port = _stdoutPort.sendPort.nativePort
+        ..exit_port = _exitPort.sendPort.nativePort
+        ..ackRead = ackRead
+        ..working_directory = workingDirectory == null
+            ? nullptr
+            : workingDirectory.toNativeUtf8(allocator: arena).cast();
+      return _bindings.pty_create(options);
+    });
     if (_handle == nullptr) {
+      _stdoutPort.close();
+      _exitPort.close();
       throw StateError('Failed to create PTY: ${_getPtyError()}');
     }
 
+    _pid = _bindings.pty_getpid(_handle);
     _exitPort.first.then(_onExitCode);
   }
 
@@ -126,6 +138,10 @@ class Pty {
   final _exitCodeCompleter = Completer<int>();
 
   late final Pointer<PtyHandle> _handle;
+  late final int _pid;
+
+  bool get _windowsReleased =>
+      Platform.isWindows && _exitCodeCompleter.isCompleted;
 
   /// The output stream from the pseudo-terminal. Note that pseudo-terminals
   /// do not distinguish between stdout and stderr.
@@ -160,10 +176,11 @@ class Pty {
   Future<int> get exitCode => _exitCodeCompleter.future;
 
   /// The process id of the process running in the pseudo-terminal.
-  int get pid => _bindings.pty_getpid(_handle);
+  int get pid => _pid;
 
   /// Write data to the pseudo-terminal.
   void write(Uint8List data) {
+    if (_windowsReleased) return;
     final buf = malloc<Int8>(data.length);
     buf.asTypedList(data.length).setAll(0, data);
     _bindings.pty_write(_handle, buf.cast(), data.length);
@@ -172,6 +189,7 @@ class Pty {
 
   /// Resize the pseudo-terminal.
   void resize(int rows, int cols) {
+    if (_windowsReleased) return;
     _bindings.pty_resize(_handle, rows, cols);
   }
 
@@ -187,7 +205,9 @@ class Pty {
   /// reported with PowerShell 7. So Windows goes through the native
   /// `pty_kill`, which terminates the Job Object holding the whole tree.
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
-    if (Platform.isWindows) return _bindings.pty_kill(_handle) == 0;
+    if (Platform.isWindows) {
+      return _windowsReleased || _bindings.pty_kill(_handle) == 0;
+    }
     return Process.killPid(pid, signal);
   }
 
@@ -195,12 +215,14 @@ class Pty {
   /// This is needed when ackRead is set to true as the pty will wait for this signal to happen
   /// before any additional data is sent.
   void ackRead() {
+    if (_windowsReleased) return;
     _bindings.pty_ack_read(_handle);
   }
 
   void _onExitCode(dynamic exitCode) {
     _stdoutPort.close();
     _exitPort.close();
+    if (Platform.isWindows) _releaseWindowsPty(_handle);
     _exitCodeCompleter.complete(exitCode);
   }
 }

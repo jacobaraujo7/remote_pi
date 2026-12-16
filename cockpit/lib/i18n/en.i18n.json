@@ -702,6 +702,10 @@
       "push": "Push",
       "switchBranch": "Switch branch…",
       "createWorktree": "Create worktree",
+      "terminalCount": {
+        "one": "1 open terminal",
+        "other": "${n} open terminals"
+      },
       "worktreeCount": {
         "one": "1 worktree",
         "other": "${n} worktrees"
@@ -1489,6 +1493,10 @@
     "save": "Save",
     "saved": "Configuration saved",
     "startCli": "Start CLI",
+    "cliLaunchQueued": "Queued to start",
+    "cliLaunchAlreadyQueued": "A CLI launch is already queued for this terminal.",
+    "cliLaunchChanged": "The terminal changed before the CLI could start.",
+    "cliLaunchMemoryPressure": "Windows is low on memory. Try starting the CLI again when memory is available.",
     "compact": "Compact context",
     "handoff": "Prepare handoff",
     "handoffTitle": "Handoff summary",

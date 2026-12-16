@@ -493,6 +493,18 @@ class Translations$workspaceView$en {
 	/// en: 'Start CLI'
 	String get startCli => 'Start CLI';
 
+	/// en: 'Queued to start'
+	String get cliLaunchQueued => 'Queued to start';
+
+	/// en: 'A CLI launch is already queued for this terminal.'
+	String get cliLaunchAlreadyQueued => 'A CLI launch is already queued for this terminal.';
+
+	/// en: 'The terminal changed before the CLI could start.'
+	String get cliLaunchChanged => 'The terminal changed before the CLI could start.';
+
+	/// en: 'Windows is low on memory. Try starting the CLI again when memory is available.'
+	String get cliLaunchMemoryPressure => 'Windows is low on memory. Try starting the CLI again when memory is available.';
+
 	/// en: 'Compact context'
 	String get compact => 'Compact context';
 
@@ -2710,6 +2722,12 @@ class Translations$cockpit$projectsRail$en {
 
 	/// en: 'Create worktree'
 	String get createWorktree => 'Create worktree';
+
+	/// en: '(one) {1 open terminal} (other) {${n} open terminals}'
+	String terminalCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '1 open terminal',
+		other: '${n} open terminals',
+	);
 
 	/// en: '(one) {1 worktree} (other) {${n} worktrees}'
 	String worktreeCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
@@ -5649,6 +5667,7 @@ extension on Translations {
 			'cockpit.projectsRail.push' => 'Push',
 			'cockpit.projectsRail.switchBranch' => 'Switch branch…',
 			'cockpit.projectsRail.createWorktree' => 'Create worktree',
+			'cockpit.projectsRail.terminalCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 open terminal', other: '${n} open terminals', ),
 			'cockpit.projectsRail.worktreeCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 worktree', other: '${n} worktrees', ), 
 			'cockpit.projectsRail.expandWorktrees' => 'Expand worktrees',
 			'cockpit.projectsRail.collapseWorktrees' => 'Collapse worktrees',
@@ -6064,9 +6083,9 @@ extension on Translations {
 			'settings.page.terminal.engineDesc' => 'Used by new terminal tabs and task output buffers. Open tabs keep their current engine.',
 			'settings.page.terminal.shellTitle' => 'Shell',
 			'settings.page.terminal.shellDesc' => 'Which shell new terminal tabs open. The arrow next to + still opens any other one, just for that tab.',
-			'settings.page.terminal.noWslMessage' => 'No WSL distros found. Install one (wsl.exe --install) and restart Cockpit to see it listed here.',
 			_ => null,
 		} ?? switch (path) {
+			'settings.page.terminal.noWslMessage' => 'No WSL distros found. Install one (wsl.exe --install) and restart Cockpit to see it listed here.',
 			'settings.page.terminal.sectionBehavior' => 'Behavior',
 			'settings.page.terminal.closeOnExitTitle' => 'Close tab when the shell exits',
 			'settings.page.terminal.closeOnExitDesc' => 'When a shell ends on its own (exit, Ctrl-D), close its tab instead of leaving a dead terminal.',
@@ -6324,6 +6343,10 @@ extension on Translations {
 			'workspaceView.save' => 'Save',
 			'workspaceView.saved' => 'Configuration saved',
 			'workspaceView.startCli' => 'Start CLI',
+			'workspaceView.cliLaunchQueued' => 'Queued to start',
+			'workspaceView.cliLaunchAlreadyQueued' => 'A CLI launch is already queued for this terminal.',
+			'workspaceView.cliLaunchChanged' => 'The terminal changed before the CLI could start.',
+			'workspaceView.cliLaunchMemoryPressure' => 'Windows is low on memory. Try starting the CLI again when memory is available.',
 			'workspaceView.compact' => 'Compact context',
 			'workspaceView.handoff' => 'Prepare handoff',
 			'workspaceView.handoffTitle' => 'Handoff summary',

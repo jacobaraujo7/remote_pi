@@ -454,6 +454,10 @@ class CockpitViewModel extends ChangeNotifier
   /// duas leituras concorrentes, e só a última pode ser adotada.
   final Map<String, int> _fileWatchSeq = <String, int>{};
 
+  final _terminalCounts = <String, ValueNotifier<int>>{};
+  final _savedTerminalCounts = <String, int>{};
+  final _pendingTerminalCountUpdates = <String>{};
+
   /// Árvore de splits por projeto (workspace).
   final Map<String, PaneNode> _trees = <String, PaneNode>{};
 
@@ -1008,7 +1012,9 @@ class CockpitViewModel extends ChangeNotifier
   bool _graphHarnessMatches(TerminalSession session, String harness) =>
       switch (harness) {
         'claude' => session.activeHarness?.name == 'claudeCode',
-        'codex' => session.activeHarness?.name == 'codex',
+        'codex' =>
+          session.activeHarness == HarnessKind.codex &&
+              session.hasLiveCodexSession,
         'pi' => session.activeHarness?.name == 'pi',
         _ => false,
       };
@@ -4092,6 +4098,60 @@ class CockpitViewModel extends ChangeNotifier
     return null;
   }
 
+  /// Counts open terminal tabs, including the tabs owned by ORC documents.
+  /// Dormant workspaces use their saved layout without starting any processes.
+  ValueListenable<int> terminalCountOf(String projectId) => _terminalCounts
+      .putIfAbsent(projectId, () => ValueNotifier(_terminalCount(projectId)));
+
+  int _terminalCount(String projectId) {
+    if (!_trees.containsKey(projectId)) {
+      final saved = _savedLayouts[projectId];
+      return saved == null
+          ? _savedTerminalCounts[projectId] ?? 0
+          : _savedTerminalCount(saved);
+    }
+    var count = 0;
+    for (final session in _sessions.values) {
+      if (session.projectId != projectId) continue;
+      if (session is TerminalSession) count++;
+      if (session is OrchestrationSession) {
+        final saved = session.pendingRestoration;
+        count += saved == null
+            ? session.terminals.sessions.length
+            : _savedTerminalCount(saved);
+      }
+    }
+    return count;
+  }
+
+  int _savedTerminalCount(Map layout) {
+    final sessions = layout['sessions'];
+    if (sessions is! Map) return 0;
+    var count = 0;
+    for (final session in sessions.values.whereType<Map>()) {
+      if (session['type'] == 'terminal') count++;
+      if (session['type'] == 'orchestration') {
+        count += _savedTerminalCount(session);
+      }
+    }
+    return count;
+  }
+
+  void _updateTerminalCount(String projectId) {
+    if (!_terminalCounts.containsKey(projectId) ||
+        _projectActivations.containsKey(projectId) ||
+        !_pendingTerminalCountUpdates.add(projectId)) {
+      return;
+    }
+    // Replacing a terminal registers the new tab and removes the old tab
+    // synchronously. Publish the total once after both changes.
+    scheduleMicrotask(() {
+      _pendingTerminalCountUpdates.remove(projectId);
+      final count = _terminalCounts[projectId];
+      if (count != null) count.value = _terminalCount(projectId);
+    });
+  }
+
   /// Nº de agentes que terminaram um turno e ainda não foram vistos, **por
   /// workspace** (badge de notificações da rail).
   ///
@@ -4165,9 +4225,16 @@ class CockpitViewModel extends ChangeNotifier
     // a memória apagava o scrollback dos terminais deles a cada abertura do
     // app — era por isso que um `claude` num worktree nunca voltava.
     unawaited(
-      _layoutStore.loadAll().then(
-        (docs) => _scrollback.pruneExcept(_terminalIdsIn(docs.values)),
-      ),
+      _layoutStore.loadAll().then((docs) {
+        if (!_nativeDocumentsDisposed) {
+          for (final MapEntry(key: projectId, value: layout) in docs.entries) {
+            if (_trees.containsKey(projectId)) continue;
+            _savedTerminalCounts[projectId] = _savedTerminalCount(layout);
+            _updateTerminalCount(projectId);
+          }
+        }
+        return _scrollback.pruneExcept(_terminalIdsIn(docs.values));
+      }),
     );
     // Injeta o workspace de sistema "Cockpit" (terminal-only), se habilitado.
     // Depois do carregamento de layouts (ele não tem layout salvo) e antes da
@@ -4917,6 +4984,8 @@ class CockpitViewModel extends ChangeNotifier
     }
     _focused.remove(id);
     _savedLayouts.remove(id);
+    _savedTerminalCounts.remove(id);
+    _terminalCounts.remove(id)?.dispose();
     _sidebarPanels.remove(id);
     _contentSearchStates.remove(id)?.dispose();
     _worktreesExpanded.remove(id);
@@ -6823,6 +6892,11 @@ class CockpitViewModel extends ChangeNotifier
       engine: old.terminal.engine,
     );
 
+    if (startup != null) {
+      fresh.claudeSessionId = sid;
+      fresh.agentHarness = old.agentHarness;
+      fresh.transcriptPath = old.transcriptPath;
+    }
     final tabs = leaf.tabs.map((t) => t == tabId ? fresh.id : t).toList();
     _trees[projectId] = updateLeaf(
       tree,
@@ -7135,10 +7209,12 @@ class CockpitViewModel extends ChangeNotifier
         throw StateError('Orchestration is closing');
       }
       ownedBy.terminals.attach(t, inPane: ownedPane, focus: false);
+      _updateTerminalCount(projectId);
       if (!remote) _warnTrackedWorkspaceEnv(t, projectId);
       return t;
     }
     _sessions[t.id] = t;
+    _updateTerminalCount(projectId);
     _loadGraph(projectId, _savedLayouts[projectId]);
     final boxes = _graphBoxes[projectId]!;
     final boxIndex = graphBoxId == null
@@ -7354,6 +7430,7 @@ class CockpitViewModel extends ChangeNotifier
       // Os demais `working` (Pre/PostToolUse) são atividade mid-turn e podem ser
       // descartados se chegarem fora de ordem depois do fim do turno.
       isTurnStart: u.event == 'UserPromptSubmit',
+      event: u.event,
       sessionId: u.sessionId,
       transcriptPath: u.transcriptPath,
       harness: AgentHarness.fromWire(u.harness),
@@ -7482,6 +7559,9 @@ class CockpitViewModel extends ChangeNotifier
     _fileWatchers.remove(id)?.cancel();
     _fileWatchSeq.remove(id);
     final s = _sessions.remove(id);
+    if (s is TerminalSession || s is OrchestrationSession) {
+      _updateTerminalCount(s!.projectId);
+    }
     if (s != null) {
       final boxes = _graphBoxes[s.projectId];
       if (boxes != null) {
@@ -7551,6 +7631,7 @@ class CockpitViewModel extends ChangeNotifier
         done.completeError(error, stack);
       } finally {
         _projectActivations.remove(id);
+        _updateTerminalCount(id);
       }
     }());
     return done.future;
@@ -7844,7 +7925,7 @@ class CockpitViewModel extends ChangeNotifier
             TerminalEngine.xterm,
           ),
         );
-        if (ownedBy != null && claudeSid != null && claudeSid.isNotEmpty) {
+        if (claudeSid != null && claudeSid.isNotEmpty) {
           // Retain local restoration identity before the first startup hook;
           // an early layout flush must not erase the saved conversation.
           restoredTerminal.claudeSessionId = claudeSid;
@@ -8549,6 +8630,10 @@ class CockpitViewModel extends ChangeNotifier
       s.dispose();
     }
     _sessions.clear();
+    for (final count in _terminalCounts.values) {
+      count.dispose();
+    }
+    _terminalCounts.clear();
     _harnessMonitor.dispose();
     super.dispose();
   }

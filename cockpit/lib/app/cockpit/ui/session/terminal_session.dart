@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
+import 'package:cockpit/app/cockpit/data/process/windows_memory_pressure.dart';
+import 'package:cockpit/app/cockpit/domain/services/managed_agent_launch_queue.dart';
+import 'package:cockpit/app/core/domain/result.dart';
 import 'package:cockpit/app/core/utils/text_clipboard.dart';
 import 'package:cockpit/app/cockpit/domain/contracts/terminal_attachments.dart';
 import 'package:cockpit/app/cockpit/domain/services/terminal_attachment_service.dart';
@@ -53,6 +57,7 @@ class TerminalSession extends PaneItem {
     String? startupCommand,
     TerminalEngine engine = TerminalEngine.xterm,
     this._monitor,
+    this._launchQueue,
   }) : _scrollback = scrollbackStore,
        _redactor = SecretRedactor(redactSecrets),
        _title = title ?? 'New terminal' {
@@ -77,9 +82,7 @@ class TerminalSession extends PaneItem {
     // residual já vem embutido em `replay` (montado na VM).
     if (replay != null && replay.isNotEmpty) terminal.restore(replay);
 
-    // Sobe o shell e liga os dois lados. O `.cast<List<int>>()` re-vincula o
-    // tipo do stream (o PTY emite Uint8List) para o `utf8.decoder` aceitar e
-    // decodificar em streaming (trata multibyte partido entre chunks).
+    // Sobe o shell e liga os dois lados.
     _gateway.start(
       workingDirectory: workingDirectory,
       profile: profile,
@@ -129,37 +132,47 @@ class TerminalSession extends PaneItem {
     _coalescer.visible = false; // a view ainda não foi montada
     // Redação dos valores do `.env.cockpit` ANTES do coalescer: cobre tela,
     // scrollback gravado e `read-tab` de uma vez. Sem segredos é passthrough.
-    final decoded = _gateway.output.cast<List<int>>().transform(
-      const Utf8Decoder(allowMalformed: true),
+    final decoded = StringBuffer();
+    final decoder = const Utf8Decoder(
+      allowMalformed: true,
+    ).startChunkedConversion(StringConversionSink.fromStringSink(decoded));
+    _sub = _gateway.output.listen(
+      (bytes) {
+        decoder.add(bytes);
+        final text = _redactor.feed(decoded.toString());
+        decoded.clear();
+        // O PTY precisa de um ack por leitura, inclusive quando o
+        // decodificador ou o redator guarda todo o fragmento recebido.
+        _coalescer.add(text);
+      },
+      onDone: () {
+        decoder.close();
+        final text = _redactor.feed(decoded.toString()) + _redactor.flush();
+        if (text.isNotEmpty) _coalescer.add(text);
+        if (!_disposed) {
+          _processEnded = true;
+          notifyListeners();
+          onProcessExit?.call();
+        }
+      },
     );
-    // Sempre pelo filtro (passthrough quando vazio): o workspace remoto só
-    // conhece seus segredos depois do spawn, via [updateRedaction].
-    _sub = decoded
-        .map(_redactor.feed)
-        .where((s) => s.isNotEmpty)
-        .listen(
-          _coalescer.add,
-          onDone: () {
-            final tail = _redactor.flush();
-            if (tail.isNotEmpty) _coalescer.add(tail);
-            // Fim do stream = processo encerrado (o PTY local fecha a porta no
-            // exit; o sidecar fecha no `PtyExitEvent`). No `dispose` fomos nós
-            // que matamos — aí não é notícia pra ninguém.
-            if (!_disposed) {
-              _processEnded = true;
-              notifyListeners();
-              onProcessExit?.call();
-            }
-          },
-        );
+    final gateway = _gateway;
+    if (gateway is RecoverableTerminalGateway) {
+      _disconnectionSub = (gateway as RecoverableTerminalGateway)
+          .disconnectionChanges
+          .listen((disconnected) {
+            _transportDisconnected = disconnected;
+            if (!_disposed) notifyListeners();
+          });
+    }
     terminal.onOutput = (data) {
+      if (terminal.isReplyingToPty) {
+        _gateway.write(data);
+        return;
+      }
       final text = utf8.decode(data, allowMalformed: true);
       _maybeInterrupt(text);
-      _gateway.write(data);
-      // Enter (e equivalentes) = comando submetido → processo pode nascer já.
-      if (text.contains('\r') || text.contains('\n')) {
-        _kickHarnessMonitor(burst: true);
-      }
+      _writeInput(data);
     };
     terminal.onResize = (columns, rows) {
       _viewportColumns = columns;
@@ -180,10 +193,19 @@ class TerminalSession extends PaneItem {
     // perde no meio da init. O `\r` submete. NÃO entra no scrollback do replay
     // (o `_record` já roda; mas o comando é re-derivável, então tudo bem).
     if (startupCommand != null && startupCommand.isNotEmpty) {
-      _startupTimer = Timer(const Duration(milliseconds: 600), () {
-        _gateway.write(utf8.encode('$startupCommand\r'));
-        _kickHarnessMonitor(burst: true);
-      });
+      const settle = Duration(milliseconds: 600);
+      void resume() => insertText('$startupCommand\r');
+      if (!attachmentsRemote && (Platform.isWindows || _launchQueue != null)) {
+        unawaited(
+          queueCliLaunch(
+            launch: resume,
+            settle: settle,
+            retryOnMemoryPressure: true,
+          ),
+        );
+      } else {
+        _startupTimer = Timer(settle, resume);
+      }
     }
 
     _monitor?.registerSession(
@@ -192,6 +214,7 @@ class TerminalSession extends PaneItem {
       wslDistro: profile.wslDistro,
       onHarnessChanged: (newHarness) {
         if (_activeHarness != newHarness) {
+          if (_activeHarness == HarnessKind.codex) _codexSessionStarted = false;
           _activeHarness = newHarness;
           notifyListeners();
         }
@@ -217,6 +240,9 @@ class TerminalSession extends PaneItem {
   bool _disposed = false;
   bool _processEnded = false;
   bool get hasExited => _processEnded;
+  bool _transportDisconnected = false;
+  bool get transportDisconnected => _transportDisconnected;
+  StreamSubscription<bool>? _disconnectionSub;
 
   int? _viewportColumns;
   int? _viewportRows;
@@ -322,6 +348,15 @@ class TerminalSession extends PaneItem {
   /// id veio do Codex.
   AgentHarness agentHarness = AgentHarness.claude;
 
+  bool _codexSessionStarted = false;
+
+  /// A process match can be Codex's startup confirmation instead of its TUI.
+  bool get hasLiveCodexSession =>
+      _codexSessionStarted &&
+      !_disposed &&
+      !hasExited &&
+      !transportDisconnected;
+
   bool _unseen = false;
   @override
   bool get unseenFinish => _unseen;
@@ -363,6 +398,7 @@ class TerminalSession extends PaneItem {
   void applyClaudeStatus({
     required TerminalStatus status,
     bool isTurnStart = false,
+    String? event,
     String? sessionId,
     String? transcriptPath,
     AgentHarness? harness,
@@ -392,7 +428,19 @@ class TerminalSession extends PaneItem {
       return;
     }
 
+    final codexWasStarted = _codexSessionStarted;
+    if (harness == AgentHarness.codex) {
+      if (event == 'SessionStart' && sessionId?.isNotEmpty == true) {
+        _codexSessionStarted = true;
+      } else if (event == 'SessionEnd') {
+        _codexSessionStarted = false;
+      }
+    }
+    final statusChanged = _status != status;
     _setStatus(status);
+    if (!statusChanged && codexWasStarted != _codexSessionStarted) {
+      notifyListeners();
+    }
   }
 
   /// Detecta o **interrupt** do harness na entrada do usuário. O Claude Code
@@ -468,6 +516,9 @@ class TerminalSession extends PaneItem {
     maxLength: _kMaxRecordChars,
   );
   int _altDepth = 0;
+  static Future<void> _scrollbackSaveTail = Future<void>.value();
+  Future<void>? _scrollbackWrite;
+  bool _scrollbackSaveRequested = false;
   late final QuietPeriodDebouncer _saveDebounce = QuietPeriodDebouncer(
     delay: const Duration(seconds: 1),
     onQuiet: () => unawaited(_flush()),
@@ -493,7 +544,7 @@ class TerminalSession extends PaneItem {
   String? get currentDirectory => _cwd;
   String _title;
   late final CockpitTerminalController terminal;
-  StreamSubscription<String>? _sub;
+  StreamSubscription<List<int>>? _sub;
 
   @override
   String get title => _title;
@@ -507,7 +558,31 @@ class TerminalSession extends PaneItem {
 
   /// Insere [text] diretamente no PTY como se o usuário tivesse digitado/colado
   /// (ex.: caminho de arquivo arrastado até o terminal).
-  void insertText(String text) => _gateway.write(utf8.encode(text));
+  void insertText(String text) => _writeInput(utf8.encode(text));
+
+  static final _windowsLaunchQueue = ManagedAgentLaunchQueue(
+    underPressure: windowsMemoryUnderPressure,
+  );
+  final ManagedAgentLaunchQueue? _launchQueue;
+  bool get usesManagedCliLaunchQueue =>
+      !owner.isWorkspace &&
+      !attachmentsRemote &&
+      (Platform.isWindows || _launchQueue != null);
+
+  bool _managedLaunchPending = false;
+  bool get managedLaunchPending => _managedLaunchPending;
+
+  int _inputRevision = 0;
+
+  void _writeInput(List<int> bytes) {
+    if (bytes.isNotEmpty) _inputRevision++;
+    _gateway.write(bytes);
+    // Enter from the keyboard, clipboard or bridge can start a harness,
+    // including in a terminal that has no visible view.
+    if (bytes.contains(0x0d) || bytes.contains(0x0a)) {
+      _kickHarnessMonitor(burst: true);
+    }
+  }
 
   bool get isPlainShell =>
       !_disposed &&
@@ -516,21 +591,84 @@ class TerminalSession extends PaneItem {
       status == TerminalStatus.idle &&
       !terminal.isAlternateScreen;
 
-  bool get canStartCli => isPlainShell && _cliLaunchCooldown?.isActive != true;
+  bool get canStartCli =>
+      isPlainShell &&
+      !_managedLaunchPending &&
+      _cliLaunchCooldown?.isActive != true;
+
+  /// Both the inline launcher and the document actions use the same queue.
+  Future<Result<String, String>> queueCliLaunch({
+    required VoidCallback launch,
+    bool Function()? stillOwned,
+    Duration settle = Duration.zero,
+    bool retryOnMemoryPressure = false,
+  }) async {
+    if (_managedLaunchPending) {
+      return const Failure(ManagedAgentLaunchError.alreadyQueued);
+    }
+    if (!isPlainShell || transportDisconnected || _stopProcess != null) {
+      return const Failure(ManagedAgentLaunchError.changed);
+    }
+    final revision = _inputRevision;
+    _managedLaunchPending = true;
+    notifyListeners();
+    try {
+      if (settle != Duration.zero) await Future<void>.delayed(settle);
+      final queue = _launchQueue ?? _windowsLaunchQueue;
+      bool isCurrent() =>
+          isPlainShell &&
+          _stopProcess == null &&
+          !transportDisconnected &&
+          _inputRevision == revision &&
+          (stillOwned?.call() ?? true);
+      ManagedAgentLaunchResult result;
+      do {
+        result = await queue.enqueue(
+          id: id,
+          isCurrent: isCurrent,
+          launch: launch,
+        );
+        // Retry at the tail so interactive launches retain their timeout.
+      } while (retryOnMemoryPressure &&
+          result == ManagedAgentLaunchResult.memoryPressure &&
+          isCurrent());
+      return switch (result) {
+        ManagedAgentLaunchResult.started => Success(id),
+        ManagedAgentLaunchResult.changed => const Failure(
+          ManagedAgentLaunchError.changed,
+        ),
+        ManagedAgentLaunchResult.memoryPressure => const Failure(
+          ManagedAgentLaunchError.memoryPressure,
+        ),
+      };
+    } finally {
+      _managedLaunchPending = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
 
   /// Starts the selected CLI in this shell with the service's defaults.
-  bool startCli(HarnessSpec service) {
-    if (!canStartCli || _startupTimer?.isActive == true) return false;
-    _cliLaunchCooldown = Timer(const Duration(seconds: 1), notifyListeners);
-    insertText('${service.primaryEntryPoint}\r');
-    _kickHarnessMonitor(burst: true);
-    notifyListeners();
-    return true;
+  Future<Result<String, String>> startCli(HarnessSpec service) async {
+    if (_managedLaunchPending) {
+      return const Failure(ManagedAgentLaunchError.alreadyQueued);
+    }
+    if (!canStartCli || _startupTimer?.isActive == true) {
+      return const Failure(ManagedAgentLaunchError.changed);
+    }
+    void launch() {
+      _cliLaunchCooldown = Timer(const Duration(seconds: 1), notifyListeners);
+      insertText('${service.primaryEntryPoint}\r');
+      notifyListeners();
+    }
+
+    if (usesManagedCliLaunchQueue) return queueCliLaunch(launch: launch);
+    launch();
+    return Success(id);
   }
 
   /// Envia bytes CRUS ao PTY (sequências de controle: ESC, setas, F-keys,
   /// Ctrl+C...). Usado pela barra de teclas do mobile — plano 60, Wave F.
-  void sendKeys(List<int> bytes) => _gateway.write(bytes);
+  void sendKeys(List<int> bytes) => _writeInput(bytes);
 
   /// Copia a seleção do terminal pro clipboard. No-op sem seleção.
   ///
@@ -639,7 +777,7 @@ class TerminalSession extends PaneItem {
             if (!_disposed) terminal.paste(text);
           },
           sendKeys: (keys) {
-            if (!_disposed) _gateway.write(keys);
+            if (!_disposed) _writeInput(keys);
           },
           feedback: _reportAttachment,
         );
@@ -746,14 +884,36 @@ class TerminalSession extends PaneItem {
   /// esperar o flush em disco.
   String get scrollbackSnapshot => _record0.toString();
 
-  Future<void> _flush() async {
+  Future<void> _flush() {
     final store = _scrollback;
-    if (store == null) return;
-    await store.save(
-      projectId: projectId,
-      sessionId: id,
-      contents: _record0.toString(),
-    );
+    if (store == null) return Future.value();
+    _scrollbackSaveRequested = true;
+    return _scrollbackWrite ??= Future.microtask(() => _saveScrollback(store));
+  }
+
+  Future<void> _saveScrollback(TerminalScrollbackStore store) async {
+    try {
+      while (_scrollbackSaveRequested) {
+        // Serialize saves across terminals. A waiting terminal retains only
+        // its existing buffer and includes new output up to its turn.
+        final previous = _scrollbackSaveTail;
+        final completed = Completer<void>();
+        _scrollbackSaveTail = completed.future;
+        try {
+          await previous;
+          _scrollbackSaveRequested = false;
+          await store.save(
+            projectId: projectId,
+            sessionId: id,
+            contents: _record0.toString(),
+          );
+        } finally {
+          completed.complete();
+        }
+      }
+    } finally {
+      _scrollbackWrite = null;
+    }
   }
 
   Future<void>? _stopProcess;
@@ -791,6 +951,7 @@ class TerminalSession extends PaneItem {
     unawaited(
       _flush(),
     ); // best-effort: persiste o estado final (inclui app-quit).
+    await _disconnectionSub?.cancel();
     await _sub?.cancel();
     _coalescer.dispose();
     await stopProcess();

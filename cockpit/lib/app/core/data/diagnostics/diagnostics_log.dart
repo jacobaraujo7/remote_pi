@@ -58,6 +58,7 @@ class DiagnosticsLog {
   File? _sessionFile;
   String? _appVersion;
   bool _truncated = false;
+  bool _performanceWriteInFlight = false;
 
   /// Sessão anterior que não registrou saída limpa — `null` quando o último
   /// encerramento foi normal (ou é a primeira execução). Lido uma vez no
@@ -128,6 +129,40 @@ class DiagnosticsLog {
   void log(String tag, String message) {
     _append('[$tag] $message');
     _mirror(DiagnosticsRecord(DiagnosticsLevel.info, tag, message));
+  }
+
+  /// A coleta opt-in escreve um lote assíncrono por processo. Usa seu próprio
+  /// arquivo para não competir com a escrita síncrona do log de crash.
+  Future<void> logPerformance(
+    Iterable<({DateTime at, String message})> samples,
+  ) async {
+    if (_performanceWriteInFlight) return;
+    final dir = _dir;
+    final lines = samples
+        .map(
+          (sample) =>
+              '${sample.at.toIso8601String()} [perf] ${sample.message}\n',
+        )
+        .join();
+    if (dir == null) {
+      debugPrint(lines.trimRight());
+      return;
+    }
+
+    // If the previous flush is still on disk after 30 seconds, discard this
+    // batch instead of building an unbounded queue in the diagnostic path.
+    _performanceWriteInFlight = true;
+    try {
+      final file = File(
+        '${dir.path}/cockpit-${_stamp(DateTime.now())}-perf-$pid.log',
+      );
+      if ((await file.stat()).size >= maxFileBytes) return;
+      await file.writeAsString(lines, mode: FileMode.append);
+    } on Object catch (_) {
+      // Disk/permission errors in optional diagnostics cannot affect the app.
+    } finally {
+      _performanceWriteInFlight = false;
+    }
   }
 
   /// Registra um AVISO: algo que o código contornou (fallback, retry,

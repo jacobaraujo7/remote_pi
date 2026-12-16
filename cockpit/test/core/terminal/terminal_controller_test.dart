@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:cockpit/app/core/domain/entities/app_settings.dart';
 import 'package:cockpit/app/core/terminal/terminal_controller.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flterm/flterm.dart' as ghost;
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -116,6 +118,81 @@ void main() {
         terminal.handleResize(120, 40);
         // A resposta (`ESC[?...c`) foi suprimida — não vaza pro PTY.
         expect(out, isEmpty);
+      },
+    );
+
+    test('bounds live output when a restored terminal is never laid out', () {
+      final terminal = GhosttyTerminalController();
+      addTearDown(terminal.dispose);
+      final replies = <String>[];
+      terminal.onOutput = (bytes) => replies.add(utf8.decode(bytes));
+      terminal.restore('\x1b[crestored-history\r\n');
+
+      terminal.write('live-start\x1b[c\r\n');
+      expect(replies, isEmpty);
+
+      // A restored workspace can receive PTY output before any view exists.
+      // Simulate that path without mounting a Flutter desktop window.
+      final chunk = 'x' * 4096;
+      for (var i = 0; i < 80; i++) {
+        terminal.write(chunk);
+      }
+      terminal.write('\r\nlive-tail');
+
+      expect(replies, hasLength(1));
+      expect(terminal.plainText(), contains('restored-history'));
+      expect(terminal.plainText(), endsWith('live-tail'));
+      terminal.handleResize(120, 40);
+      expect(replies, hasLength(1));
+      expect(terminal.plainText(), endsWith('live-tail'));
+    });
+
+    test('live queries complete when no later output or resize arrives', () {
+      fakeAsync((time) {
+        final terminal = GhosttyTerminalController();
+        try {
+          final replies = <String>[];
+          terminal.onOutput = (bytes) => replies.add(utf8.decode(bytes));
+          terminal.restore('\x1b[chistory\r\n');
+          terminal.write('\x1b[c');
+          expect(replies, isEmpty);
+
+          time.elapse(const Duration(seconds: 1));
+
+          expect(replies, hasLength(1));
+          expect(terminal.plainText(), 'history');
+        } finally {
+          terminal.dispose();
+        }
+      });
+    });
+
+    test(
+      'background replay ignores old clipboard writes and allows live writes',
+      () async {
+        final clipboard = <String>[];
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') {
+            clipboard.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        final terminal = GhosttyTerminalController();
+        addTearDown(terminal.dispose);
+        terminal.restore('\x1b]52;c;b2xk\x07');
+        terminal.write('\x1b]52;c;bGl2ZQ==\x07');
+
+        await Future<void>.delayed(const Duration(milliseconds: 650));
+
+        expect(clipboard, ['live']);
       },
     );
 

@@ -2,6 +2,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cockpit/app/core/terminal/xterm/xterm.dart';
 
 void main() {
+  test('new lines allocate only their current cells', () {
+    final line = BufferLine(80);
+    expect(line.data.lengthInBytes, 80 * 4 * 4);
+  });
+
+  test('resize reuses fitting storage and preserves styled wide cells', () {
+    final line = BufferLine(80)..setCodePoint(2, 0x754C);
+    line.setForeground(2, 42);
+    final anchor = line.createAnchor(2);
+    final initialData = line.data;
+
+    line.resize(72);
+    line.resize(80);
+    expect(line.data, same(initialData));
+
+    line.resize(132);
+    expect(line.data, isNot(same(initialData)));
+    expect(line.length, 132);
+    expect(line.getText(), '  界');
+    expect(line.getWidth(2), 2);
+    expect(line.getForeground(2), 42);
+    expect(line.getCodePoint(131), 0);
+    expect(anchor.line, same(line));
+    expect(anchor.x, 2);
+  });
+
   group('BufferLine.getText()', () {
     test('should return the text', () {
       final terminal = Terminal();

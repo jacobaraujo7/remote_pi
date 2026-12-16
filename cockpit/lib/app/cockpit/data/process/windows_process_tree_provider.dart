@@ -7,17 +7,28 @@ import 'package:cockpit/app/cockpit/data/process/windows_native_process_snapshot
 import 'package:cockpit/app/core/data/diagnostics/diagnostics_log.dart';
 import 'package:cockpit/app/cockpit/domain/entities/process_snapshot.dart';
 import 'package:cockpit/app/core/domain/entities/harness.dart';
+import 'package:path/path.dart' as path;
 
 typedef ProcessRunner =
     Future<ProcessResult> Function(String executable, List<String> arguments);
 typedef ProcessSnapshotter = List<ProcessSnapshot> Function();
+typedef NativeProcessDetailsQuery =
+    Future<List<ProcessSnapshot>> Function(List<ProcessSnapshot> candidates);
 
 class WindowsProcessTreeProvider implements ProcessTreeProvider {
   final ProcessRunner _runner;
+  final NativeProcessDetailsQuery? _nativeDetailsQuery;
   final ProcessSnapshotter? snapshotter;
   final DateTime Function() _clock;
-  final Map<int, ({ProcessSnapshot? snapshot, DateTime expiresAt})> _details =
-      {};
+  final _details =
+      <
+        int,
+        ({
+          ProcessSnapshot process,
+          ProcessSnapshot? snapshot,
+          DateTime expiresAt,
+        })
+      >{};
   DateTime? _lastDetailQueryAt;
 
   // Restoring several agent tabs launches their children in a short burst.
@@ -39,9 +50,16 @@ class WindowsProcessTreeProvider implements ProcessTreeProvider {
   WindowsProcessTreeProvider({
     ProcessRunner? runner,
     this.snapshotter,
+    NativeProcessDetailsQuery? nativeDetailsQuery,
     DateTime Function()? clock,
   }) : _runner = runner ?? Process.run,
+       _nativeDetailsQuery =
+           nativeDetailsQuery ?? (runner == null ? _readNativeDetails : null),
        _clock = clock ?? DateTime.now;
+
+  static Future<List<ProcessSnapshot>> _readNativeDetails(
+    List<ProcessSnapshot> candidates,
+  ) => Isolate.run(() => windowsNativeProcessDetails(candidates));
 
   @override
   Future<List<ProcessSnapshot>> getProcessSnapshots({
@@ -52,25 +70,27 @@ class WindowsProcessTreeProvider implements ProcessTreeProvider {
     try {
       // Toolhelp is quick but synchronous. Enumerate off the UI isolate so a
       // busy Windows process table cannot consume a Flutter frame.
-      final native = snapshotter != null
-          ? snapshotter!()
-          : await Isolate.run(windowsNativeProcessSnapshot);
-      if (native.isEmpty) return const [];
-      final rooted = _rootedSnapshots(native, rootPids);
+      final rooted = snapshotter != null
+          ? _rootedSnapshots(snapshotter!(), rootPids)
+          : await Isolate.run(() => _readRootedProcesses(rootPids));
       if (rooted.isEmpty) return const [];
 
-      final candidates = rooted.where((snapshot) {
-        final name = snapshot.executable.toLowerCase().replaceFirst(
-          RegExp(r'\.(exe|cmd|bat)$'),
-          '',
-        );
-        return _candidateNames.contains(name);
-      }).toList();
-      final liveIds = candidates.map((candidate) => candidate.pid).toSet();
-      _details.removeWhere((pid, _) => !liveIds.contains(pid));
+      final candidates = {
+        for (final process in rooted.where(_isCandidate)) process.pid: process,
+      };
+      _details.removeWhere((pid, cached) {
+        final current = candidates[pid];
+        if (current == null || !_sameImageAndParent(current, cached.process)) {
+          return true;
+        }
+        // A failed lookup can be throttled. Successful details require a
+        // verified identity before being carried over to a later poll.
+        return current.creationTimeTicks != cached.process.creationTimeTicks ||
+            (current.creationTimeTicks == null && cached.snapshot != null);
+      });
 
       final now = _clock();
-      final unknown = candidates.where((candidate) {
+      final unknown = candidates.values.where((candidate) {
         final cached = _details[candidate.pid];
         return cached == null || !cached.expiresAt.isAfter(now);
       }).toList();
@@ -90,7 +110,7 @@ class WindowsProcessTreeProvider implements ProcessTreeProvider {
               executable: detail.executable,
               argv: detail.argv,
             )
-          else if (liveIds.contains(snapshot.pid))
+          else if (candidates.containsKey(snapshot.pid))
             ProcessSnapshot(
               pid: snapshot.pid,
               ppid: snapshot.ppid,
@@ -110,11 +130,104 @@ class WindowsProcessTreeProvider implements ProcessTreeProvider {
     }
   }
 
+  static bool _isCandidate(ProcessSnapshot process) {
+    final name = process.executable.toLowerCase().replaceFirst(
+      RegExp(r'\.(exe|cmd|bat)$'),
+      '',
+    );
+    return _candidateNames.contains(name);
+  }
+
+  static bool _sameImageAndParent(ProcessSnapshot a, ProcessSnapshot b) =>
+      a.ppid == b.ppid &&
+      path.windows.basename(a.executable).toLowerCase() ==
+          path.windows.basename(b.executable).toLowerCase();
+
+  static List<ProcessSnapshot> _readRootedProcesses(List<int> rootPids) {
+    final rooted = _rootedSnapshots(windowsNativeProcessSnapshot(), rootPids);
+    final created = windowsNativeProcessCreationTimes([
+      for (final process in rooted.where(_isCandidate)) process.pid,
+    ]);
+    return [
+      for (final process in rooted)
+        if (created[process.pid] case final ticks?)
+          ProcessSnapshot(
+            pid: process.pid,
+            ppid: process.ppid,
+            executable: process.executable,
+            argv: process.argv,
+            creationTimeTicks: ticks,
+          )
+        else
+          process,
+    ];
+  }
+
   Future<void> _loadDetails(List<ProcessSnapshot> candidates) async {
+    final found = <int, ProcessSnapshot>{};
+    final query = _nativeDetailsQuery;
+    if (query != null) {
+      try {
+        for (final detail in await query(candidates)) {
+          found[detail.pid] = detail;
+        }
+      } on Object catch (error) {
+        DiagnosticsLog.instance.warn(
+          'process-tree',
+          'native detail lookup failed',
+          error: error,
+        );
+      }
+    }
+    final unresolved = candidates
+        .where((candidate) => !found.containsKey(candidate.pid))
+        .toList();
+    if (unresolved.isNotEmpty) {
+      final cim = await _loadCimDetails(unresolved);
+      if (snapshotter == null && cim.isNotEmpty) {
+        // CIM does not return the identity sampled from the native process.
+        // Recheck it before attaching its command line to that sample.
+        final pids = cim.keys.toList();
+        final created = await Isolate.run(
+          () => windowsNativeProcessCreationTimes(pids),
+        );
+        for (final candidate in unresolved) {
+          if (candidate.creationTimeTicks != null &&
+              candidate.creationTimeTicks != created[candidate.pid]) {
+            cim.remove(candidate.pid);
+          }
+        }
+      }
+      found.addAll(cim);
+    }
+    final now = _clock();
+    for (final candidate in candidates) {
+      final result = found[candidate.pid];
+      final detail =
+          result != null &&
+              _sameImageAndParent(candidate, result) &&
+              (result.creationTimeTicks == null ||
+                  result.creationTimeTicks == candidate.creationTimeTicks)
+          ? result
+          : null;
+      _details[candidate.pid] = (
+        process: candidate,
+        snapshot: detail,
+        expiresAt: now.add(
+          detail == null
+              ? const Duration(seconds: 30)
+              : const Duration(minutes: 5),
+        ),
+      );
+    }
+  }
+
+  Future<Map<int, ProcessSnapshot>> _loadCimDetails(
+    List<ProcessSnapshot> candidates,
+  ) async {
     final filter = candidates
         .map((candidate) => 'ProcessId=${candidate.pid}')
         .join(' OR ');
-    final found = <int, ProcessSnapshot>{};
     try {
       final result = await _runner('powershell.exe', [
         '-NoProfile',
@@ -124,9 +237,10 @@ class WindowsProcessTreeProvider implements ProcessTreeProvider {
             'ConvertTo-Json -Compress',
       ]);
       if (result.exitCode == 0) {
-        for (final detail in parsePowerShellJson(result.stdout.toString())) {
-          found[detail.pid] = detail;
-        }
+        return {
+          for (final detail in parsePowerShellJson(result.stdout.toString()))
+            detail.pid: detail,
+        };
       }
     } on Object catch (e) {
       DiagnosticsLog.instance.warn(
@@ -135,18 +249,7 @@ class WindowsProcessTreeProvider implements ProcessTreeProvider {
         error: e,
       );
     }
-    final now = _clock();
-    for (final candidate in candidates) {
-      final detail = found[candidate.pid];
-      _details[candidate.pid] = (
-        snapshot: detail,
-        expiresAt: now.add(
-          detail == null
-              ? const Duration(seconds: 30)
-              : const Duration(minutes: 5),
-        ),
-      );
-    }
+    return const {};
   }
 
   static List<ProcessSnapshot> _rootedSnapshots(

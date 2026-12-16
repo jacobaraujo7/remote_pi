@@ -12,6 +12,7 @@ import 'package:cockpit/app/core/domain/result.dart';
 import 'package:cockpit/app/cockpit/domain/entities/orchestration_document.dart';
 import 'package:cockpit/app/cockpit/domain/entities/orchestration_presentation.dart';
 import 'package:cockpit/app/cockpit/domain/entities/workspace_graph.dart';
+import 'package:cockpit/app/cockpit/domain/services/managed_agent_launch_queue.dart';
 import 'package:cockpit/app/cockpit/ui/services/orchestration_controller.dart';
 import 'package:cockpit/app/cockpit/ui/session/orchestration_session.dart';
 import 'package:cockpit/app/cockpit/ui/session/terminal_session.dart';
@@ -30,6 +31,8 @@ import 'package:cockpit/app/core/ui/themes/themes.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../support/attachment_terminal_gateway.dart';
 
@@ -50,6 +53,9 @@ class _Fixture {
       int? line,
     })?
     openFile,
+    Future<Result<String, String>> Function(String)? closeTerminal,
+    ManagedAgentLaunchQueue? launchQueue,
+    bool graphFixture = false,
   }) {
     final controller = OrchestrationController(
       read: () async => disk,
@@ -63,13 +69,16 @@ class _Fixture {
       ],
       closeTerminal: (_) async {},
       createShell: (box) async {
-        final gateway = AttachmentTerminalGateway();
+        final gateway = graphFixture
+            ? RecoverableAttachmentTerminalGateway()
+            : AttachmentTerminalGateway();
         final t = TerminalSession(
           id: '$id-${box.box.id}',
           owner: app.terminals.owner,
           projectId: 'same-worktree',
           workingDirectory: '/worktree',
           gateway: gateway,
+          launchQueue: launchQueue,
           profile: const TerminalProfile(
             id: 'shell',
             label: 'Shell',
@@ -88,6 +97,7 @@ class _Fixture {
       path: '/worktree/$id.orchestration',
       controller: controller,
       onOpenFile: openFile,
+      onCloseTerminal: closeTerminal,
       onStartCli: (boxId) async {
         startedBoxes.add(
           app.context.graphBoxes.singleWhere((box) => box.id == boxId),
@@ -105,7 +115,9 @@ class _Fixture {
               role: '',
               harness: '',
               model: '',
-              position: Offset.zero,
+              position: graphFixture
+                  ? Offset(name == 'one' ? 0 : 260, 0)
+                  : Offset.zero,
             ),
           ),
       ],
@@ -154,6 +166,126 @@ class _UnusedMetrics implements ProcessMetricsProvider {
 }
 
 void main() {
+  Future<_Fixture> open(WidgetTester tester) async {
+    final fixture = _Fixture(
+      'coesao',
+      TerminalEngine.xterm,
+      graphFixture: true,
+    );
+    addTearDown(fixture.app.dispose);
+    await fixture.app.controller.load();
+    await tester.pumpWidget(
+      _keyboardHost(
+        OrchestrationView(
+          session: fixture.app,
+          active: true,
+          processMetrics: _UnusedMetrics(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return fixture;
+  }
+
+  Finder graphCard(String title) => find.ancestor(
+    of: find.text(title),
+    matching: find.byWidgetPredicate(
+      (widget) => widget.runtimeType.toString() == '_GraphBoxCard',
+    ),
+  );
+
+  testWidgets('secondary click in graph opens the box menu', (tester) async {
+    final fixture = await open(tester);
+    fixture.app.context.setWorkspaceView(OrchestrationViewMode.graph);
+    await tester.pumpAndSettle();
+    final box = find
+        .descendant(
+          of: graphCard('coesao-two'),
+          matching: find.text('coesao-two'),
+        )
+        .hitTestable();
+    expect(box, findsOneWidget, reason: 'The target graph box must be visible');
+    await tester.tap(
+      box,
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(t.cockpit.paneView.copyId),
+      findsOneWidget,
+      reason:
+          'A secondary click on the graph box should open the same menu as the list',
+    );
+    final rename = t.cockpit.paneView.rename;
+    await tester.tap(find.text(rename));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    await tester.enterText(
+      find.descendant(of: dialog, matching: find.byType(TextField)),
+      'Second graph shell',
+    );
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text(rename)).last,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      OrchestrationDocument.parse(
+        fixture.disk,
+      ).boxes.map((entry) => entry.box.title),
+      ['coesao-one', 'Second graph shell'],
+    );
+    await tester.pumpWidget(const SizedBox());
+    unawaited(fixture.app.dispose());
+  });
+
+  testWidgets('individual PTY disconnect matches in list and graph', (
+    tester,
+  ) async {
+    final fixture = await open(tester);
+    final terminal = fixture.app.terminals.session('coesao-two')!;
+    terminal.applyClaudeStatus(
+      status: TerminalStatus.working,
+      isTurnStart: true,
+    );
+    final gateway =
+        fixture.gateways[terminal.id]! as RecoverableAttachmentTerminalGateway;
+    gateway.disconnect();
+    await tester.pumpAndSettle();
+    expect(terminal.transportDisconnected, isTrue);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('box-row-two')),
+        matching: find.text(t.workspaceView.disconnected),
+      ),
+      findsOneWidget,
+      reason: 'The list reports the PTY disconnection',
+    );
+    fixture.app.context.setWorkspaceView(OrchestrationViewMode.graph);
+    await tester.pumpAndSettle();
+    final card = graphCard('coesao-two');
+    expect(card, findsOneWidget);
+    final labels = tester
+        .widgetList<Text>(
+          find.descendant(of: card, matching: find.byType(Text)),
+        )
+        .map((label) => label.data)
+        .toList();
+    expect(
+      labels,
+      contains(t.workspaceView.disconnected),
+      reason: 'The graph should reflect the same PTY disconnection as the list',
+    );
+    gateway.reconnect();
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: card, matching: find.text(t.workspaceView.working)),
+      findsOneWidget,
+      reason: 'Reconnection should restore the active state',
+    );
+    await tester.pumpWidget(const SizedBox());
+    unawaited(fixture.app.dispose());
+  });
   testWidgets('ordinary shell does not show Start CLI', (tester) async {
     final fixture = _Fixture('ordinary-shell', TerminalEngine.xterm);
     addTearDown(fixture.app.dispose);
@@ -182,7 +314,11 @@ void main() {
   testWidgets('plain shell launches the selected CLI with default options', (
     tester,
   ) async {
-    final fixture = _Fixture('shell-cli', TerminalEngine.xterm);
+    final fixture = _Fixture(
+      'shell-cli',
+      TerminalEngine.xterm,
+      launchQueue: ManagedAgentLaunchQueue(underPressure: () => false),
+    );
     addTearDown(fixture.app.dispose);
     await fixture.app.controller.load();
     final id = '${fixture.app.id}-one';
@@ -213,11 +349,141 @@ void main() {
     expect(tester.widget<OutlineButton>(start).onPressed, isNull);
     expect(fixture.gateways['${fixture.app.id}-two']!.text, isEmpty);
     expect(fixture.app.context.graphBoxForTab(id)!.harness, isEmpty);
+    // The Windows launch queue paces successive admissions by one second.
+    await tester.pump(const Duration(seconds: 1));
     fixture.app.terminals
         .session(id)!
         .applyClaudeStatus(status: TerminalStatus.working, isTurnStart: true);
     await tester.pump();
     expect(start, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    unawaited(fixture.app.dispose());
+  });
+
+  testWidgets('terminal position switches axes without replacing the view', (
+    tester,
+  ) async {
+    final fixture = _Fixture('position', TerminalEngine.xterm);
+    addTearDown(fixture.app.dispose);
+    await fixture.app.controller.load();
+    fixture.app.context.selectWorkspaceBox('one');
+    final originalDocument = fixture.disk;
+    await tester.pumpWidget(
+      _keyboardHost(
+        OrchestrationView(
+          session: fixture.app,
+          active: true,
+          processMetrics: _UnusedMetrics(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final terminal = find.byType(TerminalSessionView);
+    final originalView = tester.element(terminal);
+    final area = find.byType(OrchestrationDocumentArea);
+    final row = find.byKey(const ValueKey('box-row-one'));
+    final toggle = find.byKey(
+      const ValueKey('orchestration-terminal-position'),
+    );
+    final below = tester.getRect(area);
+    expect(below.top, greaterThan(tester.getRect(row).bottom));
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    final beside = tester.getRect(area);
+    expect(beside.left, greaterThanOrEqualTo(tester.getRect(row).right));
+    expect(tester.element(terminal), same(originalView));
+    expect(
+      OrchestrationPresentation.fromJson(
+        fixture.app.context.presentation.toJson(),
+      ).terminalBesideOverview,
+      isTrue,
+    );
+    expect(fixture.disk, originalDocument);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(area), below);
+    expect(tester.element(terminal), same(originalView));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    unawaited(fixture.app.dispose());
+  });
+
+  testWidgets('terminal row menu acts on the clicked orchestration box', (
+    tester,
+  ) async {
+    final closed = <String>[];
+    final fixture = _Fixture(
+      'menu',
+      TerminalEngine.xterm,
+      closeTerminal: (id) async {
+        closed.add(id);
+        return Success(id);
+      },
+    );
+    addTearDown(fixture.app.dispose);
+    await fixture.app.controller.load();
+    fixture.app.context.setWorkspaceView(OrchestrationViewMode.boxes);
+    await tester.pumpWidget(
+      _keyboardHost(
+        OrchestrationView(
+          session: fixture.app,
+          active: true,
+          processMetrics: _UnusedMetrics(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tr = t.cockpit.paneView;
+
+    Future<void> openMenu() async {
+      await tester.tap(
+        find.byKey(const ValueKey('box-row-two')),
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await openMenu();
+    expect(find.text(tr.copyId), findsOneWidget);
+    expect(find.text(tr.restartTab), findsOneWidget);
+    expect(find.text(tr.closeTabsToTheRight), findsNothing);
+    await tester.tap(find.text(tr.rename));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    await tester.enterText(
+      find.descendant(of: dialog, matching: find.byType(TextField)),
+      'Second shell',
+    );
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text(tr.rename)).last,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      OrchestrationDocument.parse(
+        fixture.disk,
+      ).boxes.map((box) => box.box.title),
+      ['menu-one', 'Second shell'],
+    );
+
+    fixture.app.context.selectWorkspaceBox('two');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.text('Second shell').last,
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(tr.closeOtherTabs));
+    await tester.pumpAndSettle();
+    expect(find.text(tr.closeTabsTitle), findsOneWidget);
+    expect(closed, isEmpty);
+    await tester.tap(find.text(tr.close));
+    await tester.pumpAndSettle();
+    expect(closed, ['menu-one']);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     unawaited(fixture.app.dispose());
   });

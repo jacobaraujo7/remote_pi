@@ -11,6 +11,7 @@ abstract class ProcessTreeResolver {
   static HarnessKind? resolve({
     required int rootPid,
     required List<ProcessSnapshot> snapshots,
+    bool preferShellFacingHarness = false,
   }) {
     if (snapshots.isEmpty) return null;
 
@@ -38,8 +39,8 @@ abstract class ProcessTreeResolver {
     // Build paths from rootPid down to leaf nodes
     final paths = _buildAncestryPaths(rootPid, descendantPids, procMap);
 
-    HarnessKind? deepestHarness;
-    int maxDepth = -1;
+    HarnessKind? selectedHarness;
+    int? selectedDepth;
 
     for (final path in paths) {
       int currentDepth = 0;
@@ -59,16 +60,21 @@ abstract class ProcessTreeResolver {
         );
 
         if (kind != null) {
-          if (currentDepth >= maxDepth) {
-            maxDepth = currentDepth;
-            deepestHarness = kind;
+          final depth = selectedDepth;
+          if (depth == null ||
+              (preferShellFacingHarness
+                  ? currentDepth <= depth
+                  : currentDepth >= depth)) {
+            selectedDepth = currentDepth;
+            selectedHarness = kind;
           }
+          if (preferShellFacingHarness) break;
         }
         currentDepth++;
       }
     }
 
-    return deepestHarness;
+    return selectedHarness;
   }
 
   static List<List<int>> _buildAncestryPaths(
@@ -101,5 +107,43 @@ abstract class ProcessTreeResolver {
 
     dfs(rootPid, []);
     return result;
+  }
+}
+
+/// Shares a snapshot lookup across the terminal roots in one poll.
+final class ProcessSnapshotIndex {
+  ProcessSnapshotIndex(this._snapshots) {
+    for (var i = 0; i < _snapshots.length; i++) {
+      final process = _snapshots[i];
+      if (_positions.containsKey(process.pid)) _hasDuplicatePids = true;
+      _positions[process.pid] = i;
+      _children.putIfAbsent(process.ppid, () => []).add(process.pid);
+    }
+  }
+
+  final List<ProcessSnapshot> _snapshots;
+  final Map<int, int> _positions = {};
+  final Map<int, List<int>> _children = {};
+  bool _hasDuplicatePids = false;
+
+  List<ProcessSnapshot> subtree(int rootPid) {
+    if (!_positions.containsKey(rootPid)) return const [];
+    // A duplicate PID may describe two different edges in the same sample.
+    // Keep that sample intact for the resolver's existing handling.
+    if (_hasDuplicatePids) return _snapshots;
+
+    final pending = [rootPid];
+    final seen = <int>{};
+    final positions = <int>[];
+    while (pending.isNotEmpty) {
+      final pid = pending.removeLast();
+      if (!seen.add(pid)) continue;
+      positions.add(_positions[pid]!);
+      final children = _children[pid];
+      if (children != null) pending.addAll(children);
+    }
+    // The resolver uses input order to break ties at the same depth.
+    positions.sort();
+    return [for (final position in positions) _snapshots[position]];
   }
 }

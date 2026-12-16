@@ -117,7 +117,9 @@ Widget _rail({
   required int forksEach,
   required bool expanded,
   required _Calls calls,
+  Map<String, ValueNotifier<int>> terminalCounts = const {},
 }) {
+  final emptyCount = ValueNotifier(0);
   final projects = [for (var i = 0; i < workspaces; i++) _ws(i)];
   final forksOf = <String, List<Project>>{
     for (var i = 0; i < workspaces; i++)
@@ -136,6 +138,7 @@ Widget _rail({
           onWorktreesExpanded: (_, _) {},
           selectedId: null,
           notificationCounts: const {},
+          terminalCountOf: (id) => terminalCounts[id] ?? emptyCount,
           gitInfo: (_) {
             calls.gitInfo++;
             return const GitInfo(branch: 'main');
@@ -199,6 +202,34 @@ Widget _rail({
 }
 
 void main() {
+  testWidgets('a terminal count updates without rebuilding the workspaces', (
+    tester,
+  ) async {
+    final count = ValueNotifier(2);
+    addTearDown(count.dispose);
+    final calls = _Calls();
+    await tester.pumpWidget(
+      _rail(
+        workspaces: 1,
+        forksEach: 1,
+        expanded: true,
+        calls: calls,
+        terminalCounts: {'ws0': count},
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
+    calls.reset();
+
+    count.value = 3;
+    await tester.pump();
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('2'), findsNothing);
+    expect(calls.gitInfo, 0);
+    expect(calls.forkOriginName, 0);
+  });
+
   testWidgets('worktrees recolhidas não constroem nenhuma linha de fork', (
     tester,
   ) async {

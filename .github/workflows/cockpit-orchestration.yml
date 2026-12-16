@@ -12,6 +12,7 @@ on:
       - 'cockpit/windows/**'
       - 'cockpit/macos/**'
       - '.github/workflows/cockpit-orchestration.yml'
+      - '.github/scripts/seed-locked-macos-pods.rb'
   workflow_dispatch:
 
 permissions:
@@ -41,6 +42,20 @@ jobs:
         os: [windows-2022, macos-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
+      - name: Ensure unzip is available for Flutter on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          bash -c 'command -v unzip'
+          if ($LASTEXITCODE -ne 0) {
+            choco install unzip --version=6.0.0.20250209 --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $chocolateyBin = Join-Path $env:ChocolateyInstall 'bin'
+            Add-Content -LiteralPath $env:GITHUB_PATH -Value $chocolateyBin -Encoding utf8
+            $env:Path = "$chocolateyBin;$env:Path"
+          }
+          bash -c 'unzip -v'
+          exit $LASTEXITCODE
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -230,6 +245,8 @@ jobs:
           test/data/process_tree_provider_test.dart
           test/core/utils/text_clipboard_test.dart
           test/core/terminal/ghostty_clipboard_write_test.dart
+          test/core/terminal/xterm/src/core/buffer/line_test.dart
+          test/core/terminal/pty_output_scheduler_hidden_test.dart
           test/data/pasteboard_terminal_clipboard_test.dart
           test/ui/clipboard_failure_feedback_test.dart
           test/ui/handoff_clipboard_feedback_test.dart
@@ -333,6 +350,8 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
+          export CP_HOME_DIR="$RUNNER_TEMP/cockpit-cocoapods"
+          ruby ../.github/scripts/seed-locked-macos-pods.rb macos/Podfile.lock
           flutter build macos --debug --no-pub --config-only
           xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner \
             -configuration Debug -derivedDataPath build/macos \

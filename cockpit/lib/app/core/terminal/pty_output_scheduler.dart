@@ -9,7 +9,7 @@ import 'package:cockpit/app/core/data/diagnostics/performance_diagnostics.dart';
 /// Orça o trabalho de todos os PTYs do app de forma global e justa.
 ///
 /// Um cap por terminal não basta: com N terminais, N callbacks por frame ainda
-/// podem consumir o isolate inteiro. Este scheduler usa uma fila round-robin e
+/// podem consumir o isolate inteiro. Este scheduler usa filas round-robin e
 /// limita o conjunto de todos os terminais por code units UTF-16 *e* por tempo
 /// de CPU. Se a fila não couber no frame atual, o restante fica para o próximo
 /// e o backpressure do PTY desacelera os produtores sem perder output.
@@ -58,9 +58,13 @@ final class PtyOutputScheduler {
   /// Flutter to draw a frame that cannot display any of that output.
   final bool scheduleHiddenFrames;
 
+  static const _continuationDrainInterval = Duration(milliseconds: 32);
+
   final void Function(VoidCallback drain) _scheduleFrame;
   final int Function() _clockMicros;
-  final ListQueue<PtyOutputCoalescer> _ready = ListQueue();
+  final ListQueue<PtyOutputCoalescer> _visibleReady = ListQueue();
+  final ListQueue<PtyOutputCoalescer> _hiddenReady = ListQueue();
+  bool _preferVisible = true;
   bool _drainScheduled = false;
   bool _frameCallbackScheduled = false;
   Timer? _hiddenDrain;
@@ -73,7 +77,12 @@ final class PtyOutputScheduler {
 
   /// Quantidade de fontes prontas na fila round-robin.
   @visibleForTesting
-  int get readySources => _ready.length;
+  int get readySources => _visibleReady.length + _hiddenReady.length;
+
+  bool get _hasReady => _visibleReady.isNotEmpty || _hiddenReady.isNotEmpty;
+
+  ListQueue<PtyOutputCoalescer> _readyFor(bool visible) =>
+      visible ? _visibleReady : _hiddenReady;
 
   static final Stopwatch _clock = Stopwatch()..start();
 
@@ -97,24 +106,30 @@ final class PtyOutputScheduler {
   void _enqueue(PtyOutputCoalescer source) {
     if (source._disposed || source._queued || !source._hasPending) return;
     source._queued = true;
-    _ready.addLast(source);
+    _readyFor(source.visible).addLast(source);
     if (!_draining) _ensureFrame();
   }
 
   void _remove(PtyOutputCoalescer source) {
     if (!source._queued) return;
-    _ready.remove(source);
+    _readyFor(source.visible).remove(source);
     source._queued = false;
   }
 
-  void _ensureFrame() {
-    if (_ready.isEmpty) return;
+  void _ensureFrame({bool continuing = false}) {
+    if (!_hasReady) return;
     if (!_drainScheduled) {
       _drainScheduled = true;
-      // Always consume the PTY, including when no Flutter frame is needed.
-      _hiddenDrain = Timer(hiddenDrainInterval, _drainFrame);
+      // Keep the idle cadence for the first batch. A backlog left by a
+      // bounded drain gets a shorter fallback while frames still win
+      // whenever they arrive first.
+      final delay =
+          continuing && hiddenDrainInterval > _continuationDrainInterval
+          ? _continuationDrainInterval
+          : hiddenDrainInterval;
+      _hiddenDrain = Timer(delay, _drainFrame);
     }
-    if ((scheduleHiddenFrames || _ready.any((source) => source.visible)) &&
+    if ((scheduleHiddenFrames || _visibleReady.isNotEmpty) &&
         !_frameCallbackScheduled) {
       _frameCallbackScheduled = true;
       _scheduleFrame(() => _drainFrame(fromFrame: true));
@@ -130,7 +145,7 @@ final class PtyOutputScheduler {
     _drainScheduled = false;
     _hiddenDrain?.cancel();
     _hiddenDrain = null;
-    if (_ready.isEmpty) return;
+    if (!_hasReady) return;
 
     _draining = true;
     final startedAt = _clockMicros();
@@ -140,8 +155,13 @@ final class PtyOutputScheduler {
     var hiddenChars = 0;
 
     try {
-      while (_ready.isNotEmpty && charBudget > 0) {
-        final source = _ready.removeFirst();
+      while (_hasReady && charBudget > 0) {
+        final mixed = _visibleReady.isNotEmpty && _hiddenReady.isNotEmpty;
+        final visible = _visibleReady.isNotEmpty && (!mixed || _preferVisible);
+        // Alternate under contention even when a drain fits only one slice.
+        // The first visible terminal must not wait behind every hidden source.
+        _preferVisible = !mixed || !visible;
+        final source = _readyFor(visible).removeFirst();
         source._queued = false;
         if (source._disposed || !source._hasPending) continue;
 
@@ -165,16 +185,19 @@ final class PtyOutputScheduler {
       PerformanceDiagnostics.instance.record(PerfMetric.pty, {
         PerfField.durationUs: _clockMicros() - startedAt,
         PerfField.pending: _pendingChars,
-        PerfField.sources: _ready.length,
+        PerfField.sources: readySources,
         PerfField.processedChars: processedChars,
         PerfField.hiddenChars: hiddenChars,
       });
-      _ensureFrame();
+      _ensureFrame(continuing: true);
     }
   }
 
   void _visibilityChanged(PtyOutputCoalescer source) {
-    if (source.visible && source._queued && !_draining) _ensureFrame();
+    if (!source._queued) return;
+    _readyFor(!source.visible).remove(source);
+    _readyFor(source.visible).addLast(source);
+    if (!_draining) _ensureFrame();
   }
 }
 
@@ -238,11 +261,14 @@ final class PtyOutputCoalescer {
     return (_drainedCompleter ??= Completer<void>()).future;
   }
 
+  /// Recebe o texto produzido por uma leitura, mesmo quando vazio.
   void add(String data) {
-    if (_disposed || data.isEmpty) return;
-    _pending.addLast(data);
-    _pendingLength += data.length;
-    _scheduler._added(this, data.length);
+    if (_disposed) return;
+    if (data.isNotEmpty) {
+      _pending.addLast(data);
+      _pendingLength += data.length;
+      _scheduler._added(this, data.length);
+    }
 
     if (!_ackPaused && _pendingLength < maxPendingChars) {
       onAcknowledge();

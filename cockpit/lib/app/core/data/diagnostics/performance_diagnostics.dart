@@ -104,10 +104,9 @@ final class PerformanceDiagnostics {
     bool? enabled,
     this.maxEntries = 256,
     this.minSampleInterval = const Duration(seconds: 1),
-    PerfSink? sink,
+    this.sink,
     this.flushEvery = const Duration(seconds: 30),
-  }) : enabled = enabled ?? _envEnabled(),
-       sink = sink ?? _defaultSink;
+  }) : enabled = enabled ?? _envEnabled();
 
   static final PerformanceDiagnostics instance = PerformanceDiagnostics();
 
@@ -127,7 +126,7 @@ final class PerformanceDiagnostics {
 
   /// Destino das amostras. O default escreve no [DiagnosticsLog]; a página
   /// do Cockpit troca pelo run do app na Telemetria (`AppTelemetryBridge`).
-  PerfSink sink;
+  PerfSink? sink;
 
   final List<_Entry> _entries = [];
   final Map<PerfMetric, DateTime> _lastSample = {};
@@ -157,12 +156,9 @@ final class PerformanceDiagnostics {
   /// para de gravar mas mantém o que já foi medido até o próximo flush.
   void enable(bool value) {
     if (enabled == value) return;
+    if (!value) dispose();
     enabled = value;
-    if (value) {
-      start();
-    } else {
-      flush();
-    }
+    if (value) start();
   }
 
   void start() {
@@ -181,7 +177,7 @@ final class PerformanceDiagnostics {
       });
       record(PerfMetric.memory, {PerfField.rssBytes: ProcessInfo.currentRss});
     });
-    _flushTimer = Timer.periodic(flushEvery, (_) => flush());
+    _flushTimer = Timer.periodic(flushEvery, (_) => unawaited(flush()));
   }
 
   /// Amostra de [metric]. Throttle por métrica ([minSampleInterval]) salvo
@@ -231,7 +227,7 @@ final class PerformanceDiagnostics {
 
   /// Entrega as amostras acumuladas ao [sink] e zera. O resumo de frames da
   /// janela sai junto.
-  void flush() {
+  Future<void> flush() async {
     if (!enabled) return;
     if (_frameUs.isNotEmpty) {
       final sorted = List<int>.of(_frameUs)..sort();
@@ -249,9 +245,23 @@ final class PerformanceDiagnostics {
     if (_entries.isEmpty) return;
     final batch = List<_Entry>.of(_entries);
     _entries.clear();
+    final target = sink;
+    if (target == null) {
+      await DiagnosticsLog.instance.logPerformance([
+        for (final e in batch)
+          (
+            at: e.at,
+            message: jsonEncode({
+              'metric': e.metric.name,
+              for (final f in e.fields.entries) f.key.name: f.value,
+            }),
+          ),
+      ]);
+      return;
+    }
     for (final e in batch) {
       try {
-        sink(e.metric.name, {
+        target(e.metric.name, {
           for (final f in e.fields.entries) f.key.name: f.value,
         });
       } on Object catch (_) {
@@ -278,19 +288,14 @@ final class PerformanceDiagnostics {
     }
   }
 
-  static void _defaultSink(String metric, Map<String, num> fields) =>
-      DiagnosticsLog.instance.log(
-        'perf',
-        jsonEncode({'metric': metric, ...fields}),
-      );
-
   void dispose() {
     if (_started) {
       SchedulerBinding.instance.removeTimingsCallback(_onFrameTimings);
     }
     _watchdog?.cancel();
     _flushTimer?.cancel();
-    flush();
+    _sinceStart.stop();
+    unawaited(flush());
     _started = false;
   }
 }

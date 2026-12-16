@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:cockpit/app/cockpit/domain/contracts/process_tree_provider.dart';
 import 'package:cockpit/app/cockpit/domain/entities/process_snapshot.dart';
 import 'package:cockpit/app/core/domain/entities/harness.dart';
 import 'package:cockpit/app/cockpit/domain/services/terminal_harness_monitor.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:cockpit/app/cockpit/ui/session/terminal_session.dart';
+import 'package:cockpit/app/core/domain/entities/terminal_profile.dart';
+import '../support/attachment_terminal_gateway.dart';
 
 class FakeProcessTreeProvider implements ProcessTreeProvider {
   List<ProcessSnapshot> snapshotsToReturn;
@@ -27,6 +32,147 @@ class FakeProcessTreeProvider implements ProcessTreeProvider {
 
 void main() {
   group('TerminalHarnessMonitor', () {
+    test(
+      'hidden output leaves the safety scan in place when a different tab is visible',
+      () {
+        fakeAsync((time) {
+          final provider = FakeProcessTreeProvider();
+          final monitor = TerminalHarnessMonitor(
+            provider: provider,
+            windowIsActive: () => true,
+            pollInterval: const Duration(seconds: 8),
+            activityPollInterval: Duration.zero,
+            urgentPollInterval: Duration.zero,
+            pendingPollDelay: Duration.zero,
+          );
+          HarnessKind? backgroundHarness;
+          monitor.registerSession(
+            sessionId: 'visible',
+            rootPid: () => 100,
+            onHarnessChanged: (_) {},
+          );
+          monitor.registerSession(
+            sessionId: 'hidden',
+            rootPid: () => 200,
+            onHarnessChanged: (value) => backgroundHarness = value,
+          );
+          time.flushMicrotasks();
+          monitor.setSessionVisible('visible', true);
+          final initialScans = provider.callCount;
+
+          provider.snapshotsToReturn = const [
+            ProcessSnapshot(
+              pid: 200,
+              ppid: 1,
+              executable: 'cmd.exe',
+              argv: ['cmd.exe'],
+            ),
+            ProcessSnapshot(
+              pid: 201,
+              ppid: 200,
+              executable: 'claude.exe',
+              argv: ['claude'],
+            ),
+          ];
+          for (var i = 0; i < 7; i++) {
+            monitor.requestPoll(sessionId: 'hidden');
+            time.elapse(const Duration(seconds: 1));
+          }
+          expect(provider.callCount, initialScans);
+          expect(backgroundHarness, isNull);
+          time.elapse(const Duration(seconds: 1));
+          expect(provider.callCount, initialScans + 1);
+          expect(backgroundHarness, HarnessKind.claudeCode);
+
+          monitor.requestPoll(sessionId: 'visible');
+          time.flushMicrotasks();
+          expect(provider.callCount, initialScans + 2);
+
+          monitor.requestPoll(sessionId: 'hidden', urgent: true);
+          time.flushMicrotasks();
+          expect(provider.callCount, initialScans + 3);
+          monitor.dispose();
+        });
+      },
+    );
+
+    test(
+      'a submitted bridge command triggers discovery in a hidden tab',
+      () async {
+        final provider = FakeProcessTreeProvider();
+        final monitor = TerminalHarnessMonitor(
+          provider: provider,
+          windowIsActive: () => true,
+          pollInterval: const Duration(days: 1),
+          idlePollInterval: const Duration(days: 1),
+          urgentPollInterval: Duration.zero,
+          pendingPollDelay: Duration.zero,
+        );
+        final gateway = AttachmentTerminalGateway();
+        final terminal = TerminalSession(
+          id: 'hidden',
+          projectId: 'test',
+          workingDirectory: '.',
+          gateway: gateway,
+          monitor: monitor,
+          profile: const TerminalProfile(
+            id: 'test',
+            label: 'Test',
+            executable: 'cmd',
+          ),
+        );
+        addTearDown(monitor.dispose);
+        addTearDown(terminal.dispose);
+        await pumpEventQueue();
+        final before = provider.callCount;
+
+        terminal.insertText('claude');
+        await pumpEventQueue();
+        expect(provider.callCount, before);
+
+        terminal.insertText('\r');
+        await pumpEventQueue();
+        expect(provider.callCount, greaterThan(before));
+        expect(gateway.text, 'claude\r');
+      },
+    );
+
+    test('background output keeps the inactive scan cadence', () async {
+      final provider = FakeProcessTreeProvider();
+      var foreground = false;
+      final monitor = TerminalHarnessMonitor(
+        provider: provider,
+        inactivePollInterval: const Duration(milliseconds: 250),
+        idlePollInterval: const Duration(days: 1),
+        activityPollInterval: const Duration(milliseconds: 20),
+        pendingPollDelay: const Duration(milliseconds: 2),
+        windowIsActive: () => foreground,
+      );
+      addTearDown(monitor.dispose);
+      monitor.registerSession(
+        sessionId: 'shell',
+        rootPid: () => 100,
+        onHarnessChanged: (_) {},
+      );
+      await pumpEventQueue();
+      expect(provider.callCount, 1);
+
+      for (var i = 0; i < 4; i++) {
+        monitor.requestPoll(sessionId: 'shell');
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      expect(provider.callCount, 1);
+
+      await Future<void>.delayed(const Duration(milliseconds: 160));
+      expect(provider.callCount, 2);
+
+      foreground = true;
+      monitor.setSessionVisible('shell', true);
+      monitor.requestPoll(sessionId: 'shell');
+      await Future<void>.delayed(const Duration(milliseconds: 45));
+      expect(provider.callCount, 3);
+    });
+
     test(
       'starts monitor on first registration and executes immediate poll',
       () async {
@@ -134,6 +280,83 @@ void main() {
       monitor.dispose();
     });
 
+    test(
+      'indexes unrelated processes once and preserves the harness tie order',
+      () async {
+        final provider = FakeProcessTreeProvider();
+        final monitor = TerminalHarnessMonitor(
+          provider: provider,
+          urgentPollInterval: const Duration(hours: 1),
+        );
+        addTearDown(monitor.dispose);
+        final results = <String, HarnessKind?>{};
+        monitor.registerSession(
+          sessionId: 'one',
+          rootPid: () => 10,
+          onHarnessChanged: (harness) => results['one'] = harness,
+        );
+        monitor.registerSession(
+          sessionId: 'two',
+          rootPid: () => 20,
+          onHarnessChanged: (harness) => results['two'] = harness,
+        );
+        monitor.setSessionVisible('one', true);
+        await pumpEventQueue();
+
+        final frame = _CountingSnapshots([
+          const ProcessSnapshot(
+            pid: 10,
+            ppid: 1,
+            executable: 'bash',
+            argv: ['bash'],
+          ),
+          const ProcessSnapshot(
+            pid: 12,
+            ppid: 11,
+            executable: 'claude',
+            argv: ['claude'],
+          ),
+          const ProcessSnapshot(
+            pid: 20,
+            ppid: 1,
+            executable: 'bash',
+            argv: ['bash'],
+          ),
+          const ProcessSnapshot(
+            pid: 11,
+            ppid: 10,
+            executable: 'bash',
+            argv: ['bash'],
+          ),
+          const ProcessSnapshot(
+            pid: 13,
+            ppid: 11,
+            executable: 'codex',
+            argv: ['codex'],
+          ),
+          const ProcessSnapshot(
+            pid: 21,
+            ppid: 20,
+            executable: 'pi',
+            argv: ['pi'],
+          ),
+          for (var i = 0; i < 75; i++)
+            ProcessSnapshot(
+              pid: 1000 + i,
+              ppid: 1,
+              executable: 'other',
+              argv: const [],
+            ),
+        ]);
+        provider.snapshotsToReturn = frame;
+
+        await monitor.poll();
+
+        expect(results, {'one': HarnessKind.claudeCode, 'two': HarnessKind.pi});
+        expect(frame.unrelatedReads, 75);
+      },
+    );
+
     test('stops polling when all sessions are unregistered', () async {
       final fakeProvider = FakeProcessTreeProvider();
       final monitor = TerminalHarnessMonitor(
@@ -226,6 +449,9 @@ void main() {
             onHarnessChanged: (_) {},
           );
         }
+        for (var i = 0; i < 8; i++) {
+          monitor.setSessionVisible('session-$i', true);
+        }
         // Let urgent registration requests coalesce before measuring output.
         await Future<void>.delayed(const Duration(milliseconds: 300));
         final beforeActivity = fakeProvider.callCount;
@@ -259,6 +485,8 @@ void main() {
           rootPid: () => 200,
           onHarnessChanged: (_) {},
         );
+        monitor.setSessionVisible('session-1', true);
+        monitor.setSessionVisible('session-2', true);
         await Future<void>.delayed(const Duration(milliseconds: 200));
         await pumpEventQueue();
         final initialCount = fakeProvider.callCount;
@@ -371,4 +599,28 @@ class _GatedProcessTreeProvider implements ProcessTreeProvider {
       ProcessSnapshot(pid: 100, ppid: 1, executable: 'bash', argv: ['bash']),
     ];
   }
+}
+
+class _CountingSnapshots extends ListBase<ProcessSnapshot> {
+  _CountingSnapshots(this._data);
+
+  final List<ProcessSnapshot> _data;
+  int unrelatedReads = 0;
+
+  @override
+  int get length => _data.length;
+
+  @override
+  set length(int length) => throw UnsupportedError('read-only snapshot');
+
+  @override
+  ProcessSnapshot operator [](int index) {
+    final process = _data[index];
+    if (process.pid >= 1000) unrelatedReads++;
+    return process;
+  }
+
+  @override
+  void operator []=(int index, ProcessSnapshot value) =>
+      throw UnsupportedError('read-only snapshot');
 }

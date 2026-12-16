@@ -112,7 +112,7 @@ class _WorkspaceBoxInspectorState extends State<WorkspaceBoxInspector> {
     setState(() {
       _error = result is Failure;
       _message = switch (result) {
-        Failure(:final error) => error,
+        Failure(:final error) => workspaceLaunchError(context, error),
         Success() => context.t.workspaceView.saved,
       };
     });

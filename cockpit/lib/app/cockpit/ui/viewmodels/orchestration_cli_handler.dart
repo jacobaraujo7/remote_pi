@@ -303,6 +303,11 @@ class OrchestrationCliHandler {
               'invalid data (base64 expected)',
             );
           }
+          if (target.transportDisconnected) {
+            return const CockpitCommandResult.fail(
+              'Terminal is disconnected',
+            );
+          }
           target.insertText(text);
           if (caller != null) owner.context.recordTraffic(caller.id, target.id);
           return const CockpitCommandResult.ok();

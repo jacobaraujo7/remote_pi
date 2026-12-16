@@ -14,6 +14,7 @@ import 'package:cockpit/i18n/strings.g.dart';
 import 'package:cockpit/app/core/ui/widgets/hover_tap.dart';
 import 'package:cockpit/app/core/ui/keep_awake_controller.dart';
 import 'package:cockpit_keepawake/cockpit_keepawake.dart' show PowerSource;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:cockpit/app/core/ui/widgets/app_tooltip.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -64,6 +65,7 @@ class ProjectsRail extends StatefulWidget {
     required this.onWorktreesExpanded,
     required this.selectedId,
     required this.notificationCounts,
+    required this.terminalCountOf,
     required this.gitInfo,
     required this.rootsSummary,
     required this.rootsOf,
@@ -142,6 +144,7 @@ class ProjectsRail extends StatefulWidget {
   /// de callback por id: a rail lê isso uma vez por item a cada build, e no VM
   /// a consulta por id varria todas as sessões — O(itens × sessões) por frame.
   final Map<String, int> notificationCounts;
+  final ValueListenable<int> Function(String) terminalCountOf;
   final GitInfo? Function(String projectId) gitInfo;
 
   /// Agregado multi-root: (nº de roots, roots sujas). Só é lido quando
@@ -300,6 +303,7 @@ class _ProjectsRailState extends State<ProjectsRail> {
               rootsOf: () => widget.rootsOf(id),
               rootsSummary: widget.rootsSummary(id),
               moveTargetsOf: () => widget.moveTargetsOf(id),
+              terminalCount: widget.terminalCountOf(id),
               worktreeCount: forks.length,
               hasWorktrees: hasWorktrees,
               expanded: expanded,
@@ -334,6 +338,7 @@ class _ProjectsRailState extends State<ProjectsRail> {
             project: project,
             selected: id == widget.selectedId,
             notifications: widget.notificationCounts[id] ?? 0,
+            terminalCount: widget.terminalCountOf(id),
             git: git,
             rootsSummary: rootsSummary,
             worktreeCount: forks.length,
@@ -380,6 +385,7 @@ class _ProjectsRailState extends State<ProjectsRail> {
           isLast: i == forks.length - 1,
           selected: forks[i].id == widget.selectedId,
           notifications: widget.notificationCounts[forks[i].id] ?? 0,
+          terminalCount: widget.terminalCountOf(forks[i].id),
           git: widget.gitInfo(forks[i].id),
           onTap: () => widget.onSelect(forks[i].id),
           onRemove: () => widget.onRemoveWorktree(forks[i]),
@@ -403,6 +409,7 @@ class _ProjectsRailState extends State<ProjectsRail> {
           isLast: i == forks.length - 1,
           selected: forks[i].id == widget.selectedId,
           notifications: widget.notificationCounts[forks[i].id] ?? 0,
+          terminalCount: widget.terminalCountOf(forks[i].id),
           git: widget.remoteGitInfoOf(forks[i].id),
           onTap: () => widget.onSelectRemote(forks[i].id),
           onRemove: () => widget.onRemoveWorktree(forks[i]),
@@ -455,6 +462,7 @@ class _ProjectsRailState extends State<ProjectsRail> {
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
               child: _CockpitSlot(
                 selected: widget.cockpit!.id == widget.selectedId,
+                terminalCount: widget.terminalCountOf(widget.cockpit!.id),
                 onTap: widget.onSelectCockpit,
               ),
             ),
@@ -713,10 +721,49 @@ class _AbsorbCardTap extends StatelessWidget {
 /// Slot fixo do workspace de sistema "Cockpit": glifo de terminal + rótulo, sem
 /// avatar/imagem, sem menu de contexto (não é um projeto — não pode ser
 /// renomeado, excluído nem virar worktree). Selecionável como os demais.
+class _TerminalCount extends StatelessWidget {
+  const _TerminalCount(this.count);
+
+  final ValueListenable<int> count;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return ValueListenableBuilder<int>(
+      valueListenable: count,
+      builder: (context, value, _) => AppTooltip(
+        message: context.t.cockpit.projectsRail.terminalCount(n: value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.terminal, size: 13, color: colors.text2),
+              const SizedBox(width: 3),
+              Text(
+                '$value',
+                style: context.typo.mono.copyWith(
+                  fontSize: 11,
+                  color: colors.text2,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CockpitSlot extends StatelessWidget {
-  const _CockpitSlot({required this.selected, required this.onTap});
+  const _CockpitSlot({
+    required this.selected,
+    required this.terminalCount,
+    required this.onTap,
+  });
 
   final bool selected;
+  final ValueListenable<int> terminalCount;
   final VoidCallback onTap;
 
   @override
@@ -751,6 +798,7 @@ class _CockpitSlot extends StatelessWidget {
               ),
             ),
           ),
+          _TerminalCount(terminalCount),
         ],
       ),
     );
@@ -800,6 +848,7 @@ class _RemoteSlot extends StatelessWidget {
     required this.rootsOf,
     required this.rootsSummary,
     required this.moveTargetsOf,
+    required this.terminalCount,
     required this.worktreeCount,
     required this.hasWorktrees,
     required this.expanded,
@@ -822,6 +871,7 @@ class _RemoteSlot extends StatelessWidget {
   /// os workspaces por realm, e nada disso aparece no card — só no menu.
   final List<RealmTarget> Function() moveTargetsOf;
 
+  final ValueListenable<int> terminalCount;
   final int worktreeCount;
 
   /// Imagem de fundo do avatar (personalizada nas Configurações), ou `null`.
@@ -988,6 +1038,7 @@ class _RemoteSlot extends StatelessWidget {
                     ],
                   ),
                 ),
+                _TerminalCount(terminalCount),
                 // O badge "SSH" distingue remoto de local — informação que só
                 // existe no desktop, onde os dois convivem. No mobile (plano
                 // 59) TODO workspace é remoto, então o badge não separa nada:
@@ -1043,6 +1094,7 @@ class _ProjectItem extends StatelessWidget {
     required this.project,
     required this.selected,
     required this.notifications,
+    required this.terminalCount,
     required this.git,
     required this.rootsSummary,
     required this.rootsOf,
@@ -1066,6 +1118,7 @@ class _ProjectItem extends StatelessWidget {
   final Project project;
   final bool selected;
   final int notifications;
+  final ValueListenable<int> terminalCount;
   final GitInfo? git;
 
   /// Agregado multi-root (nº de roots, roots sujas) — usado no lugar do
@@ -1182,6 +1235,7 @@ class _ProjectItem extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 6),
+                  _TerminalCount(terminalCount),
                   if (notifications > 0) ...[
                     _AbsorbCardTap(
                       child: Container(
@@ -1246,6 +1300,7 @@ class _WorktreeItem extends StatelessWidget {
     required this.isLast,
     required this.selected,
     required this.notifications,
+    required this.terminalCount,
     required this.git,
     required this.onTap,
     required this.onRemove,
@@ -1265,6 +1320,7 @@ class _WorktreeItem extends StatelessWidget {
   final bool isLast;
   final bool selected;
   final int notifications;
+  final ValueListenable<int> terminalCount;
   final GitInfo? git;
   final VoidCallback onTap;
   final VoidCallback onRemove;
@@ -1348,6 +1404,7 @@ class _WorktreeItem extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 6),
+                      _TerminalCount(terminalCount),
                       _WorktreeSignal(
                         dirtyCount: git?.dirtyCount ?? 0,
                         hasNotification: notifications > 0,

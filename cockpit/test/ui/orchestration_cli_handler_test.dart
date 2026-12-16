@@ -54,7 +54,7 @@ class _App {
           OrchestrationTerminal(s.id, s.displayTitle, '.'),
       ],
       createShell: (definition) async {
-        final gateway = AttachmentTerminalGateway();
+        final gateway = RecoverableAttachmentTerminalGateway();
         final s = TerminalSession(
           id: '$id-${++spawned}',
           projectId: 'worktree',
@@ -95,7 +95,7 @@ class _App {
   }
   late final OrchestrationSession app;
   late final OrchestrationController controller;
-  final gateways = <String, AttachmentTerminalGateway>{};
+  final gateways = <String, RecoverableAttachmentTerminalGateway>{};
   int spawned = 0;
   bool failClose = false;
   final opened = <(String, String)>[];
@@ -294,6 +294,31 @@ void main() {
       }
       expect(b.gateways[b.first]!.text, isEmpty);
       expect(focused, normal.id);
+    },
+  );
+
+  test(
+    'write rejects a disconnected terminal and resumes after reconnect',
+    () async {
+      final gateway = a.gateways[a.second]!;
+      gateway.disconnect();
+      final result = await call(
+        'write',
+        target: a.second,
+        args: {'data': base64.encode(utf8.encode('unsent'))},
+      );
+      expect(result.ok, isFalse);
+      expect(result.error, 'Terminal is disconnected');
+      expect(gateway.text, isEmpty);
+
+      gateway.reconnect();
+      final resumed = await call(
+        'write',
+        target: a.second,
+        args: {'data': base64.encode(utf8.encode('resumed'))},
+      );
+      expect(resumed.ok, isTrue);
+      expect(gateway.text, 'resumed');
     },
   );
 

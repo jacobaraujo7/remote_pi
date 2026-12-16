@@ -100,6 +100,23 @@ void main() {
       );
       expect(text.style?.decoration, TextDecoration.underline);
 
+      if (keyboard) {
+        // Let focus changes settle on each traversal before sending Enter.
+        for (var i = 0; i < 5; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          final focus = FocusManager.instance.primaryFocus?.context;
+          if (focus?.findAncestorWidgetOfExactType<LinkButton>() != null) {
+            break;
+          }
+        }
+        expect(
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<LinkButton>(),
+          isNotNull,
+        );
+      }
+
       await tester.runAsync(() async {
         final imported = Completer<void>();
         void onLoaded() {
@@ -107,22 +124,16 @@ void main() {
         }
 
         vm.addListener(onLoaded);
-        if (keyboard) {
-          // Traverse the header refresh action before reaching the import link.
-          for (var i = 0; i < 5; i++) {
-            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-            final focus = FocusManager.instance.primaryFocus?.context;
-            if (focus != null &&
-                focus.findAncestorWidgetOfExactType<LinkButton>() != null) {
-              break;
-            }
+        try {
+          if (keyboard) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          } else {
+            await tester.tap(find.byType(LinkButton));
           }
-          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        } else {
-          await tester.tap(find.byType(LinkButton));
+          await imported.future.timeout(const Duration(seconds: 5));
+        } finally {
+          vm.removeListener(onLoaded);
         }
-        await imported.future.timeout(const Duration(seconds: 5));
-        vm.removeListener(onLoaded);
       });
       await tester.pumpAndSettle();
       expect(vm.tasks.single.label, 'API');

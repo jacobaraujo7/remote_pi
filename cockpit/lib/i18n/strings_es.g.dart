@@ -292,6 +292,10 @@ class _Translations$workspaceView$es extends Translations$workspaceView$en {
 	@override String get save => 'Guardar';
 	@override String get saved => 'Configuración guardada';
 	@override String get startCli => 'Iniciar CLI';
+	@override String get cliLaunchQueued => 'Pendiente de inicio';
+	@override String get cliLaunchAlreadyQueued => 'Ya hay un inicio de CLI en cola para este terminal.';
+	@override String get cliLaunchChanged => 'El terminal cambió antes de que se iniciara la CLI.';
+	@override String get cliLaunchMemoryPressure => 'Windows tiene poca memoria. Vuelve a iniciar la CLI cuando haya memoria disponible.';
 	@override String get compact => 'Compactar contexto';
 	@override String get handoff => 'Preparar handoff';
 	@override String get handoffTitle => 'Resumen de handoff';
@@ -1238,6 +1242,10 @@ class _Translations$cockpit$projectsRail$es extends Translations$cockpit$project
 	@override String get push => 'Push';
 	@override String get switchBranch => 'Cambiar branch…';
 	@override String get createWorktree => 'Crear worktree';
+	@override String terminalCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '1 terminal abierto',
+		other: '${n} terminales abiertos',
+	);
 	@override String worktreeCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
 		one: '1 worktree',
 		other: '${n} worktrees',
@@ -2945,6 +2953,7 @@ extension on TranslationsEs {
 			'cockpit.projectsRail.push' => 'Push',
 			'cockpit.projectsRail.switchBranch' => 'Cambiar branch…',
 			'cockpit.projectsRail.createWorktree' => 'Crear worktree',
+			'cockpit.projectsRail.terminalCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '1 terminal abierto', other: '${n} terminales abiertos', ),
 			'cockpit.projectsRail.worktreeCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '1 worktree', other: '${n} worktrees', ), 
 			'cockpit.projectsRail.expandWorktrees' => 'Expandir worktrees',
 			'cockpit.projectsRail.collapseWorktrees' => 'Contraer worktrees',
@@ -3364,9 +3373,9 @@ extension on TranslationsEs {
 			'settings.page.terminal.sectionBehavior' => 'Comportamiento',
 			'settings.page.terminal.closeOnExitTitle' => 'Cerrar la pestaña cuando el shell termine',
 			'settings.page.terminal.closeOnExitDesc' => 'Cuando un shell termina por sí solo (exit, Ctrl-D), cierra su pestaña en lugar de dejar un terminal muerto.',
-			'settings.page.appearance.sectionTheme' => 'Tema',
 			_ => null,
 		} ?? switch (path) {
+			'settings.page.appearance.sectionTheme' => 'Tema',
 			'settings.page.appearance.themeTitle' => 'Tema',
 			'settings.page.appearance.themeDesc' => 'Colores de la app, resaltado de código y paleta del terminal.',
 			'settings.page.appearance.modeTitle' => 'Modo',
@@ -3620,6 +3629,10 @@ extension on TranslationsEs {
 			'workspaceView.save' => 'Guardar',
 			'workspaceView.saved' => 'Configuración guardada',
 			'workspaceView.startCli' => 'Iniciar CLI',
+			'workspaceView.cliLaunchQueued' => 'Pendiente de inicio',
+			'workspaceView.cliLaunchAlreadyQueued' => 'Ya hay un inicio de CLI en cola para este terminal.',
+			'workspaceView.cliLaunchChanged' => 'El terminal cambió antes de que se iniciara la CLI.',
+			'workspaceView.cliLaunchMemoryPressure' => 'Windows tiene poca memoria. Vuelve a iniciar la CLI cuando haya memoria disponible.',
 			'workspaceView.compact' => 'Compactar contexto',
 			'workspaceView.handoff' => 'Preparar handoff',
 			'workspaceView.handoffTitle' => 'Resumen de handoff',

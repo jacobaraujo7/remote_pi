@@ -27,6 +27,8 @@
 typedef HRESULT(WINAPI *CreatePseudoConsoleFn)(COORD, HANDLE, HANDLE, DWORD, HPCON *);
 typedef HRESULT(WINAPI *ResizePseudoConsoleFn)(HPCON, COORD);
 
+typedef VOID(WINAPI *ClosePseudoConsoleFn)(HPCON);
+static ClosePseudoConsoleFn s_closePseudoConsole = NULL;
 static CreatePseudoConsoleFn s_createPseudoConsole = NULL;
 static ResizePseudoConsoleFn s_resizePseudoConsole = NULL;
 static int s_conptyBundled = 0;
@@ -65,7 +67,9 @@ static BOOL CALLBACK resolve_conpty(PINIT_ONCE once, PVOID param, PVOID *ctx)
     {
         s_createPseudoConsole = (CreatePseudoConsoleFn)GetProcAddress(bundled, "CreatePseudoConsole");
         s_resizePseudoConsole = (ResizePseudoConsoleFn)GetProcAddress(bundled, "ResizePseudoConsole");
-        if (s_createPseudoConsole != NULL && s_resizePseudoConsole != NULL)
+        s_closePseudoConsole = (ClosePseudoConsoleFn)GetProcAddress(bundled, "ClosePseudoConsole");
+        if (s_createPseudoConsole != NULL && s_resizePseudoConsole != NULL &&
+            s_closePseudoConsole != NULL)
         {
             s_conptyBundled = 1;
             return TRUE;
@@ -75,6 +79,7 @@ static BOOL CALLBACK resolve_conpty(PINIT_ONCE once, PVOID param, PVOID *ctx)
 
     s_createPseudoConsole = CreatePseudoConsole;
     s_resizePseudoConsole = ResizePseudoConsole;
+    s_closePseudoConsole = ClosePseudoConsole;
     s_conptyBundled = 0;
     return TRUE;
 }
@@ -180,6 +185,9 @@ static LPWSTR build_command(char *executable, char **arguments)
 
 static LPWSTR build_environment(char **environment)
 {
+    if (environment == NULL)
+        return NULL; // CreateProcessW inherits the current environment.
+
     LPWSTR environment_block = NULL;
     int environment_block_length = 0;
 
@@ -194,7 +202,7 @@ static LPWSTR build_environment(char **environment)
         }
     }
 
-    environment_block = malloc((environment_block_length + 1) * sizeof(WCHAR));
+    environment_block = calloc(environment_block_length + 2, sizeof(WCHAR));
 
     if (environment_block != NULL)
     {
@@ -273,6 +281,7 @@ typedef struct ReadLoopOptions
 
     HANDLE hMutex;
 
+    HANDLE draining;
     BOOL ackRead;
 
 } ReadLoopOptions;
@@ -292,7 +301,9 @@ static DWORD WINAPI read_loop(LPVOID arg)
 
         if (options->ackRead)
         {
-            WaitForSingleObject(options->hMutex, INFINITE);
+            HANDLE events[] = {options->draining, options->hMutex};
+            if (WaitForMultipleObjects(2, events, FALSE, INFINITE) == WAIT_FAILED)
+                break;
         }
 
         BOOL ok = ReadFile(options->fd, buffer, sizeof(buffer), &readlen, NULL);
@@ -316,82 +327,25 @@ static DWORD WINAPI read_loop(LPVOID arg)
         Dart_PostCObject_DL(options->port, &result);
     }
 
+    CloseHandle(options->fd);
     free(options);
     return 0;
 }
 
-static void start_read_thread(HANDLE fd, Dart_Port port, HANDLE mutex, BOOL ackRead)
+static HANDLE start_read_thread(HANDLE fd, Dart_Port port, HANDLE mutex, HANDLE draining, BOOL ackRead)
 {
     ReadLoopOptions *options = malloc(sizeof(ReadLoopOptions));
-
+    if (options == NULL)
+        return NULL;
     options->fd = fd;
     options->port = port;
     options->hMutex = mutex;
+    options->draining = draining;
     options->ackRead = ackRead;
-
-    DWORD thread_id;
-
-    HANDLE thread = CreateThread(NULL, 0, read_loop, options, 0, &thread_id);
-
+    HANDLE thread = CreateThread(NULL, 0, read_loop, options, 0, NULL);
     if (thread == NULL)
-    {
         free(options);
-    }
-    else
-    {
-        // The running thread owns its lifetime; retaining this HANDLE leaks one
-        // kernel object per terminal even after the thread exits.
-        CloseHandle(thread);
-    }
-}
-
-typedef struct WaitExitOptions
-{
-    HANDLE pid;
-
-    Dart_Port port;
-
-    HANDLE hMutex;
-
-} WaitExitOptions;
-
-static DWORD WINAPI wait_exit_thread(LPVOID arg)
-{
-    WaitExitOptions *options = (WaitExitOptions *)arg;
-
-    DWORD exit_code = 0;
-
-    WaitForSingleObject(options->pid, INFINITE);
-
-    GetExitCodeProcess(options->pid, &exit_code);
-
-    CloseHandle(options->pid);
-    CloseHandle(options->hMutex);
-    Dart_PostInteger_DL(options->port, exit_code);
-
-    free(options);
-    return 0;
-}
-
-static void start_wait_exit_thread(HANDLE pid, Dart_Port port, HANDLE mutex)
-{
-    WaitExitOptions *options = malloc(sizeof(WaitExitOptions));
-
-    options->pid = pid;
-    options->port = port;
-    options->hMutex = mutex;
-    DWORD thread_id;
-
-    HANDLE thread = CreateThread(NULL, 0, wait_exit_thread, options, 0, &thread_id);
-
-    if (thread == NULL)
-    {
-        free(options);
-    }
-    else
-    {
-        CloseHandle(thread);
-    }
+    return thread;
 }
 
 // --- Writer thread ----------------------------------------------------------
@@ -418,6 +372,7 @@ typedef struct WriteChunk
 typedef struct WriteQueue
 {
     HANDLE fd;
+    HANDLE thread;
 
     CRITICAL_SECTION lock;
 
@@ -436,57 +391,44 @@ static DWORD WINAPI write_loop(LPVOID arg)
 {
     WriteQueue *queue = (WriteQueue *)arg;
 
-    while (1)
+    for (;;)
     {
         EnterCriticalSection(&queue->lock);
-
-        while (queue->head == NULL)
-        {
+        while (queue->head == NULL && !queue->broken)
             SleepConditionVariableCS(&queue->hasData, &queue->lock, INFINITE);
-        }
-
-        WriteChunk *chunk = queue->head;
-        queue->head = chunk->next;
-
-        if (queue->head == NULL)
+        if (queue->broken)
         {
-            queue->tail = NULL;
-        }
-
-        LeaveCriticalSection(&queue->lock);
-
-        DWORD bytesWritten;
-
-        BOOL ok = WriteFile(queue->fd, chunk->data, chunk->length, &bytesWritten, NULL);
-
-        free(chunk);
-
-        if (!ok)
-        {
-            // Pipe fechado (ConPTY/filho encerrou). Marca, descarta o que
-            // sobrou e sai. A WriteQueue em si vive até o fim do processo —
-            // mesmo ciclo de vida do PtyHandle e do read_loop, que também
-            // não têm caminho de destruição.
-            EnterCriticalSection(&queue->lock);
-
-            queue->broken = TRUE;
-
             WriteChunk *pending = queue->head;
             queue->head = NULL;
             queue->tail = NULL;
-
             LeaveCriticalSection(&queue->lock);
-
             while (pending != NULL)
             {
                 WriteChunk *next = pending->next;
                 free(pending);
                 pending = next;
             }
+            break;
+        }
 
-            return 0;
+        WriteChunk *chunk = queue->head;
+        queue->head = chunk->next;
+        if (queue->head == NULL)
+            queue->tail = NULL;
+        LeaveCriticalSection(&queue->lock);
+
+        DWORD bytesWritten;
+        BOOL ok = WriteFile(queue->fd, chunk->data, chunk->length, &bytesWritten, NULL);
+        free(chunk);
+        if (!ok)
+        {
+            EnterCriticalSection(&queue->lock);
+            queue->broken = TRUE;
+            LeaveCriticalSection(&queue->lock);
         }
     }
+    CloseHandle(queue->fd);
+    return 0;
 }
 
 static WriteQueue *start_write_thread(HANDLE fd)
@@ -517,20 +459,33 @@ static WriteQueue *start_write_thread(HANDLE fd)
         return NULL;
     }
 
-    // Mesma razão do start_read_thread: a thread é dona da própria vida;
-    // reter o HANDLE só vazaria um objeto de kernel por terminal.
-    CloseHandle(thread);
-
+    queue->thread = thread;
     return queue;
+}
+
+static void stop_write_thread(WriteQueue *queue)
+{
+    if (queue == NULL)
+        return;
+    EnterCriticalSection(&queue->lock);
+    queue->broken = TRUE;
+    WakeConditionVariable(&queue->hasData);
+    LeaveCriticalSection(&queue->lock);
+
+    // A write already dequeued may still be entering WriteFile. Retry
+    // cancellation until that thread observes shutdown.
+    while (WaitForSingleObject(queue->thread, 10) == WAIT_TIMEOUT)
+        CancelSynchronousIo(queue->thread);
+    CloseHandle(queue->thread);
+    DeleteCriticalSection(&queue->lock);
+    free(queue);
 }
 
 typedef struct PtyHandle
 {
-    PHANDLE inputWriteSide;
-
-    PHANDLE outputReadSide;
-
+    HANDLE process;
     HPCON hPty;
+    CRITICAL_SECTION lifecycle;
 
     DWORD dwProcessId;
 
@@ -550,16 +505,59 @@ typedef struct PtyHandle
     // morrer (inclusive por crash, sem chance de rodar código de limpeza) o
     // Windows fecha o job e mata todo mundo sozinho.
     //
-    // O handle só é fechado quando o processo dono morre (o plugin não tem
-    // `pty_destroy`): fechá-lo antes mataria a árvore, que é exatamente o
-    // efeito do KILL_ON_JOB_CLOSE. Custo: um handle de kernel por terminal
-    // aberto, devolvido ao SO na saída do processo.
+    // O worker fecha o job ao encerrar a sessão.
     HANDLE hJob;
 
 
     WriteQueue *writeQueue;
 
 } PtyHandle;
+
+typedef struct WaitExitOptions
+{
+    HANDLE process;
+    Dart_Port port;
+    HANDLE draining;
+    HANDLE reader;
+    PtyHandle *pty;
+} WaitExitOptions;
+
+static DWORD WINAPI wait_exit_thread(LPVOID arg)
+{
+    WaitExitOptions *options = arg;
+    DWORD exit_code = 0;
+    WaitForSingleObject(options->process, INFINITE);
+    GetExitCodeProcess(options->process, &exit_code);
+
+    PtyHandle *pty = options->pty;
+    EnterCriticalSection(&pty->lifecycle);
+    HPCON console = pty->hPty;
+    HANDLE ack = pty->hMutex;
+    HANDLE job = pty->hJob;
+    WriteQueue *writer = pty->writeQueue;
+    pty->hJob = NULL;
+    pty->process = NULL;
+    pty->writeQueue = NULL;
+    pty->hPty = NULL;
+    pty->hMutex = NULL;
+    LeaveCriticalSection(&pty->lifecycle);
+
+    // Stop waiting for Dart acknowledgements once the shell exits, so the
+    // native reader can drain the last frame while ClosePseudoConsole runs.
+    if (job != NULL)
+        CloseHandle(job);
+    SetEvent(options->draining);
+    s_closePseudoConsole(console);
+    stop_write_thread(writer);
+    WaitForSingleObject(options->reader, INFINITE);
+    CloseHandle(options->reader);
+    CloseHandle(options->draining);
+    CloseHandle(ack);
+    CloseHandle(options->process);
+    Dart_PostInteger_DL(options->port, exit_code);
+    free(options);
+    return 0;
+}
 
 char *error_message = NULL;
 
@@ -640,129 +638,110 @@ static BOOL spawn_with_clean_std_handles(LPWSTR command,
     return ok;
 }
 
+FFI_PLUGIN_EXPORT void pty_release(PtyHandle *handle)
+{
+    DeleteCriticalSection(&handle->lifecycle);
+    free(handle);
+}
+
 FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
 {
     HANDLE inputReadSide = NULL;
     HANDLE inputWriteSide = NULL;
-
     HANDLE outputReadSide = NULL;
     HANDLE outputWriteSide = NULL;
+    HANDLE reader = NULL;
+    HANDLE draining = NULL;
+    HANDLE ack = NULL;
+    HANDLE job = NULL;
+    HPCON console = NULL;
+    STARTUPINFOEXW startupInfo = {0};
+    PROCESS_INFORMATION processInfo = {0};
+    BOOL initializedAttributes = FALSE;
+    WriteQueue *writer = NULL;
 
-    if (!CreatePipe(&inputReadSide, &inputWriteSide, NULL, 0))
+    PtyHandle *pty = calloc(1, sizeof(PtyHandle));
+    WaitExitOptions *exitOptions = malloc(sizeof(WaitExitOptions));
+    if (pty == NULL || exitOptions == NULL)
     {
-        error_message = "Failed to create input pipe";
+        error_message = "Failed to allocate pseudo console state";
+        free(pty);
+        free(exitOptions);
         return NULL;
     }
+    InitializeCriticalSection(&pty->lifecycle);
 
-    if (!CreatePipe(&outputReadSide, &outputWriteSide, NULL, 0))
+    if (!CreatePipe(&inputReadSide, &inputWriteSide, NULL, 0) ||
+        !CreatePipe(&outputReadSide, &outputWriteSide, NULL, 0))
     {
-        error_message = "Failed to create output pipe";
-        return NULL;
+        error_message = "Failed to create pseudo console pipes";
+        goto failed;
     }
 
-    COORD size;
-
-    size.X = options->cols;
-    size.Y = options->rows;
-
-    HPCON hPty;
+    ack = CreateSemaphoreW(NULL, 1, 1, NULL);
+    draining = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (ack == NULL || draining == NULL)
+    {
+        error_message = "Failed to create pseudo console events";
+        goto failed;
+    }
 
     ensure_conpty();
-    HRESULT result = s_createPseudoConsole(size, inputReadSide, outputWriteSide, 0, &hPty);
-
-    if (FAILED(result))
+    COORD size = {options->cols, options->rows};
+    if (FAILED(s_createPseudoConsole(size, inputReadSide, outputWriteSide, 0, &console)))
     {
+        console = NULL;
         error_message = "Failed to create pseudo console";
-        return NULL;
+        goto failed;
     }
 
-    // Explicitamente a variante WIDE: sem o sufixo, `STARTUPINFOEX` vira a
-    // ANSI quando a unidade não é compilada com UNICODE, e o CreateProcessW
-    // recebe um ponteiro do tipo errado (aviso C4133). Os layouts coincidem,
-    // então funcionava por acidente.
-    STARTUPINFOEXW startupInfo;
-
-    ZeroMemory(&startupInfo, sizeof(startupInfo));
+    // O atributo do pseudoconsole fornece o stdio do filho. Definir
+    // STARTF_USESTDHANDLES aqui desativaria o PSReadLine no PowerShell.
     startupInfo.StartupInfo.cb = sizeof(startupInfo);
-
-    // Sem STARTF_USESTDHANDLES: o atributo do pseudoconsole é quem preenche o
-    // stdio do filho. Declarar handles NULL explicitamente faz o PowerShell
-    // enxergar stdio REDIRECIONADO e desligar o PSReadLine — foi o motivo de
-    // 6ec33f2. O que o filho não pode é herdar o stdio DESTE processo; disso
-    // cuida `spawn_with_clean_std_handles`, logo abaixo.
-
-    SIZE_T bytesRequired;
+    SIZE_T bytesRequired = 0;
     InitializeProcThreadAttributeList(NULL, 1, 0, &bytesRequired);
-    startupInfo.lpAttributeList = (PPROC_THREAD_ATTRIBUTE_LIST)malloc(bytesRequired);
-
-    BOOL ok = InitializeProcThreadAttributeList(startupInfo.lpAttributeList, 1, 0, &bytesRequired);
-
-    if (!ok)
+    startupInfo.lpAttributeList = malloc(bytesRequired);
+    if (startupInfo.lpAttributeList == NULL ||
+        !InitializeProcThreadAttributeList(startupInfo.lpAttributeList, 1, 0, &bytesRequired))
     {
         error_message = "Failed to initialize proc thread attribute list";
-        return NULL;
+        goto failed;
     }
-
-    ok = UpdateProcThreadAttribute(startupInfo.lpAttributeList,
-                                   0,
+    initializedAttributes = TRUE;
+    if (!UpdateProcThreadAttribute(startupInfo.lpAttributeList, 0,
                                    PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
-                                   hPty,
-                                   sizeof(hPty),
-                                   NULL,
-                                   NULL);
-
-    if (!ok)
+                                   console, sizeof(console), NULL, NULL))
     {
         error_message = "Failed to update proc thread attribute list";
-        return NULL;
+        goto failed;
     }
 
     LPWSTR command = build_command(options->executable, options->arguments);
-
-    LPWSTR environment_block = build_environment(options->environment);
-
-    LPWSTR working_directory = build_working_directory(options->working_directory);
-
-    PROCESS_INFORMATION processInfo;
-    ZeroMemory(&processInfo, sizeof(processInfo));
-
-    // NOTE: a blocking Sleep(1000) used to sit here. pty_create runs
-    // synchronously on the Dart main isolate (FFI), so that froze the whole UI
-    // for a full second on every spawn. ConPTY is ready as soon as the pseudo
-    // console + attribute list are set up above, so the wait is unnecessary.
-
-    ok = spawn_with_clean_std_handles(command,
-                                      environment_block,
-                                      working_directory,
-                                      &startupInfo,
-                                      &processInfo);
-
+    LPWSTR environment = build_environment(options->environment);
+    LPWSTR workingDirectory = build_working_directory(options->working_directory);
+    BOOL spawned = FALSE;
+    DWORD spawnError = ERROR_NOT_ENOUGH_MEMORY;
     if (command != NULL)
     {
-        free(command);
+        spawned = spawn_with_clean_std_handles(command, environment,
+                                               workingDirectory, &startupInfo,
+                                               &processInfo);
+        spawnError = GetLastError();
     }
-
-    if (environment_block != NULL)
+    free(command);
+    free(environment);
+    free(workingDirectory);
+    if (!spawned)
     {
-        free(environment_block);
-    }
-
-    if (working_directory != NULL)
-    {
-        free(working_directory);
-    }
-
-    if (!ok)
-    {
-        DWORD error = GetLastError();
         snprintf(error_buf, sizeof(error_buf),
                  "CreateProcessW failed: GetLastError=%lu (exe=\"%s\", cwd=\"%s\")",
-                 error,
+                 spawnError,
                  options->executable != NULL ? options->executable : "(null)",
                  options->working_directory != NULL ? options->working_directory : "(null)");
         error_message = error_buf;
-        return NULL;
+        goto failed;
     }
+    CloseHandle(processInfo.hThread);
 
     // Job Object: garante que o shell morra junto com o dono (o
     // KILL_ON_JOB_CLOSE cobre até crash, sem chance de rodar limpeza).
@@ -771,64 +750,102 @@ FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
     // PowerShell 7, o job ficava com `assigned=1` mesmo com um filho vivo — os
     // filhos do shell não estavam herdando o job. Quem encerra a árvore é a
     // varredura explícita em `pty_kill`. Falhar aqui não impede nada.
-    HANDLE hJob = CreateJobObjectW(NULL, NULL);
-    if (hJob != NULL)
+    job = CreateJobObjectW(NULL, NULL);
+    if (job != NULL)
     {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {0};
-        limits.BasicLimitInformation.LimitFlags =
-            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if (!SetInformationJobObject(hJob,
-                                     JobObjectExtendedLimitInformation,
-                                     &limits,
-                                     sizeof(limits)) ||
-            !AssignProcessToJobObject(hJob, processInfo.hProcess))
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation,
+                                     &limits, sizeof(limits)) ||
+            !AssignProcessToJobObject(job, processInfo.hProcess))
         {
-            CloseHandle(hJob);
-            hJob = NULL;
+            CloseHandle(job);
+            job = NULL;
         }
     }
 
-    // CreatePseudoConsole duplicated inputReadSide / outputWriteSide into conhost,
-    // so the parent must release its own copies now. Keeping outputWriteSide open
-    // would prevent the read loop from ever seeing EOF when the child exits (the
-    // pipe still has a live writer — this host). Closing both leaves the ConPTY
-    // as the sole owner, which is what the Microsoft sample does.
+    // ConPTY é dono das outras pontas depois de CreateProcess.
     CloseHandle(inputReadSide);
+    inputReadSide = NULL;
     CloseHandle(outputWriteSide);
+    outputWriteSide = NULL;
 
-    DeleteProcThreadAttributeList(startupInfo.lpAttributeList);
-    free(startupInfo.lpAttributeList);
-
-    CloseHandle(processInfo.hThread);
-
-    HANDLE mutex = CreateSemaphore(
-        NULL, // default security attributes
-        1,    // initial count
-        1,    // maximum count
-        NULL);
-
-    start_read_thread(outputReadSide, options->stdout_port, mutex, options->ackRead);
-
-    start_wait_exit_thread(processInfo.hProcess, options->exit_port, mutex);
-
-    PtyHandle *pty = malloc(sizeof(PtyHandle));
-
-    if (pty == NULL)
+    reader = start_read_thread(outputReadSide, options->stdout_port, ack,
+                               draining, options->ackRead);
+    if (reader == NULL)
     {
-        error_message = "Failed to allocate pty handle";
-        return NULL;
+        error_message = "Failed to start pseudo console reader";
+        goto failed;
     }
+    outputReadSide = NULL; // A thread de leitura fecha esta ponta.
 
-    pty->inputWriteSide = inputWriteSide;
-    pty->outputReadSide = outputReadSide;
-    pty->hPty = hPty;
+    writer = start_write_thread(inputWriteSide);
+    if (writer == NULL)
+    {
+        error_message = "Failed to start pseudo console writer";
+        goto failed;
+    }
+    inputWriteSide = NULL; // A thread de escrita fecha esta ponta.
+
+    pty->process = processInfo.hProcess;
+    pty->hPty = console;
     pty->dwProcessId = processInfo.dwProcessId;
     pty->ackRead = options->ackRead;
-    pty->hMutex = mutex;
-    pty->hJob = hJob;
-    pty->writeQueue = start_write_thread(inputWriteSide);
-
+    pty->hMutex = ack;
+    pty->hJob = job;
+    pty->writeQueue = writer;
+    exitOptions->process = processInfo.hProcess;
+    exitOptions->port = options->exit_port;
+    exitOptions->draining = draining;
+    exitOptions->reader = reader;
+    exitOptions->pty = pty;
+    HANDLE waiter = CreateThread(NULL, 0, wait_exit_thread, exitOptions, 0, NULL);
+    if (waiter == NULL)
+    {
+        error_message = "Failed to start pseudo console exit worker";
+        goto failed;
+    }
+    CloseHandle(waiter);
+    DeleteProcThreadAttributeList(startupInfo.lpAttributeList);
+    free(startupInfo.lpAttributeList);
     return pty;
+
+failed:
+    if (initializedAttributes)
+        DeleteProcThreadAttributeList(startupInfo.lpAttributeList);
+    free(startupInfo.lpAttributeList);
+    if (processInfo.hProcess != NULL)
+    {
+        TerminateProcess(processInfo.hProcess, 1);
+        CloseHandle(processInfo.hProcess);
+    }
+    if (job != NULL)
+        CloseHandle(job);
+    if (inputReadSide != NULL)
+        CloseHandle(inputReadSide);
+    if (inputWriteSide != NULL)
+        CloseHandle(inputWriteSide);
+    if (outputWriteSide != NULL)
+        CloseHandle(outputWriteSide);
+    if (outputReadSide != NULL)
+        CloseHandle(outputReadSide);
+    if (reader != NULL)
+        SetEvent(draining);
+    if (console != NULL)
+        s_closePseudoConsole(console);
+    if (reader != NULL)
+    {
+        WaitForSingleObject(reader, INFINITE);
+        CloseHandle(reader);
+    }
+    stop_write_thread(writer);
+    if (draining != NULL)
+        CloseHandle(draining);
+    if (ack != NULL)
+        CloseHandle(ack);
+    free(exitOptions);
+    pty_release(pty);
+    return NULL;
 }
 
 FFI_PLUGIN_EXPORT void pty_write(PtyHandle *handle, char *buffer, int length)
@@ -844,18 +861,6 @@ FFI_PLUGIN_EXPORT void pty_write(PtyHandle *handle, char *buffer, int length)
         return;
     }
 
-    WriteQueue *queue = handle->writeQueue;
-
-    if (queue == NULL)
-    {
-        // Writer thread não subiu (falha rara no spawn): escreve direto em
-        // vez de perder input. Pode bloquear com o pipe cheio, mas é o
-        // degradê menos ruim.
-        DWORD bytesWritten;
-        WriteFile(handle->inputWriteSide, buffer, length, &bytesWritten, NULL);
-        return;
-    }
-
     WriteChunk *chunk = malloc(sizeof(WriteChunk) + (size_t)length);
 
     if (chunk == NULL)
@@ -867,11 +872,20 @@ FFI_PLUGIN_EXPORT void pty_write(PtyHandle *handle, char *buffer, int length)
     chunk->length = length;
     memcpy(chunk->data, buffer, (size_t)length);
 
+    EnterCriticalSection(&handle->lifecycle);
+    WriteQueue *queue = handle->writeQueue;
+    if (queue == NULL)
+    {
+        LeaveCriticalSection(&handle->lifecycle);
+        free(chunk);
+        return;
+    }
     EnterCriticalSection(&queue->lock);
 
     if (queue->broken)
     {
         LeaveCriticalSection(&queue->lock);
+        LeaveCriticalSection(&handle->lifecycle);
         free(chunk);
         return;
     }
@@ -887,17 +901,17 @@ FFI_PLUGIN_EXPORT void pty_write(PtyHandle *handle, char *buffer, int length)
 
     queue->tail = chunk;
 
-    LeaveCriticalSection(&queue->lock);
-
     WakeConditionVariable(&queue->hasData);
+    LeaveCriticalSection(&queue->lock);
+    LeaveCriticalSection(&handle->lifecycle);
 }
 
 FFI_PLUGIN_EXPORT void pty_ack_read(PtyHandle *handle)
 {
-    if (handle->ackRead)
-    {
+    EnterCriticalSection(&handle->lifecycle);
+    if (handle->ackRead && handle->hMutex != NULL)
         ReleaseSemaphore(handle->hMutex, 1, NULL);
-    }
+    LeaveCriticalSection(&handle->lifecycle);
 }
 
 FFI_PLUGIN_EXPORT int pty_resize(PtyHandle *handle, int rows, int cols)
@@ -908,7 +922,10 @@ FFI_PLUGIN_EXPORT int pty_resize(PtyHandle *handle, int rows, int cols)
     size.Y = rows;
 
     ensure_conpty();
-    return s_resizePseudoConsole(handle->hPty, size);
+    EnterCriticalSection(&handle->lifecycle);
+    HRESULT result = handle->hPty != NULL ? s_resizePseudoConsole(handle->hPty, size) : E_HANDLE;
+    LeaveCriticalSection(&handle->lifecycle);
+    return result;
 }
 
 /// Preenche [out] com os descendentes de [root] (filhos, netos, ...), em
@@ -1000,6 +1017,12 @@ FFI_PLUGIN_EXPORT int pty_kill(PtyHandle *handle)
     {
         return -1;
     }
+    EnterCriticalSection(&handle->lifecycle);
+    if (handle->hPty == NULL)
+    {
+        LeaveCriticalSection(&handle->lifecycle);
+        return 0;
+    }
     // A ÁRVORE É ENUMERADA ANTES de qualquer kill. Depois de o shell morrer, o
     // vínculo pai→filho é inútil: o campo ppid do órfão segue apontando para um
     // pid morto, que o Windows pode reciclar — matar por ele arriscaria acertar
@@ -1014,14 +1037,7 @@ FFI_PLUGIN_EXPORT int pty_kill(PtyHandle *handle)
     }
     else
     {
-        HANDLE process =
-            OpenProcess(PROCESS_TERMINATE, FALSE, handle->dwProcessId);
-        if (process == NULL)
-        {
-            return -1;
-        }
-        ok = TerminateProcess(process, 1);
-        CloseHandle(process);
+        ok = TerminateProcess(handle->process, 1);
     }
 
     // Varredura da árvore, SEMPRE — não é plano B do job.
@@ -1041,6 +1057,7 @@ FFI_PLUGIN_EXPORT int pty_kill(PtyHandle *handle)
             CloseHandle(child);
         }
     }
+    LeaveCriticalSection(&handle->lifecycle);
     return ok ? 0 : -1;
 }
 

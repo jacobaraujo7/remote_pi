@@ -9,11 +9,13 @@ import 'dart:typed_data';
 /// offset anterior ao retido recebe só o trecho disponível (o cliente sabe
 /// que perdeu o início pelo offset do primeiro chunk).
 class ScrollbackBuffer {
-  ScrollbackBuffer({this.capacity = 4 * 1024 * 1024})
-    : _buffer = Uint8List(capacity);
+  ScrollbackBuffer({this.capacity = 4 * 1024 * 1024}) {
+    RangeError.checkNotNegative(capacity, 'capacity');
+  }
 
   final int capacity;
-  final Uint8List _buffer;
+  static const _initialAllocation = 4 * 1024;
+  Uint8List _buffer = Uint8List(0);
 
   int _totalLength = 0;
 
@@ -24,6 +26,21 @@ class ScrollbackBuffer {
   int get retainedFrom => math.max(0, _totalLength - capacity);
 
   void add(Uint8List bytes) {
+    if (capacity == 0) {
+      _totalLength += bytes.length;
+      return;
+    }
+    final requiredLength = math.min(_totalLength + bytes.length, capacity);
+    if (requiredLength > _buffer.length) {
+      final doubled = math.max(_initialAllocation, _buffer.length * 2);
+      final grown = Uint8List(
+        math.min(capacity, math.max(requiredLength, doubled)),
+      );
+      // The ring cannot wrap before reaching its final capacity.
+      grown.setRange(0, _totalLength, _buffer);
+      _buffer = grown;
+    }
+
     var data = bytes;
     var skipped = 0;
     if (data.length >= capacity) {

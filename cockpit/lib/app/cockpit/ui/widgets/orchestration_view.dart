@@ -11,14 +11,18 @@ import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:path/path.dart' as path;
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../../domain/entities/workspace_graph.dart';
 import '../../domain/entities/orchestration_presentation.dart';
 import '../../domain/contracts/process_metrics_provider.dart';
 import '../services/graph_telemetry_service.dart';
 import '../session/orchestration_session.dart';
+import '../session/reveal_target.dart';
 import '../session/terminal_session.dart';
 import '../states/pane_node.dart';
+import 'confirm_dialog.dart';
+import 'file_manager_label.dart';
 import 'orchestration_document_area.dart';
 import 'pane_divider.dart';
 import '../../../core/ui/themes/themes.dart';
@@ -41,6 +45,7 @@ class OrchestrationView extends StatefulWidget {
     this.focused = false,
     this.processMetrics,
     this.displayPath,
+    this.onRevealInFileManager,
   });
   final OrchestrationSession session;
   final bool active;
@@ -49,6 +54,7 @@ class OrchestrationView extends StatefulWidget {
 
   /// Path shown in the footer (relative to the workspace when inside it).
   final String? displayPath;
+  final Future<void> Function(String path)? onRevealInFileManager;
   @override
   State<OrchestrationView> createState() => _OrchestrationViewState();
 }
@@ -80,6 +86,8 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                   t.activeHarness,
                   GraphTelemetryService.keyFor(t),
                   t.hasExited,
+                  t.transportDisconnected,
+                  t.managedLaunchPending,
                   t.unseenFinish,
                   t.displayTitle,
                 ),
@@ -177,25 +185,19 @@ class _OrchestrationViewState extends State<OrchestrationView> {
     final t = s is TerminalSession ? s : null;
     return WorkspaceBoxEntry(
       box: box,
-      status: widget.session.context.selectedRemoteDisconnected
-          ? WorkspaceBoxStatus.disconnected
-          : t == null
-          ? WorkspaceBoxStatus.disconnected
-          : t.hasExited
-          ? WorkspaceBoxStatus.closed
-          : switch (t.status) {
-              TerminalStatus.working => WorkspaceBoxStatus.working,
-              TerminalStatus.waiting => WorkspaceBoxStatus.waiting,
-              TerminalStatus.idle =>
-                t.activeHarness == null
-                    ? WorkspaceBoxStatus.shell
-                    : WorkspaceBoxStatus.idle,
-            },
+      status: workspaceTerminalStatus(
+        t,
+        hostDisconnected: widget.session.context.selectedRemoteDisconnected,
+      ),
       tool: t?.activeHarness == null
           ? ''
           : HarnessCatalog.specs[t!.activeHarness]!.label,
       unseen: t?.unseenFinish ?? false,
-      contextPercent: t == null || t.hasExited || t.activeHarness == null
+      contextPercent:
+          t == null ||
+              t.hasExited ||
+              t.transportDisconnected ||
+              t.activeHarness == null
           ? null
           : _metrics[GraphTelemetryService.keyFor(t)]?.contextPercent,
     );
@@ -375,6 +377,7 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                           vm.openBoxInTerminals(id);
                         },
                         onOpen: vm.openBoxInTerminals,
+                        onContextMenu: _showBoxMenu,
                         onConfigure: (id) => select(id, configure: true),
                         onDeselect: vm.clearSelection,
                         onNewTerminal:
@@ -392,6 +395,7 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                             context.read<ProcessMetricsProvider>(),
                         embedded: true,
                         selectedBoxId: selected?.id,
+                        onContextMenu: _showBoxMenu,
                         onSelectBox: (id) {
                           select(id);
                           vm.revealBox(id, focus: false);
@@ -410,16 +414,24 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                       ),
                     ],
                   );
-                  final terminalHeight = open
-                      ? (constraints.maxHeight - 6).clamp(
-                              0.0,
-                              double.infinity,
-                            ) *
-                            state.terminalFraction
-                      : 0.0;
+                  const dividerSize = 6.0;
+                  final beside = state.terminalBesideOverview;
+                  final extent = beside
+                      ? constraints.maxWidth
+                      : constraints.maxHeight;
+                  final available = (extent - dividerSize).clamp(
+                    0.0,
+                    double.infinity,
+                  );
+                  final terminalFraction = beside
+                      ? state.sideTerminalFraction
+                      : state.terminalFraction;
+                  final terminalExtent = available * terminalFraction;
                   return IgnorePointer(
                     ignoring: controller.busy,
-                    child: Column(
+                    child: Flex(
+                      direction: beside ? Axis.horizontal : Axis.vertical,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(
                           // Esc here (focus outside the terminal) deselects;
@@ -441,20 +453,32 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                         ),
                         if (open) ...[
                           SizedBox(
-                            height: 6,
+                            width: beside ? dividerSize : null,
+                            height: beside ? null : dividerSize,
                             child: PaneDivider(
-                              dir: SplitDir.horizontal,
+                              dir: beside
+                                  ? SplitDir.vertical
+                                  : SplitDir.horizontal,
                               onDelta: (delta) {
+                                if (available == 0) return;
+                                final current = vm.presentation;
                                 final fraction =
-                                    (vm.presentation.terminalFraction -
-                                            delta / constraints.maxHeight)
+                                    ((beside
+                                                ? current.sideTerminalFraction
+                                                : current.terminalFraction) -
+                                            delta / available)
                                         .clamp(.15, .85);
                                 vm.updatePresentation(
-                                  state.mode == OrchestrationViewMode.boxes
-                                      ? vm.presentation.copyWith(
+                                  beside
+                                      ? current.copyWith(
+                                          sideTerminalFraction: fraction,
+                                        )
+                                      : current.mode ==
+                                            OrchestrationViewMode.boxes
+                                      ? current.copyWith(
                                           boxesTerminalFraction: fraction,
                                         )
-                                      : vm.presentation.copyWith(
+                                      : current.copyWith(
                                           graphTerminalFraction: fraction,
                                         ),
                                 );
@@ -462,7 +486,8 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                             ),
                           ),
                           SizedBox(
-                            height: terminalHeight,
+                            width: beside ? terminalExtent : null,
+                            height: beside ? null : terminalExtent,
                             child: ColoredBox(
                               color: context.colors.panel,
                               child: Center(
@@ -478,8 +503,13 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                                     entry: _entry(selected),
                                     active: widget.active,
                                     focused: widget.focused,
-                                    onConfigure: () =>
-                                        select(selected.id, configure: true),
+                                    onActions: (anchor, position) => unawaited(
+                                      _terminalActions(
+                                        anchor,
+                                        selected,
+                                        position: position,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -497,6 +527,10 @@ class _OrchestrationViewState extends State<OrchestrationView> {
               selectedTitle: selected?.title,
               mode: state.mode,
               onMode: vm.setWorkspaceView,
+              terminalBesideOverview: state.terminalBesideOverview,
+              onTerminalPosition: (beside) => vm.updatePresentation(
+                vm.presentation.copyWith(terminalBesideOverview: beside),
+              ),
               onReload: () async {
                 await controller.load();
                 await _refresh();
@@ -507,41 +541,75 @@ class _OrchestrationViewState extends State<OrchestrationView> {
       },
     );
   }
-}
 
-/// Header strip (status, name, actions, close) above the owned terminal.
-class _TerminalBox extends StatelessWidget {
-  const _TerminalBox({
-    required this.session,
-    required this.box,
-    required this.entry,
-    required this.active,
-    required this.focused,
-    required this.onConfigure,
-  });
-  final OrchestrationSession session;
-  final GraphBox box;
-  final WorkspaceBoxEntry entry;
-  final bool active, focused;
-  final VoidCallback onConfigure;
+  void _showBoxMenu(BuildContext anchor, Offset position, GraphBox box) {
+    unawaited(_terminalActions(anchor, box, position: position));
+  }
 
-  Future<void> _actions(BuildContext anchor) async {
+  Future<void> _terminalActions(
+    BuildContext anchor,
+    GraphBox box, {
+    Offset? position,
+  }) async {
+    final session = widget.session;
+    if (session.closing) return;
     final vm = session.context;
     final t = anchor.t.workspaceView;
-    final tr = anchor.t.orchestration;
+    final tr = anchor.t.cockpit.paneView;
+    final ordered = filterWorkspaceBoxes([
+      for (final item in vm.graphBoxes) _entry(item),
+    ], order: vm.presentation.boxOrder);
+    final tabId = box.tabId;
+    final index = ordered.indexWhere((entry) => entry.box.id == box.id);
+    List<String> openTabs(Iterable<WorkspaceBoxEntry> entries) => [
+      for (final entry in entries)
+        if (entry.box.tabId case final id? when session.terminals.contains(id))
+          id,
+    ];
+    final all = openTabs(ordered);
+    final others = all.where((id) => id != tabId).toList();
+    final after = index < 0 ? <String>[] : openTabs(ordered.skip(index + 1));
     final terminal = vm.session(box.tabId ?? '');
+    final revealTarget = revealTargetOf(terminal);
+    final reveal = widget.onRevealInFileManager;
     final alive = terminal != null && !terminal.hasExited;
     final agent = alive && terminal.activeHarness != null;
     final canControl =
         alive && !terminal.isWorking && !vm.selectedRemoteDisconnected;
     final value = await showAppMenu<String>(
       anchor,
+      globalPosition: position,
+      minWidth: 150,
       items: [
+        if (reveal != null && revealTarget != null)
+          AppMenuItem(
+            value: 'reveal',
+            label: fileManagerLabel(anchor),
+            icon: Icons.folder_open_outlined,
+          ),
         AppMenuItem(
           value: 'configure',
           label: t.configure,
           icon: Icons.settings_outlined,
         ),
+        AppMenuItem(
+          value: 'rename',
+          label: tr.rename,
+          icon: Icons.edit_outlined,
+        ),
+        if (terminal != null) ...[
+          AppMenuItem(
+            value: 'copy-id',
+            label: tr.copyId,
+            icon: Icons.content_copy,
+          ),
+          AppMenuItem(
+            value: 'restart',
+            label: tr.restartTab,
+            icon: Icons.refresh,
+            enabled: !vm.selectedRemoteDisconnected,
+          ),
+        ],
         if (box.role.isNotEmpty)
           AppMenuItem(value: 'copyRole', label: t.copyRole, icon: Icons.copy),
         const AppMenuItem.divider(),
@@ -573,29 +641,71 @@ class _TerminalBox extends StatelessWidget {
             enabled: canControl,
           ),
         ],
-        if (alive) ...[
+        if (terminal != null) ...[
           const AppMenuItem.divider(),
-          AppMenuItem(
-            value: 'close',
-            label: tr.closeTerminal,
-            icon: Icons.close,
-            danger: true,
-            enabled: !session.closing,
-          ),
+          AppMenuItem(value: 'close', label: tr.close, icon: Icons.close),
+          if (others.isNotEmpty)
+            AppMenuItem(
+              value: 'close-others',
+              label: tr.closeOtherTabs,
+              icon: Symbols.tab_close_inactive,
+            ),
+          if (after.isNotEmpty)
+            AppMenuItem(
+              value: 'close-to-the-right',
+              label: tr.closeTabsToTheRight,
+              icon: Symbols.tab_close_right,
+            ),
+          if (others.isNotEmpty)
+            AppMenuItem(
+              value: 'close-all',
+              label: tr.closeAllTabs,
+              icon: Symbols.tab_close,
+            ),
         ],
       ],
     );
-    if (!anchor.mounted || value == null) return;
+    if (!mounted ||
+        session != widget.session ||
+        session.disposed ||
+        session.closing ||
+        value == null ||
+        !vm.graphBoxes.any((item) => item.id == box.id)) {
+      return;
+    }
     Future<void> report(Future<Result<String, String>> action) async {
       final result = await action;
-      if (result case Failure(:final error) when !session.disposed) {
-        session.controller.reportError(error);
+      if (result case Failure(
+        :final error,
+      ) when anchor.mounted && !session.disposed) {
+        session.controller.reportError(workspaceLaunchError(anchor, error));
       }
     }
 
     switch (value) {
+      case 'reveal':
+        if (revealTarget != null && reveal != null) await reveal(revealTarget);
       case 'configure':
-        onConfigure();
+        vm.selectWorkspaceBox(box.id, configure: true);
+      case 'rename':
+        await _renameTerminal(session, box);
+      case 'copy-id':
+        if (tabId != null && session.terminals.contains(tabId)) {
+          await TextClipboardService.instance.write(
+            tabId,
+            operation: 'orchestration_view',
+          );
+        }
+      case 'restart':
+        if (tabId != null &&
+            !vm.selectedRemoteDisconnected &&
+            session.terminals.contains(tabId)) {
+          await session.controller.restartShell(
+            box.id,
+            expectedTabId: tabId,
+            preserveSession: true,
+          );
+        }
       case 'copyRole':
         await TextClipboardService.instance.write(
           box.role,
@@ -606,15 +716,97 @@ class _TerminalBox extends StatelessWidget {
       case 'cli':
         await report(vm.relaunchGraphBox(box.id));
       case 'compact':
-        (terminal as TerminalSession).insertText('/compact\r');
+        if (vm.session(tabId ?? '') case final TerminalSession current) {
+          current.insertText('/compact\r');
+        }
       case 'handoff':
-        await _handoff(anchor);
+        await _handoff(context, session, box);
       case 'close':
-        if (box.tabId case final id?) await session.closeTerminal(id);
+        if (tabId != null && session.terminals.contains(tabId)) {
+          await session.closeTerminal(tabId);
+        }
+      case 'close-others':
+        await _closeTerminals(session, others);
+      case 'close-to-the-right':
+        await _closeTerminals(session, after);
+      case 'close-all':
+        await _closeTerminals(session, all);
     }
   }
 
-  Future<void> _handoff(BuildContext context) async {
+  Future<void> _renameTerminal(
+    OrchestrationSession session,
+    GraphBox box,
+  ) async {
+    final tr = context.t.cockpit.paneView;
+    final controller = TextEditingController(text: box.title);
+    String? title;
+    try {
+      title = await showDialog<String>(
+        context: context,
+        builder: (dialog) {
+          void submit() {
+            final value = controller.text.trim();
+            if (value.isNotEmpty) Navigator.of(dialog).pop(value);
+          }
+
+          return AlertDialog(
+            title: Text(tr.rename),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              onSubmitted: (_) => submit(),
+            ),
+            actions: [
+              OutlineButton(
+                onPressed: () => Navigator.of(dialog).pop(),
+                child: Text(dialog.t.common.cancel),
+              ),
+              PrimaryButton(onPressed: submit, child: Text(tr.rename)),
+            ],
+          );
+        },
+      );
+    } finally {
+      controller.dispose();
+    }
+    if (!mounted ||
+        session != widget.session ||
+        session.closing ||
+        title == null ||
+        title == box.title) {
+      return;
+    }
+    await session.context.renameBox(box.id, title);
+  }
+
+  Future<void> _closeTerminals(
+    OrchestrationSession session,
+    List<String> tabIds,
+  ) async {
+    final targetIds = tabIds.where(session.terminals.contains).toList();
+    if (targetIds.isEmpty) return;
+    final tr = context.t.cockpit.paneView;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: tr.closeTabsTitle,
+      message: tr.closeTabsMessage(count: targetIds.length),
+      confirmLabel: tr.close,
+      danger: true,
+    );
+    if (!confirmed || !mounted || session != widget.session) return;
+    for (final id in targetIds) {
+      if (!session.terminals.contains(id)) continue;
+      final result = await session.closeTerminal(id);
+      if (result is Failure) return;
+    }
+  }
+
+  Future<void> _handoff(
+    BuildContext context,
+    OrchestrationSession session,
+    GraphBox box,
+  ) async {
     final vm = session.context;
     final t = context.t.workspaceView;
     final controller = TextEditingController(text: '${box.role}\n\n');
@@ -665,9 +857,28 @@ class _TerminalBox extends StatelessWidget {
           confirmCopied: false,
         );
       case Failure(:final error):
-        if (!session.disposed) session.controller.reportError(error);
+        if (context.mounted && !session.disposed) {
+          session.controller.reportError(workspaceLaunchError(context, error));
+        }
     }
   }
+}
+
+/// Header strip (status, name, actions, close) above the owned terminal.
+class _TerminalBox extends StatelessWidget {
+  const _TerminalBox({
+    required this.session,
+    required this.box,
+    required this.entry,
+    required this.active,
+    required this.focused,
+    required this.onActions,
+  });
+  final OrchestrationSession session;
+  final GraphBox box;
+  final WorkspaceBoxEntry entry;
+  final bool active, focused;
+  final void Function(BuildContext, Offset?) onActions;
 
   @override
   Widget build(BuildContext context) {
@@ -695,11 +906,16 @@ class _TerminalBox extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    box.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.typo.label.copyWith(color: colors.text3),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onSecondaryTapUp: (event) =>
+                        onActions(context, event.globalPosition),
+                    child: Text(
+                      box.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typo.label.copyWith(color: colors.text3),
+                    ),
                   ),
                 ),
                 if (entry.tool.isNotEmpty)
@@ -715,7 +931,7 @@ class _TerminalBox extends StatelessWidget {
                     message: t.actions,
                     child: IconButton.ghost(
                       icon: const Icon(Icons.more_horiz, size: 15),
-                      onPressed: () => _actions(anchor),
+                      onPressed: () => onActions(anchor, null),
                     ),
                   ),
                 ),
@@ -749,12 +965,16 @@ class _Footer extends StatelessWidget {
     required this.selectedTitle,
     required this.mode,
     required this.onMode,
+    required this.terminalBesideOverview,
+    required this.onTerminalPosition,
     required this.onReload,
   });
   final String path;
   final String? selectedTitle;
   final OrchestrationViewMode mode;
   final ValueChanged<OrchestrationViewMode> onMode;
+  final bool terminalBesideOverview;
+  final ValueChanged<bool> onTerminalPosition;
   final VoidCallback onReload;
 
   @override
@@ -828,6 +1048,30 @@ class _Footer extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
               child: Icon(Icons.refresh, size: 13, color: colors.text2),
             ),
+          ),
+          Builder(
+            builder: (anchor) {
+              final tr = anchor.t.cockpit.paneView;
+              final beside = terminalBesideOverview;
+              return AppTooltip(
+                message: beside ? tr.splitDown : tr.splitRight,
+                child: HoverTap(
+                  key: const ValueKey('orchestration-terminal-position'),
+                  onTap: () => onTerminalPosition(!beside),
+                  borderRadius: const BorderRadius.all(Radius.circular(4)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 2,
+                  ),
+                  child: Icon(
+                    beside ? Icons.horizontal_split : Icons.vertical_split,
+                    semanticLabel: beside ? tr.splitDown : tr.splitRight,
+                    size: 15,
+                    color: colors.text2,
+                  ),
+                ),
+              );
+            },
           ),
           const SizedBox(width: 6),
           _Toggle(

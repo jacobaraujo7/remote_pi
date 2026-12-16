@@ -54,6 +54,19 @@ class OrchestrationSession extends PaneItem {
       readAliases: readAliases,
     );
     windowActivityChanges?.addListener(_onWindowActivity);
+    terminals.addListener(_onOwnedTerminalChanged);
+  }
+
+  bool _hasUnreadTerminals = false;
+  bool get hasUnreadTerminals => _hasUnreadTerminals;
+
+  void _onOwnedTerminalChanged() {
+    final unread = terminals.sessions.values.any(
+      (terminal) => terminal.unseenFinish,
+    );
+    if (unread == _hasUnreadTerminals) return;
+    _hasUnreadTerminals = unread;
+    notifyListeners();
   }
 
   void _onWindowActivity() {
@@ -240,9 +253,17 @@ class OrchestrationSession extends PaneItem {
       if (controller.dirty) {
         throw StateError(controller.error ?? 'Unsaved document');
       }
+      Object? stopError;
       for (final terminal in terminals.sessions.values.toList()) {
-        await terminal.stopProcess();
+        try {
+          await terminal.stopProcess();
+        } on Object catch (error) {
+          // Stop the remaining terminals even when one transport fails.
+          // Keep the document open so the failed stop can be retried.
+          stopError ??= error;
+        }
       }
+      if (stopError != null) throw stopError;
       return Success(id);
     } catch (e) {
       closing = false;
@@ -257,6 +278,7 @@ class OrchestrationSession extends PaneItem {
     _disposed = true;
     closing = true;
     windowActivityChanges?.removeListener(_onWindowActivity);
+    terminals.removeListener(_onOwnedTerminalChanged);
     context.dispose();
     // Capture local layout synchronously, before the global VM clears its
     // registry during shutdown; queue persistence before awaiting teardown.

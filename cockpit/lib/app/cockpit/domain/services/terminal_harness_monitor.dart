@@ -117,12 +117,18 @@ class TerminalHarnessMonitor {
     }
   }
 
-  /// Request a global scan. Output/title activity shares a one-second budget
-  /// across sessions; submitted commands and registration get a fast scan.
+  /// Visible output/title activity shares a one-second scan budget.
+  /// Hidden output is covered by the safety poll; submitted commands and
+  /// registration still get a fast scan regardless of visibility.
   void requestPoll({String? sessionId, bool urgent = false}) {
     if (_anchors.isEmpty) return;
-    if (sessionId != null) {
-      _anchors[sessionId]?.lastActivity = DateTime.now();
+    final anchor = _anchors[sessionId];
+    if (sessionId != null && anchor == null) return;
+    if (anchor != null) anchor.lastActivity = DateTime.now();
+    if (!urgent &&
+        (anchor?.visible == false || windowIsActive?.call() == false)) {
+      if (!_inFlight && _timer == null) _scheduleNextPoll();
+      return;
     }
     _pendingPoll = true;
     _pendingUrgent |= urgent;
@@ -134,6 +140,11 @@ class TerminalHarnessMonitor {
 
   void _scheduleRequestedPoll() {
     if (!_pendingPoll || _anchors.isEmpty || _inFlight) return;
+    if (!_pendingUrgent && windowIsActive?.call() == false) {
+      _pendingPoll = false;
+      _scheduleNextPoll();
+      return;
+    }
     final now = DateTime.now();
     final last = _pendingUrgent ? _lastUrgentPollStartedAt : _lastPollStartedAt;
     final interval = _pendingUrgent ? urgentPollInterval : activityPollInterval;
@@ -150,7 +161,7 @@ class TerminalHarnessMonitor {
     } else {
       _timer = Timer(delay, () {
         _timer = null;
-        unawaited(poll());
+        _scheduleRequestedPoll();
       });
     }
   }
@@ -174,16 +185,18 @@ class TerminalHarnessMonitor {
       _timer = null;
       return;
     }
+    final now = DateTime.now();
     final windowActive = windowIsActive?.call() ?? true;
     final hasVisible = _anchors.values.any((anchor) => anchor.visible);
     final hasRecentActivity = _anchors.values.any(
-      (anchor) =>
-          DateTime.now().difference(anchor.lastActivity) < idlePollInterval,
+      (anchor) => now.difference(anchor.lastActivity) < idlePollInterval,
     );
     final delay = !windowActive
         ? inactivePollInterval
         : (hasVisible || hasRecentActivity ? pollInterval : idlePollInterval);
-    _timer = Timer(delay, () {
+    // Changing views can change the cadence, but must not restart the clock.
+    final dueIn = (_lastPollFinishedAt ?? now).add(delay).difference(now);
+    _timer = Timer(dueIn.isNegative ? Duration.zero : dueIn, () {
       _timer = null;
       unawaited(poll());
     });
@@ -233,9 +246,12 @@ class TerminalHarnessMonitor {
           rootPids: nativeRootPids,
         );
 
-        for (final anchor in nativeAnchors) {
-          _evaluateAnchor(anchor, snapshots);
-        }
+        _evaluateAnchors(
+          nativeAnchors,
+          snapshots,
+          // Native Windows snapshots cannot tell which child owns console input.
+          preferShellFacingHarness: Platform.isWindows,
+        );
       }
 
       // Collect WSL process snapshots per distro
@@ -251,9 +267,7 @@ class TerminalHarnessMonitor {
           rootPids: rootPids,
         );
 
-        for (final anchor in anchors) {
-          _evaluateAnchor(anchor, snapshots);
-        }
+        _evaluateAnchors(anchors, snapshots);
       }
     } catch (_) {
       // Fallback silently on error
@@ -284,19 +298,27 @@ class TerminalHarnessMonitor {
     return resolved;
   }
 
-  void _evaluateAnchor(SessionAnchor anchor, List<ProcessSnapshot> snapshots) {
-    final rootPid = anchor.rootPid();
-    if (rootPid == null) {
-      _updateHarness(anchor, null);
-      return;
+  void _evaluateAnchors(
+    List<SessionAnchor> anchors,
+    List<ProcessSnapshot> snapshots, {
+    bool preferShellFacingHarness = false,
+  }) {
+    // A single session has nothing to share. Wait for a usable root before
+    // indexing the resulting process list.
+    late final index = ProcessSnapshotIndex(snapshots);
+    for (final anchor in anchors) {
+      final rootPid = anchor.rootPid();
+      if (rootPid == null) {
+        _updateHarness(anchor, null);
+        continue;
+      }
+      final harness = ProcessTreeResolver.resolve(
+        rootPid: rootPid,
+        snapshots: anchors.length == 1 ? snapshots : index.subtree(rootPid),
+        preferShellFacingHarness: preferShellFacingHarness,
+      );
+      _updateHarness(anchor, harness);
     }
-
-    final harness = ProcessTreeResolver.resolve(
-      rootPid: rootPid,
-      snapshots: snapshots,
-    );
-
-    _updateHarness(anchor, harness);
   }
 
   void _updateHarness(SessionAnchor anchor, HarnessKind? newHarness) {

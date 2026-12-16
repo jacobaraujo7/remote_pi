@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:cockpit/app/cockpit/data/hooks/hook_installer_base.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 /// Instalador dos hooks no **Codex CLI** (0.147+).
 ///
@@ -74,19 +75,59 @@ class CodexHookInstallerImpl extends HookInstallerBase {
     // `--harness codex` viaja no payload do status: o app precisa saber de quem
     // é o `session_id` pra retomar a aba com `codex resume <id>` em vez de
     // `claude --resume <id>`. Entra no comando (e portanto no hash de trust).
-    final tagged = '$command --harness codex';
+    final tagged = _codexCommand(command);
 
     final hooksFile = File('${codexDir.path}/hooks.json');
+    final configFile = File('${codexDir.path}/config.toml');
+    if (!await privateHookFilesAreSafe(home, [hooksFile, configFile])) return;
     final placements = await _writeHooksJson(hooksFile, tagged);
     await _writeTrust(
-      configFile: File('${codexDir.path}/config.toml'),
-      hooksPath: hooksFile.path,
+      configFile: configFile,
+      // Codex compara a chave do TOML com o caminho absoluto nativo.
+      hooksPath: p.normalize(hooksFile.absolute.path),
       command: tagged,
       placements: placements,
     );
     if (kDebugMode) {
       debugPrint('[codex-hook] entries instalados em ${hooksFile.path}');
     }
+  }
+
+  String _codexCommand(String command) {
+    final tagged = '$command --harness codex';
+    if (!Platform.isWindows || !tagged.startsWith('"')) return tagged;
+
+    final closeQuote = tagged.indexOf('"', 1);
+    if (closeQuote < 0) return tagged;
+    final executable = tagged.substring(1, closeQuote).replaceAll("'", "''");
+    final arguments = tagged
+        .substring(closeQuote + 1)
+        .trim()
+        .replaceAll("'", "''");
+
+    // Windows Codex hook shells do not reliably invoke a quoted program
+    // token. Keep quotes out of the outer command and forward stdin as bytes.
+    final script =
+        '''
+\$p=New-Object System.Diagnostics.ProcessStartInfo
+\$p.FileName='$executable'
+\$p.Arguments='$arguments'
+\$p.UseShellExecute=\$false
+\$p.RedirectStandardInput=\$true
+\$child=[System.Diagnostics.Process]::Start(\$p)
+[Console]::OpenStandardInput().CopyTo(\$child.StandardInput.BaseStream)
+\$child.StandardInput.Close()
+\$child.WaitForExit()
+exit \$child.ExitCode
+''';
+    final utf16le = <int>[
+      for (final codeUnit in script.codeUnits) ...[
+        codeUnit & 0xff,
+        codeUnit >> 8,
+      ],
+    ];
+    return 'powershell.exe -NoProfile -NonInteractive -EncodedCommand '
+        '${base64.encode(utf16le)}';
   }
 
   /// Faz o append idempotente no `hooks.json` e devolve, por evento, o índice do

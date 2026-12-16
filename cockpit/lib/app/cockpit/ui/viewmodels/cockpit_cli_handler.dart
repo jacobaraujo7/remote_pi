@@ -263,6 +263,11 @@ class CockpitCliHandler {
             'invalid data (base64 expected)',
           );
         }
+        if (s.transportDisconnected) {
+          return const CockpitCommandResult.fail(
+            'Terminal is disconnected',
+          );
+        }
         s.insertText(text);
         final source = c.args['sourceTabId'];
         if (source is String && source.isNotEmpty) {

@@ -478,6 +478,47 @@ void main() {
   );
 
   test(
+    'overlapping Claude events share one transcript scan per document',
+    () async {
+      final blocked = Completer<void>();
+      var inFlight = 0;
+      var peak = 0;
+      var completed = 0;
+      final doc = _Document(
+        'scan',
+        readAliases: (terminal) async {
+          inFlight++;
+          if (inFlight > peak) peak = inFlight;
+          await blocked.future;
+          inFlight--;
+          completed++;
+          return {terminal.id};
+        },
+      );
+      addTearDown(doc.dispose);
+      await doc.controller.load();
+      for (final t in doc.mux.sessions.values) {
+        t.applyClaudeStatus(
+          status: TerminalStatus.idle,
+          sessionId: t.id,
+          transcriptPath: '/fixture-${t.id}.jsonl',
+          harness: AgentHarness.claude,
+        );
+      }
+      final attempts = [
+        for (var i = 0; i < 5; i++) doc.context.reconcileIdentities(),
+      ];
+      await pumpEventQueue();
+      blocked.complete();
+      await Future.wait(attempts);
+
+      expect(attempts, everyElement(same(attempts.first)));
+      expect(peak, 1);
+      expect(completed, 2);
+    },
+  );
+
+  test(
     'late transcript reply after SessionEnd cannot recreate an alias or edge',
     () async {
       final reply = Completer<Set<String>>();

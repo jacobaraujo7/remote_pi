@@ -67,7 +67,8 @@ class OrchestrationContext extends ChangeNotifier
   final Set<String> _endedSessions = {};
   final Set<String> _knownTerminals = {};
   final Map<String, int> _activityEpoch = {};
-  final Set<(String, String?, String?)> _aliasReads = {};
+  Completer<void>? _identityScan;
+  bool _identityScanRequested = false;
   final Map<String, DateTime> _lastAliasRead = {};
 
   @override
@@ -315,6 +316,30 @@ class OrchestrationContext extends ChangeNotifier
       : controller.error != null || controller.dirty
       ? Failure(controller.error ?? 'Document has unsaved changes')
       : Success(id);
+
+  Future<void> renameBox(String boxId, String title) async {
+    final name = title.trim();
+    if (_disposed || name.isEmpty) return;
+    await controller.mutate((doc) {
+      if (!doc.boxes.any((box) => box.box.id == boxId)) {
+        throw StateError('Box not found');
+      }
+      return OrchestrationDocument(
+        boxes: [
+          for (final entry in doc.boxes)
+            if (entry.box.id == boxId)
+              OrchestrationBox(
+                box: entry.box.copyWith(title: name),
+                directory: entry.directory,
+              )
+            else
+              entry,
+        ],
+        links: doc.links,
+        extra: doc.extra,
+      );
+    });
+  }
 
   Future<Result<String, String>> configureBox(
     String boxId, {
@@ -631,6 +656,7 @@ class OrchestrationContext extends ChangeNotifier
         _ => TerminalStatus.idle,
       },
       isTurnStart: update.event == 'UserPromptSubmit',
+      event: update.event,
       sessionId: update.sessionId,
       transcriptPath: update.transcriptPath,
       harness: AgentHarness.fromWire(update.harness),
@@ -707,10 +733,41 @@ class OrchestrationContext extends ChangeNotifier
 
   /// Only known own transcripts are eligible. No global transcript discovery or
   /// other app's aliases can resolve an address in this instance.
-  Future<void> reconcileIdentities() async {
+  Future<void> reconcileIdentities() {
     final reader = readAliases;
-    if (_disposed || reader == null) return;
+    if (_disposed || reader == null) return Future<void>.value();
+    if (_identityScan case final running?) {
+      _identityScanRequested = true;
+      return running.future;
+    }
+    final scan = Completer<void>();
+    _identityScan = scan;
+    unawaited(
+      _drainIdentityScans(
+        reader,
+      ).then(scan.complete, onError: scan.completeError),
+    );
+    return scan.future;
+  }
+
+  Future<void> _drainIdentityScans(
+    Future<Set<String>> Function(TerminalSession terminal) reader,
+  ) async {
+    try {
+      do {
+        _identityScanRequested = false;
+        await _readIdentities(reader);
+      } while (!_disposed && _identityScanRequested);
+    } finally {
+      _identityScan = null;
+    }
+  }
+
+  Future<void> _readIdentities(
+    Future<Set<String>> Function(TerminalSession terminal) reader,
+  ) async {
     for (final terminal in terminals.sessions.values.toList()) {
+      if (_disposed) return;
       if (terminal.agentHarness != AgentHarness.claude ||
           terminal.hasExited ||
           _endedSessions.contains(terminal.id) ||
@@ -724,12 +781,10 @@ class OrchestrationContext extends ChangeNotifier
         terminal.transcriptPath,
       );
       final now = DateTime.now();
-      if (_aliasReads.contains(key) ||
-          now.difference(_lastAliasRead[terminal.id] ?? DateTime(1970)) <
-              const Duration(seconds: 5)) {
+      if (now.difference(_lastAliasRead[terminal.id] ?? DateTime(1970)) <
+          const Duration(seconds: 5)) {
         continue;
       }
-      _aliasReads.add(key);
       _lastAliasRead[terminal.id] = now;
       final epoch = _activityEpoch[terminal.id] ?? 0;
       try {
@@ -748,8 +803,6 @@ class OrchestrationContext extends ChangeNotifier
       } catch (_) {
         // Identity remains unresolved; a later event can retry without changing
         // the native session or fabricating a connection.
-      } finally {
-        _aliasReads.remove(key);
       }
     }
   }

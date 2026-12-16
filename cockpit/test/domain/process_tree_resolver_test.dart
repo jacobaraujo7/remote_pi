@@ -110,6 +110,52 @@ void main() {
       expect(result, equals(HarnessKind.pi));
     });
 
+    test(
+      'without foreground evidence a Codex child does not replace Codex',
+      () {
+        const shell = ProcessSnapshot(
+          pid: 10,
+          ppid: 1,
+          executable: 'powershell.exe',
+          argv: [],
+        );
+        const codex = ProcessSnapshot(
+          pid: 11,
+          ppid: 10,
+          executable: 'codex.exe',
+          argv: ['codex.exe'],
+        );
+        const pi = ProcessSnapshot(
+          pid: 12,
+          ppid: 11,
+          executable: 'pi.exe',
+          argv: ['pi.exe'],
+        );
+        const piAfterCodexExits = ProcessSnapshot(
+          pid: 13,
+          ppid: 10,
+          executable: 'pi.exe',
+          argv: ['pi.exe'],
+        );
+        expect(
+          ProcessTreeResolver.resolve(
+            rootPid: shell.pid,
+            snapshots: [shell, codex, pi],
+            preferShellFacingHarness: true,
+          ),
+          HarnessKind.codex,
+        );
+        expect(
+          ProcessTreeResolver.resolve(
+            rootPid: shell.pid,
+            snapshots: [shell, piAfterCodexExits],
+            preferShellFacingHarness: true,
+          ),
+          HarnessKind.pi,
+        );
+      },
+    );
+
     test('when nested harness exits, restores enclosing harness', () {
       // Simulating pi exited, only claude remains
       final snapshots = [

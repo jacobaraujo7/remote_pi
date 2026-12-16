@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cockpit/app/cockpit/domain/contracts/terminal_gateway.dart';
+import 'package:cockpit/app/cockpit/domain/contracts/terminal_status_server.dart';
 import 'package:cockpit/app/core/utils/spawn_directory.dart';
 import 'package:cockpit/app/core/domain/entities/terminal_profile.dart';
 import 'package:cockpit/app/cockpit/ui/session/terminal_session.dart';
@@ -20,6 +22,8 @@ class _NoopGateway implements TerminalGateway {
   int? get wslProcessId => null;
 
   final _out = StreamController<List<int>>();
+  int acknowledgements = 0;
+  void emit(List<int> data) => _out.add(data);
 
   @override
   Stream<List<int>> get output => _out.stream;
@@ -36,18 +40,22 @@ class _NoopGateway implements TerminalGateway {
   @override
   void resize(int rows, int columns) {}
   @override
-  void acknowledgeOutput() {}
+  void acknowledgeOutput() => acknowledgements++;
   @override
   Future<void> kill() async {
     await _out.close();
   }
 }
 
-TerminalSession _session() => TerminalSession(
+TerminalSession _session({
+  _NoopGateway? gateway,
+  Iterable<String> redactSecrets = const [],
+}) => TerminalSession(
   id: 't1',
   projectId: 'p1',
   workingDirectory: '/tmp',
-  gateway: _NoopGateway(),
+  gateway: gateway ?? _NoopGateway(),
+  redactSecrets: redactSecrets,
   profile: const TerminalProfile(
     id: 'login-shell',
     label: 'sh (login)',
@@ -57,6 +65,77 @@ TerminalSession _session() => TerminalSession(
 );
 
 void main() {
+  test(
+    'Codex role delivery requires a session start from the running CLI',
+    () async {
+      final session = _session()..claudeSessionId = 'saved-conversation';
+      addTearDown(session.dispose);
+      expect(session.hasLiveCodexSession, isFalse);
+      session.applyClaudeStatus(
+        status: TerminalStatus.idle,
+        event: 'SessionStart',
+        sessionId: 'saved-conversation',
+        harness: AgentHarness.codex,
+      );
+      expect(session.hasLiveCodexSession, isTrue);
+      session.applyClaudeStatus(
+        status: TerminalStatus.idle,
+        event: 'SessionEnd',
+        sessionId: 'saved-conversation',
+        harness: AgentHarness.codex,
+      );
+      expect(session.hasLiveCodexSession, isFalse);
+    },
+  );
+
+  group('TerminalSession — output acknowledgements', () {
+    for (final fixture in [
+      (
+        name: 'incomplete UTF-8',
+        prefix: [0xe2],
+        suffix: [0x82, 0xac],
+        secrets: const <String>[],
+        expected: '€',
+      ),
+      (
+        name: 'withheld redaction prefix',
+        prefix: utf8.encode('synthetic'),
+        suffix: utf8.encode('_value'),
+        secrets: const ['synthetic_value'],
+        expected: '***',
+      ),
+    ]) {
+      test('acknowledges a chunk with ${fixture.name}', () async {
+        final gateway = _NoopGateway();
+        final session = _session(
+          gateway: gateway,
+          redactSecrets: fixture.secrets,
+        );
+        try {
+          gateway.emit(fixture.prefix);
+          await Future<void>.delayed(Duration.zero);
+
+          // The native gateway can deliver the second chunk only after this ack.
+          expect(gateway.acknowledgements, 1);
+          expect(session.terminal.plainText(), isEmpty);
+
+          gateway.emit(fixture.suffix);
+          for (
+            var attempt = 0;
+            attempt < 20 && session.terminal.plainText().isEmpty;
+            attempt++
+          ) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+          expect(gateway.acknowledgements, 2);
+          expect(session.terminal.plainText(), fixture.expected);
+        } finally {
+          await session.dispose();
+        }
+      });
+    }
+  });
+
   group('TerminalSession — status de turno (spinner)', () {
     test('working → idle: spinner liga e desliga', () async {
       final s = _session();

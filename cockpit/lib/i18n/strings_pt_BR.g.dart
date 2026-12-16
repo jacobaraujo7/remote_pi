@@ -292,6 +292,10 @@ class _Translations$workspaceView$pt_BR extends Translations$workspaceView$en {
 	@override String get save => 'Salvar';
 	@override String get saved => 'Configuração salva';
 	@override String get startCli => 'Iniciar CLI';
+	@override String get cliLaunchQueued => 'Na fila para iniciar';
+	@override String get cliLaunchAlreadyQueued => 'Já há uma partida do CLI na fila para este terminal.';
+	@override String get cliLaunchChanged => 'O terminal mudou antes da partida do CLI.';
+	@override String get cliLaunchMemoryPressure => 'A memória do Windows está sob pressão. Tente iniciar o CLI quando houver memória disponível.';
 	@override String get compact => 'Compactar contexto';
 	@override String get handoff => 'Preparar handoff';
 	@override String get handoffTitle => 'Resumo de handoff';
@@ -1242,6 +1246,10 @@ class _Translations$cockpit$projectsRail$pt_BR extends Translations$cockpit$proj
 	@override String get push => 'Push';
 	@override String get switchBranch => 'Trocar branch…';
 	@override String get createWorktree => 'Criar worktree';
+	@override String terminalCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n,
+		one: '1 terminal aberto',
+		other: '${n} terminais abertos',
+	);
 	@override String worktreeCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n,
 		one: '1 worktree',
 		other: '${n} worktrees',
@@ -2953,6 +2961,7 @@ extension on TranslationsPtBr {
 			'cockpit.projectsRail.push' => 'Push',
 			'cockpit.projectsRail.switchBranch' => 'Trocar branch…',
 			'cockpit.projectsRail.createWorktree' => 'Criar worktree',
+			'cockpit.projectsRail.terminalCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n, one: '1 terminal aberto', other: '${n} terminais abertos', ),
 			'cockpit.projectsRail.worktreeCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n, one: '1 worktree', other: '${n} worktrees', ), 
 			'cockpit.projectsRail.expandWorktrees' => 'Expandir worktrees',
 			'cockpit.projectsRail.collapseWorktrees' => 'Recolher worktrees',
@@ -3368,9 +3377,9 @@ extension on TranslationsPtBr {
 			'settings.page.terminal.engineDesc' => 'Usado por novas abas de terminal e buffers de saída de tasks. Abas abertas mantêm o motor atual.',
 			'settings.page.terminal.shellTitle' => 'Shell',
 			'settings.page.terminal.shellDesc' => 'Qual shell novas abas de terminal abrem. A seta ao lado do + ainda abre qualquer outro, só para aquela aba.',
-			'settings.page.terminal.noWslMessage' => 'Nenhuma distro WSL encontrada. Instale uma (wsl.exe --install) e reinicie o Cockpit para vê-la listada aqui.',
 			_ => null,
 		} ?? switch (path) {
+			'settings.page.terminal.noWslMessage' => 'Nenhuma distro WSL encontrada. Instale uma (wsl.exe --install) e reinicie o Cockpit para vê-la listada aqui.',
 			'settings.page.terminal.sectionBehavior' => 'Comportamento',
 			'settings.page.terminal.closeOnExitTitle' => 'Fechar a aba quando o shell encerrar',
 			'settings.page.terminal.closeOnExitDesc' => 'Quando um shell termina sozinho (exit, Ctrl-D), fecha a aba em vez de deixar um terminal morto.',
@@ -3628,6 +3637,10 @@ extension on TranslationsPtBr {
 			'workspaceView.save' => 'Salvar',
 			'workspaceView.saved' => 'Configuração salva',
 			'workspaceView.startCli' => 'Iniciar CLI',
+			'workspaceView.cliLaunchQueued' => 'Na fila para iniciar',
+			'workspaceView.cliLaunchAlreadyQueued' => 'Já há uma partida do CLI na fila para este terminal.',
+			'workspaceView.cliLaunchChanged' => 'O terminal mudou antes da partida do CLI.',
+			'workspaceView.cliLaunchMemoryPressure' => 'A memória do Windows está sob pressão. Tente iniciar o CLI quando houver memória disponível.',
 			'workspaceView.compact' => 'Compactar contexto',
 			'workspaceView.handoff' => 'Preparar handoff',
 			'workspaceView.handoffTitle' => 'Resumo de handoff',

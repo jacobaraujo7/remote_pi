@@ -57,19 +57,18 @@ OrchestrationSession _app(
   ),
 );
 
-TerminalSession _terminal(OrchestrationSession owner, _Gateway gateway) =>
-    TerminalSession(
-      id: '${owner.id}-terminal',
-      owner: owner.terminals.owner,
-      projectId: owner.projectId,
-      workingDirectory: '/worktree',
-      gateway: gateway,
-      profile: const TerminalProfile(
-        id: 'shell',
-        label: 'Shell',
-        executable: 'sh',
-      ),
-    );
+TerminalSession _terminal(
+  OrchestrationSession owner,
+  _Gateway gateway, {
+  String suffix = 'terminal',
+}) => TerminalSession(
+  id: '${owner.id}-$suffix',
+  owner: owner.terminals.owner,
+  projectId: owner.projectId,
+  workingDirectory: '/worktree',
+  gateway: gateway,
+  profile: const TerminalProfile(id: 'shell', label: 'Shell', executable: 'sh'),
+);
 
 OrchestrationFilePresentation _document(String path, String terminal) =>
     OrchestrationFilePresentation(
@@ -86,6 +85,28 @@ OrchestrationFilePresentation _document(String path, String terminal) =>
     );
 
 void main() {
+  test('an unread owned terminal is visible on its outer ORC tab', () async {
+    final app = _app('unread');
+    final other = _app('other');
+    addTearDown(app.dispose);
+    addTearDown(other.dispose);
+    final terminal = _terminal(app, _Gateway());
+    app.terminals.attach(terminal);
+    var tabNotifications = 0;
+    app.addListener(() => tabNotifications++);
+
+    app.terminals.turnFinished(terminal);
+    expect(app.hasUnreadTerminals, isTrue);
+    expect(other.hasUnreadTerminals, isFalse);
+    expect(tabNotifications, 1);
+
+    app.terminals.turnFinished(terminal);
+    expect(tabNotifications, 1);
+    app.setPresentationActive(true);
+    expect(app.hasUnreadTerminals, isFalse);
+    expect(tabNotifications, 2);
+  });
+
   test('newer file open wins over a late earlier callback', () async {
     final old = Completer<Result<OrchestrationFilePresentation, String>>();
     final app = _app(
@@ -236,6 +257,84 @@ void main() {
       expect(gateway.stopped, 2);
     },
   );
+  test(
+    'an owned close failure does not skip other terminals in the ORC',
+    () async {
+      final app = _app('retry');
+      final other = _app('unrelated');
+      final blocked = _Gateway()..fail = true;
+      final healthy = _Gateway();
+      final unrelated = _Gateway();
+      final first = _terminal(app, blocked, suffix: 'blocked');
+      app.terminals.attach(first);
+      app.terminals.attach(_terminal(app, healthy, suffix: 'healthy'));
+      other.terminals.attach(_terminal(other, unrelated));
+      addTearDown(() async {
+        blocked.fail = false;
+        await app.dispose();
+        await other.dispose();
+      });
+
+      expect(await app.prepareClose(), isA<Failure<String, String>>());
+      expect(app.closing, isFalse);
+      expect(app.terminals.session(first.id), same(first));
+      expect(healthy.stopped, 1);
+      expect(unrelated.stopped, 0);
+
+      blocked.fail = false;
+      expect(await app.prepareClose(), isA<Success<String, String>>());
+      expect(blocked.stopped, 2);
+      expect(healthy.stopped, 1);
+      expect(unrelated.stopped, 0);
+    },
+  );
+
+  test(
+    'closing with ten working agents retries only the terminal that failed',
+    () async {
+      final target = _app('ten-working');
+      final control = _app('control');
+      final controlGateway = _Gateway();
+      control.terminals.attach(_terminal(control, controlGateway));
+      final gateways = List.generate(10, (_) => _Gateway());
+      final sessions = [
+        for (var i = 0; i < gateways.length; i++)
+          _terminal(target, gateways[i], suffix: 'agent-$i'),
+      ];
+      final unreachable = gateways[3]..fail = true;
+      addTearDown(() async {
+        unreachable.fail = false;
+        await target.dispose();
+        await control.dispose();
+      });
+      for (final session in sessions) {
+        target.terminals.attach(session);
+        session.applyClaudeStatus(
+          status: TerminalStatus.working,
+          isTurnStart: true,
+        );
+      }
+      expect(sessions.where((session) => session.isWorking), hasLength(10));
+
+      expect(await target.prepareClose(), isA<Failure<String, String>>());
+      expect(gateways.map((gateway) => gateway.stopped), everyElement(1));
+      expect(controlGateway.stopped, 0);
+      expect(target.closing, isFalse);
+
+      unreachable.fail = false;
+      expect(await target.prepareClose(), isA<Success<String, String>>());
+      expect(unreachable.stopped, 2);
+      expect(
+        gateways
+            .where((gateway) => !identical(gateway, unreachable))
+            .map((gateway) => gateway.stopped),
+        everyElement(1),
+      );
+      await target.dispose();
+      expect(controlGateway.stopped, 0);
+    },
+  );
+
   test(
     'renaming the document preserves owner, terminal bindings and context identity',
     () async {

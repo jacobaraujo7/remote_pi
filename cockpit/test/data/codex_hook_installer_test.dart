@@ -42,7 +42,13 @@ void main() {
   }
 
   String trustHeader(String label) {
-    final key = '${codex.path}/hooks.json:$label';
+    // Codex discovers hooks using a native absolute path on every platform.
+    final hooksPath = [
+      home.path,
+      '.codex',
+      'hooks.json',
+    ].join(Platform.pathSeparator);
+    final key = '$hooksPath:$label';
     return '[hooks.state."${key.replaceAll('\\', '\\\\')}"]';
   }
 
@@ -146,6 +152,42 @@ void main() {
       final handler = (stop['hooks'] as List).first as Map;
       expect(handler['command'], '/bin/cockpit hook --harness codex');
     });
+
+    test('encodes quoted Windows paths and trusts the final command', () async {
+      const path = "C:/Profiles/Thiago's Pilot/cockpit.exe";
+      const command = '"$path" hook';
+      const installer = _FakeInstaller(command);
+      await installer.writeConfig(home: home.path, command: command);
+
+      final stop = ((readHooks()['hooks'] as Map)['Stop'] as List).first as Map;
+      final handler = (stop['hooks'] as List).first as Map;
+      final generated = handler['command'] as String;
+      final words = generated.split(' ');
+      expect(words.take(4), [
+        'powershell.exe',
+        '-NoProfile',
+        '-NonInteractive',
+        '-EncodedCommand',
+      ]);
+      final encoded = base64Decode(words.last);
+      final script = String.fromCharCodes([
+        for (var i = 0; i < encoded.length; i += 2)
+          encoded[i] | (encoded[i + 1] << 8),
+      ]);
+      expect(script, contains("Thiago''s Pilot/cockpit.exe"));
+      expect(script, contains('hook --harness codex'));
+      expect(script, contains('OpenStandardInput().CopyTo'));
+      expect(
+        readConfig(),
+        contains(
+          installer.trustHash(
+            eventLabel: 'stop',
+            command: generated,
+            timeoutSec: 600,
+          ),
+        ),
+      );
+    }, skip: !Platform.isWindows);
 
     test('re-rodar não duplica entries nem blocos de trust', () async {
       const installer = _FakeInstaller('/bin/cockpit hook');

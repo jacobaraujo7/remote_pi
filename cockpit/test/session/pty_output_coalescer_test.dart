@@ -167,6 +167,8 @@ void main() {
     expect(acks, 1);
     coalescer.add('efgh');
     expect(coalescer.ackPaused, isTrue);
+    coalescer.add('');
+    expect(coalescer.pendingLength, 8);
     expect(acks, 1);
 
     frames.run();

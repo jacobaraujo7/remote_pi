@@ -17,6 +17,7 @@ import 'package:cockpit/app/core/data/repositories/json_settings_store.dart';
 import 'package:cockpit/app/core/utils/platform_kind.dart';
 import 'package:cockpit/app/core/data/setup/hive_migration.dart';
 import 'package:cockpit/app/core/data/setup/local_network_permission.dart';
+import 'package:cockpit/app/core/data/setup/remote_pi_resolver.dart';
 import 'package:cockpit/app/core/data/setup/json_state_store.dart';
 import 'package:cockpit/app/cockpit/ui/document/open_files_channel.dart';
 import 'package:cockpit/app/core/data/setup/storage_location.dart';
@@ -204,15 +205,20 @@ class _CockpitBootstrapperState extends State<CockpitBootstrapper> {
         // config.toml). Não-fatal e independentes. Desktop-only (mobile não tem
         // ~/.claude nem ~/.codex, plano 59).
         if (!isMobilePlatform) {
-          for (final installer in const <HookInstaller>[
-            ClaudeHookInstallerImpl(),
-            CodexHookInstallerImpl(),
-          ]) {
-            unawaited(
+          final hookInstallations = Future.wait([
+            for (final installer in const <HookInstaller>[
+              ClaudeHookInstallerImpl(),
+              CodexHookInstallerImpl(),
+            ])
               installer.ensureInstalled().then((r) {
                 r.fold((_) {}, (e) => debugPrint('[hook] install falhou: $e'));
               }),
-            );
+          ]);
+          if (cockpitPrivateAgentHome() != null) {
+            // Resumed agents load their private hooks when their CLI starts.
+            await hookInstallations;
+          } else {
+            unawaited(hookInstallations);
           }
         }
 
