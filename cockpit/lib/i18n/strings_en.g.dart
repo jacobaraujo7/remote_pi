@@ -646,8 +646,20 @@ class Translations$orchestration$en {
 	/// en: 'Remove from ORC'
 	String get removeBox => 'Remove from ORC';
 
-	/// en: 'Widen the ORC panel to put the terminal on the right'
-	String get terminalLayoutNarrow => 'Widen the ORC panel to put the terminal on the right';
+	/// en: 'Console position'
+	String get terminalLayout => 'Console position';
+
+	/// en: 'Widen the ORC panel to use a side position'
+	String get terminalLayoutNarrow => 'Widen the ORC panel to use a side position';
+
+	/// en: 'Left'
+	String get terminalLeft => 'Left';
+
+	/// en: 'Right'
+	String get terminalRight => 'Right';
+
+	/// en: 'Below'
+	String get terminalBelow => 'Below';
 
 	/// en: 'Keep terminal and restore definition'
 	String get restoreDefinition => 'Keep terminal and restore definition';
@@ -6394,7 +6406,11 @@ extension on Translations {
 			'orchestration.removed' => 'A definition was removed from the file. Close its terminal?',
 			'orchestration.closeTerminal' => 'Close terminal',
 			'orchestration.removeBox' => 'Remove from ORC',
-			'orchestration.terminalLayoutNarrow' => 'Widen the ORC panel to put the terminal on the right',
+			'orchestration.terminalLayout' => 'Console position',
+			'orchestration.terminalLayoutNarrow' => 'Widen the ORC panel to use a side position',
+			'orchestration.terminalLeft' => 'Left',
+			'orchestration.terminalRight' => 'Right',
+			'orchestration.terminalBelow' => 'Below',
 			'orchestration.restoreDefinition' => 'Keep terminal and restore definition',
 			'orchestration.directory' => 'Directory relative to worktree',
 			'orchestration.openTerminal' => 'Go to terminal',

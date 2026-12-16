@@ -41,3 +41,9 @@ O rodapé só renderizava o botão no Grafo e removia o controle em painéis com
 A análise estática do diff passou. Os 160 testes de ORC, ciclo de vida, lançamento de CLI e isolamento passaram no Windows em background, com xterm e Ghostty. O Ghostty veio do cache da mesma dependência usada na branch. Os testes incluíram as duas orientações, painel estreito e recuperação da largura. O PR segue em draft e a inspeção do diff foi local.
 
 O próximo passo é conferir o CI do novo head em Windows e macOS e validar o botão no instalador do Cockpit. Codex registra a pendência de compatibilidade de Start CLI com shells remotos. O perfil remoto omite o executável do shell e o formatador usa sintaxe POSIX nesses casos, embora tenha tratamento separado quando identifica Fish. Falta cobrir um host cujo login shell seja Fish ou outro shell incompatível com sintaxe POSIX. [PR #364](https://github.com/jacobaraujo7/remote_pi/pull/364) · [PR #362](https://github.com/jacobaraujo7/remote_pi/pull/362)
+
+## Três posições do console
+
+Thiago aprovou oferecer Esquerda, Direita e Embaixo no menu do rodapé do #364. A posição é salva por modo e as preferências antigas são migradas. Em painéis estreitos, as duas opções laterais ficam desativadas e o console usa toda a largura abaixo da visualização. Ao voltar para um painel largo, o ORC recupera a preferência salva.
+
+Codex verificou as três posições, a direção do divisor, a restauração e a identidade da sessão. Passaram 53 testes focados no Windows, incluindo xterm e Ghostty. O destino segue `main`. O aceite visual será feito por Thiago em um piloto isolado. [PR #364](https://github.com/jacobaraujo7/remote_pi/pull/364)

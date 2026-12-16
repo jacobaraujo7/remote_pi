@@ -421,86 +421,132 @@ void main() {
     );
   }
 
-  testWidgets('list puts the terminal on the right and saves divider width', (
-    tester,
-  ) async {
-    final fixture = _Fixture('position', TerminalEngine.xterm);
-    addTearDown(fixture.app.dispose);
-    await fixture.app.controller.load();
-    final originalDocument = fixture.disk;
-    await tester.pumpWidget(
-      _keyboardHost(
-        OrchestrationView(
-          session: fixture.app,
-          active: true,
-          processMetrics: _UnusedMetrics(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final row = find.byKey(const ValueKey('box-row-one'));
-    final empty = find.text(t.workspaceView.selectBox);
-    expect(tester.getRect(empty).left, greaterThan(tester.getRect(row).right));
-    await tester.tap(find.text('position-one'));
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pumpAndSettle();
-
-    final terminal = find.byType(TerminalSessionView);
-    final originalView = tester.element(terminal);
-    final area = find.byType(OrchestrationDocumentArea);
-    final beside = tester.getRect(area);
-    expect(beside.left, greaterThanOrEqualTo(tester.getRect(row).right));
-    final divider = find.byWidgetPredicate(
-      (widget) => widget is PaneDivider && widget.dir == SplitDir.vertical,
-    );
-    await tester.drag(divider, const Offset(-60, 0));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(area).width, greaterThan(beside.width));
-    expect(tester.element(terminal), same(originalView));
-    expect(
-      OrchestrationPresentation.fromJson(
-        fixture.app.context.presentation.toJson(),
-      ).sideTerminalFraction,
-      greaterThan(.6),
-    );
-    expect(fixture.disk, originalDocument);
-    await tester.drag(divider, const Offset(300, 0));
-    await tester.pumpAndSettle();
-    final minimum = tester.getSize(area).width;
-    await tester.drag(divider, const Offset(-36, 0));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(area).width, greaterThan(minimum));
-    final control = find.byKey(
-      const ValueKey('orchestration-terminal-position'),
-    );
-    expect(tester.widget<IconButton>(control).onPressed, isNotNull);
-    await tester.tap(control);
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(area).dy, greaterThan(beside.top));
-    expect(tester.element(terminal), same(originalView));
-    expect(
-      OrchestrationPresentation.fromJson(
-        fixture.app.context.presentation.toJson(),
-      ).terminalBesideList,
-      isFalse,
-    );
-    await tester.tap(control);
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(area).dx, greaterThanOrEqualTo(beside.left - 60));
-    expect(tester.element(terminal), same(originalView));
-    await tester.tap(find.text(t.workspaceView.graph).last);
-    await tester.pumpAndSettle();
-    expect(tester.element(terminal), same(originalView));
-    expect(tester.getTopLeft(area).dy, greaterThan(beside.top));
-    await tester.tap(control);
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(area).dx, greaterThan(0));
-    expect(tester.element(terminal), same(originalView));
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-    unawaited(fixture.app.dispose());
+  test('saved ORC layout booleans migrate to right or below', () {
+    final restored = OrchestrationPresentation.fromJson({
+      'terminalBesideList': false,
+      'terminalBesideOverview': true,
+    });
+    expect(restored.listTerminalPosition, OrchestrationTerminalPosition.below);
+    expect(restored.graphTerminalPosition, OrchestrationTerminalPosition.right);
   });
+
+  testWidgets(
+    'ORC offers three positions and preserves the selected terminal',
+    (tester) async {
+      final fixture = _Fixture('position', TerminalEngine.xterm);
+      addTearDown(fixture.app.dispose);
+      await fixture.app.controller.load();
+      final originalDocument = fixture.disk;
+      await tester.pumpWidget(
+        _keyboardHost(
+          OrchestrationView(
+            session: fixture.app,
+            active: true,
+            processMetrics: _UnusedMetrics(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final row = find.byKey(const ValueKey('box-row-one'));
+      final empty = find.text(t.workspaceView.selectBox);
+      expect(
+        tester.getRect(empty).left,
+        greaterThan(tester.getRect(row).right),
+      );
+      await tester.tap(find.text('position-one'));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      final terminal = find.byType(TerminalSessionView);
+      final originalView = tester.element(terminal);
+      final area = find.byType(OrchestrationDocumentArea);
+      final beside = tester.getRect(area);
+      expect(beside.left, greaterThanOrEqualTo(tester.getRect(row).right));
+      final divider = find.byWidgetPredicate(
+        (widget) => widget is PaneDivider && widget.dir == SplitDir.vertical,
+      );
+      await tester.drag(divider, const Offset(-60, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(area).width, greaterThan(beside.width));
+      expect(tester.element(terminal), same(originalView));
+      expect(
+        OrchestrationPresentation.fromJson(
+          fixture.app.context.presentation.toJson(),
+        ).sideTerminalFraction,
+        greaterThan(.6),
+      );
+      expect(fixture.disk, originalDocument);
+      await tester.drag(divider, const Offset(300, 0));
+      await tester.pumpAndSettle();
+      final minimum = tester.getSize(area).width;
+      await tester.drag(divider, const Offset(-36, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(area).width, greaterThan(minimum));
+      final control = find.byKey(
+        const ValueKey('orchestration-terminal-position'),
+      );
+      Future<void> choose(String label) async {
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+        expect(find.text(t.orchestration.terminalLeft), findsOneWidget);
+        expect(find.text(t.orchestration.terminalRight), findsOneWidget);
+        expect(find.text(t.orchestration.terminalBelow), findsOneWidget);
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await choose(t.orchestration.terminalLeft);
+      expect(
+        tester.getRect(area).right,
+        lessThanOrEqualTo(tester.getRect(row).left),
+      );
+      expect(tester.element(terminal), same(originalView));
+      final leftWidth = tester.getSize(area).width;
+      await tester.drag(divider, const Offset(36, 0));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(area).width, greaterThan(leftWidth));
+
+      await choose(t.orchestration.terminalBelow);
+      expect(tester.getTopLeft(area).dy, greaterThan(beside.top));
+      expect(tester.element(terminal), same(originalView));
+      expect(
+        OrchestrationPresentation.fromJson(
+          fixture.app.context.presentation.toJson(),
+        ).listTerminalPosition,
+        OrchestrationTerminalPosition.below,
+      );
+      await choose(t.orchestration.terminalRight);
+      expect(
+        tester.getRect(area).left,
+        greaterThanOrEqualTo(tester.getRect(row).right),
+      );
+      expect(tester.element(terminal), same(originalView));
+      await tester.tap(find.text(t.workspaceView.graph).last);
+      await tester.pumpAndSettle();
+      expect(tester.element(terminal), same(originalView));
+      expect(tester.getTopLeft(area).dy, greaterThan(beside.top));
+      await choose(t.orchestration.terminalLeft);
+      expect(tester.getRect(area).left, 0);
+      expect(tester.getSize(area).width, lessThan(800));
+      final restored = OrchestrationPresentation.fromJson(
+        fixture.app.context.presentation.toJson(),
+      );
+      expect(
+        restored.listTerminalPosition,
+        OrchestrationTerminalPosition.right,
+      );
+      expect(
+        restored.graphTerminalPosition,
+        OrchestrationTerminalPosition.left,
+      );
+      expect(fixture.disk, originalDocument);
+      expect(tester.element(terminal), same(originalView));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      unawaited(fixture.app.dispose());
+    },
+  );
 
   for (final engine in TerminalEngine.values) {
     testWidgets(
@@ -537,7 +583,19 @@ void main() {
         final control = find.byKey(
           const ValueKey('orchestration-terminal-position'),
         );
-        expect(tester.widget<IconButton>(control).onPressed, isNull);
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+        MenuButton item(String label) => tester.widget(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(MenuButton),
+          ),
+        );
+        expect(item(t.orchestration.terminalLeft).enabled, isFalse);
+        expect(item(t.orchestration.terminalRight).enabled, isFalse);
+        expect(item(t.orchestration.terminalBelow).enabled, isTrue);
+        await tester.tapAt(const Offset(100, 120));
+        await tester.pumpAndSettle();
         expect(tester.getSize(area).width, 480);
         expect(
           tester.getRect(area).top,
@@ -549,7 +607,7 @@ void main() {
         fixture.app.context.setWorkspaceView(OrchestrationViewMode.graph);
         fixture.app.context.updatePresentation(
           fixture.app.context.presentation.copyWith(
-            terminalBesideOverview: true,
+            graphTerminalPosition: OrchestrationTerminalPosition.left,
           ),
         );
         await tester.pumpAndSettle();

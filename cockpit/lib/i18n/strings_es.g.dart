@@ -355,7 +355,11 @@ class _Translations$orchestration$es extends Translations$orchestration$en {
 	@override String get removed => 'A definition was removed from the file. Close its terminal?';
 	@override String get closeTerminal => 'Close terminal';
 	@override String get removeBox => 'Quitar del ORC';
-	@override String get terminalLayoutNarrow => 'Amplía el panel del ORC para colocar el terminal a la derecha';
+	@override String get terminalLayout => 'Posición de la consola';
+	@override String get terminalLayoutNarrow => 'Amplía el panel del ORC para usar una posición lateral';
+	@override String get terminalLeft => 'Izquierda';
+	@override String get terminalRight => 'Derecha';
+	@override String get terminalBelow => 'Abajo';
 	@override String get restoreDefinition => 'Keep terminal and restore definition';
 	@override String get directory => 'Directory relative to worktree';
 	@override String get openTerminal => 'Go to terminal';
@@ -3676,7 +3680,11 @@ extension on TranslationsEs {
 			'orchestration.removed' => 'A definition was removed from the file. Close its terminal?',
 			'orchestration.closeTerminal' => 'Close terminal',
 			'orchestration.removeBox' => 'Quitar del ORC',
-			'orchestration.terminalLayoutNarrow' => 'Amplía el panel del ORC para colocar el terminal a la derecha',
+			'orchestration.terminalLayout' => 'Posición de la consola',
+			'orchestration.terminalLayoutNarrow' => 'Amplía el panel del ORC para usar una posición lateral',
+			'orchestration.terminalLeft' => 'Izquierda',
+			'orchestration.terminalRight' => 'Derecha',
+			'orchestration.terminalBelow' => 'Abajo',
 			'orchestration.restoreDefinition' => 'Keep terminal and restore definition',
 			'orchestration.directory' => 'Directory relative to worktree',
 			'orchestration.openTerminal' => 'Go to terminal',

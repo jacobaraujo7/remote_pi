@@ -1,5 +1,7 @@
 enum OrchestrationViewMode { boxes, graph }
 
+enum OrchestrationTerminalPosition { left, right, below }
+
 /// Local presentation of one dockable document; never changes the outer dock.
 class OrchestrationPresentation {
   const OrchestrationPresentation({
@@ -10,8 +12,8 @@ class OrchestrationPresentation {
     this.inspectorWidth = 340,
     this.boxesTerminalFraction = .6,
     this.graphTerminalFraction = .35,
-    this.terminalBesideOverview = false,
-    this.terminalBesideList = true,
+    this.graphTerminalPosition = OrchestrationTerminalPosition.below,
+    this.listTerminalPosition = OrchestrationTerminalPosition.right,
     this.sideTerminalFraction = .6,
   });
   final OrchestrationViewMode mode;
@@ -21,11 +23,12 @@ class OrchestrationPresentation {
   final double inspectorWidth;
   final double boxesTerminalFraction;
   final double graphTerminalFraction;
-  final bool terminalBesideOverview;
-  final bool terminalBesideList;
-  bool get prefersSideTerminal => mode == OrchestrationViewMode.boxes
-      ? terminalBesideList
-      : terminalBesideOverview;
+  final OrchestrationTerminalPosition graphTerminalPosition;
+  final OrchestrationTerminalPosition listTerminalPosition;
+  OrchestrationTerminalPosition get terminalPosition =>
+      mode == OrchestrationViewMode.boxes
+      ? listTerminalPosition
+      : graphTerminalPosition;
   final double sideTerminalFraction;
   double get terminalFraction => mode == OrchestrationViewMode.boxes
       ? boxesTerminalFraction
@@ -42,8 +45,8 @@ class OrchestrationPresentation {
     double? inspectorWidth,
     double? boxesTerminalFraction,
     double? graphTerminalFraction,
-    bool? terminalBesideOverview,
-    bool? terminalBesideList,
+    OrchestrationTerminalPosition? graphTerminalPosition,
+    OrchestrationTerminalPosition? listTerminalPosition,
     double? sideTerminalFraction,
   }) => OrchestrationPresentation(
     mode: mode ?? this.mode,
@@ -53,9 +56,8 @@ class OrchestrationPresentation {
     inspectorWidth: inspectorWidth ?? this.inspectorWidth,
     boxesTerminalFraction: boxesTerminalFraction ?? this.boxesTerminalFraction,
     graphTerminalFraction: graphTerminalFraction ?? this.graphTerminalFraction,
-    terminalBesideOverview:
-        terminalBesideOverview ?? this.terminalBesideOverview,
-    terminalBesideList: terminalBesideList ?? this.terminalBesideList,
+    graphTerminalPosition: graphTerminalPosition ?? this.graphTerminalPosition,
+    listTerminalPosition: listTerminalPosition ?? this.listTerminalPosition,
     sideTerminalFraction: sideTerminalFraction ?? this.sideTerminalFraction,
   );
   Map<String, Object?> toJson() => {
@@ -66,8 +68,8 @@ class OrchestrationPresentation {
     'inspectorWidth': inspectorWidth,
     'boxesTerminalFraction': boxesTerminalFraction,
     'graphTerminalFraction': graphTerminalFraction,
-    'terminalBesideOverview': terminalBesideOverview,
-    'terminalBesideList': terminalBesideList,
+    'graphTerminalPosition': graphTerminalPosition.name,
+    'listTerminalPosition': listTerminalPosition.name,
     'sideTerminalFraction': sideTerminalFraction,
   };
   factory OrchestrationPresentation.fromJson(Object? raw) {
@@ -79,6 +81,14 @@ class OrchestrationPresentation {
           ? value.toDouble().clamp(.15, .85)
           : fallback;
     }
+
+    OrchestrationTerminalPosition position(String key, bool legacyBeside) =>
+        OrchestrationTerminalPosition.values
+            .where((position) => position.name == raw[key])
+            .firstOrNull ??
+        (legacyBeside
+            ? OrchestrationTerminalPosition.right
+            : OrchestrationTerminalPosition.below);
 
     return OrchestrationPresentation(
       mode: raw['mode'] == 'graph'
@@ -95,8 +105,14 @@ class OrchestrationPresentation {
       inspectorOpen: raw['inspectorOpen'] == true,
       boxesTerminalFraction: fraction('boxesTerminalFraction', .6),
       graphTerminalFraction: fraction('graphTerminalFraction', .35),
-      terminalBesideOverview: raw['terminalBesideOverview'] == true,
-      terminalBesideList: raw['terminalBesideList'] != false,
+      graphTerminalPosition: position(
+        'graphTerminalPosition',
+        raw['terminalBesideOverview'] == true,
+      ),
+      listTerminalPosition: position(
+        'listTerminalPosition',
+        raw['terminalBesideList'] != false,
+      ),
       sideTerminalFraction: fraction('sideTerminalFraction', .6),
       inspectorWidth: width is num && width.isFinite
           ? width.toDouble().clamp(280, 520)
