@@ -228,6 +228,7 @@ const {
   _getActivePeerCountForTest,
   _checkSelfRevokeForTest,
   _restartSupervisorCommand,
+  _getDisposedForTest,
   _setDisposedForTest,
   _resetAutoInitedForTest,
   _setAutoInitedForTest,
@@ -5119,6 +5120,108 @@ describe("relay reconnect", () => {
       expect(relayInstances).toHaveLength(1);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  test("/remote-pi repairs a dropped relay immediately instead of waiting out the backoff", async () => {
+    vi.useFakeTimers();
+    const cwd = `/tmp/remote-pi-root-repair-${process.pid}-${Date.now()}`;
+    try {
+      process.env["REMOTE_PI_DIRECT_CONFIG"] = JSON.stringify({
+        agent_name: "repair-agent",
+        auto_start_relay: true,
+      });
+      captureHandler("remote-pi");
+      await _connectForTest(makeMockCtx(cwd));
+      expect(relayInstances).toHaveLength(1);
+
+      relayInstances[0]!.emit("close");
+      // `started` with no socket: recovery belongs to the backoff timer.
+      expect(_hasPendingReconnect()).toBe(true);
+      expect(_getState()).toBe("started");
+
+      // No timer advance: the command itself must act, or a dead/stalled
+      // reconnect loop leaves the process unreachable until a Pi restart.
+      const ctx = makeMockCtx(cwd);
+      await captureHandler("remote-pi")("", ctx);
+
+      expect(relayInstances).toHaveLength(2);
+      expect(_hasPendingReconnect()).toBe(false);
+      expect(_getState()).toBe("started");
+      expect(ctx.ui.notify.mock.calls.map(([message]) => String(message))).toContainEqual(
+        expect.stringContaining("Retrying relay"),
+      );
+    } finally {
+      delete process.env["REMOTE_PI_DIRECT_CONFIG"];
+      await captureHandler("remote-pi stop")("", makeMockCtx(cwd));
+      _resetCwdLockForTest();
+      vi.useRealTimers();
+    }
+  });
+
+  test("/remote-pi status reports 'reconnecting' (not a green relay) while no socket is up", async () => {
+    const cwd = `/tmp/remote-pi-status-reconnect-${process.pid}-${Date.now()}`;
+    try {
+      captureHandler("remote-pi");
+      await _connectForTest(makeMockCtx(cwd));
+      relayInstances[0]!.emit("close");
+
+      const ctx = makeMockCtx(cwd);
+      captureHandler("remote-pi status")("", ctx);
+      const status = String(ctx.ui.notify.mock.calls[0]?.[0]);
+      expect(status).toContain("reconnecting");
+      expect(status).not.toContain("waiting for an app to connect");
+    } finally {
+      await captureHandler("remote-pi stop")("", makeMockCtx(cwd));
+      _resetCwdLockForTest();
+    }
+  });
+
+  test("/remote-pi relay start retries a socket-less candidate instead of 'Already started.'", async () => {
+    const cwd = `/tmp/remote-pi-relay-start-${process.pid}-${Date.now()}`;
+    try {
+      captureHandler("remote-pi");
+      await _connectForTest(makeMockCtx(cwd));
+      relayInstances[0]!.emit("close");
+
+      const ctx = makeMockCtx(cwd);
+      await captureHandler("remote-pi relay")("start", ctx);
+
+      const messages = ctx.ui.notify.mock.calls.map(([message]) => String(message));
+      expect(messages).not.toContainEqual(expect.stringContaining("Already started."));
+      expect(relayInstances).toHaveLength(2);
+    } finally {
+      await captureHandler("remote-pi stop")("", makeMockCtx(cwd));
+      _resetCwdLockForTest();
+    }
+  });
+
+  // Regression for "plugin says run /remote-pi but the command never works".
+  // A module-reuse host can leave `_disposed` set when the replacement session
+  // never re-arms it; every command returned silently and only a Pi restart
+  // recovered. A user-typed invocation must re-arm and act.
+  test("/remote-pi re-arms a disposed instance instead of returning silently", async () => {
+    const cwd = `/tmp/remote-pi-disposed-root-${process.pid}-${Date.now()}`;
+    try {
+      process.env["REMOTE_PI_DIRECT_CONFIG"] = JSON.stringify({
+        agent_name: "disposed-agent",
+        auto_start_relay: true,
+      });
+      captureHandler("remote-pi");
+      _setDisposedForTest(true);
+
+      const ctx = makeMockCtx(cwd);
+      await captureHandler("remote-pi")("", ctx);
+
+      expect(_getDisposedForTest()).toBe(false);
+      expect(relayInstances).toHaveLength(1);
+      expect(_getState()).toBe("started");
+      expect(ctx.ui.notify).toHaveBeenCalled();
+    } finally {
+      _setDisposedForTest(false);
+      delete process.env["REMOTE_PI_DIRECT_CONFIG"];
+      await captureHandler("remote-pi stop")("", makeMockCtx(cwd));
+      _resetCwdLockForTest();
     }
   });
 

@@ -7,6 +7,9 @@ import { generateEd25519Keypair } from "../pairing/crypto.js";
 
 // Shared reference: set by the MockWS constructor so tests can access it.
 const wsRef: { current: MockWS | null } = { current: null };
+// Tests can disable the automatic 'open' to reproduce a socket that never
+// completes its handshake (blackholed TCP connect).
+let _autoOpen = true;
 
 class MockWS extends EventEmitter {
   static OPEN = 1;
@@ -17,7 +20,7 @@ class MockWS extends EventEmitter {
     super();
     wsRef.current = this;
     // Defer 'open' so RelayClient has time to attach its handlers first.
-    setTimeout(() => this.emit("open"), 0);
+    if (_autoOpen) setTimeout(() => this.emit("open"), 0);
   }
 
   send(data: string): void { this.sent.push(data); }
@@ -66,6 +69,7 @@ describe("RelayClient", () => {
   beforeEach(() => {
     keypair = generateEd25519Keypair();
     wsRef.current = null;
+    _autoOpen = true;
   });
 
   test("isOpen reflects the real WebSocket lifecycle", async () => {
@@ -77,6 +81,26 @@ describe("RelayClient", () => {
 
     client.close();
     expect(client.isOpen()).toBe(false);
+  });
+
+  test("connect: rejects instead of hanging when the handshake never completes", async () => {
+    vi.useFakeTimers();
+    try {
+      _autoOpen = false; // socket accepted, upgrade never finishes
+      const client = new RelayClient("ws://localhost:9999", keypair);
+      const pending = client.connect();
+      const settled = pending.then(
+        () => "resolved" as const,
+        (error: unknown) => error as Error,
+      );
+      await vi.advanceTimersByTimeAsync(15_000);
+      const outcome = await settled;
+      expect(outcome).toBeInstanceOf(Error);
+      expect((outcome as Error).message).toContain("relay connect timeout");
+    } finally {
+      _autoOpen = true;
+      vi.useRealTimers();
+    }
   });
 
   test("connect: sends hello with correct Ed25519 pubkey", async () => {

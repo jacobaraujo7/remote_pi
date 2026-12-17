@@ -12,8 +12,8 @@ use base64::{
 };
 use ed25519_dalek::{Signer, SigningKey};
 use relay::{
-    AppState, FirehoseMetrics, MeshAuthCache, MeshStore, PeerRegistry, PresenceManager,
-    RoomManager, build_router,
+    AppState, FirehoseMetrics, HandshakeTimeouts, MeshAuthCache, MeshStore, PeerRegistry,
+    PresenceManager, RoomManager, build_router,
 };
 use reqwest::StatusCode;
 use serde_json::{Value, json};
@@ -42,6 +42,7 @@ async fn spawn_relay() -> (String, tempfile::TempDir) {
         mesh,
         mesh_auth,
         metrics,
+        timeouts: HandshakeTimeouts::default(),
     };
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -561,4 +562,19 @@ async fn unified_port_serves_health_mesh_and_ws() {
     // proving the WS handler is wired.
     ws.send(Message::text("not a valid hello")).await.unwrap();
     let _ = ws.next().await; // expect None / close — either is fine
+}
+
+/// A multi-byte owner hash must 404 like any other unknown hash.
+///
+/// It used to panic the handler: the `debug` prefix was sliced at byte 12, and
+/// `/mesh/a€€€€` is 12 bytes but 5 characters, so byte 12 falls inside the last
+/// `€`. Any unauthenticated caller could reach it with one GET.
+#[tokio::test]
+async fn multibyte_owner_hash_does_not_panic() {
+    let (base, _dir) = spawn_relay().await;
+    // "a" + four U+20AC SIGN, percent-encoded.
+    let r = reqwest::get(format!("{base}/mesh/a%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC"))
+        .await
+        .expect("the handler must answer, not die mid-response");
+    assert_eq!(r.status(), StatusCode::NOT_FOUND);
 }
