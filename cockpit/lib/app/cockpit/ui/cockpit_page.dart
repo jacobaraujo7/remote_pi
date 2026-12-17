@@ -12,6 +12,7 @@ import 'package:cockpit/app/cockpit/ui/actions/worktree_actions.dart';
 import 'package:cockpit/app/core/app_intents.dart';
 import 'package:cockpit/app/cockpit/domain/entities/project.dart';
 import 'package:cockpit/app/cockpit/ui/document/document_windows.dart';
+import 'package:cockpit/app/cockpit/ui/session/orchestration_session.dart';
 import 'package:cockpit/app/cockpit/domain/entities/remote_host.dart';
 import 'package:cockpit/app/core/domain/entities/app_settings.dart';
 import 'package:cockpit/app/core/domain/entities/automation.dart';
@@ -73,6 +74,7 @@ typedef _ShellState = ({
   bool hasFileTree,
   String? title,
   bool terminalActive,
+  bool orchestrationActive,
 });
 
 /// Shell do Cockpit: top bar + rail de projetos + multiplexador (árvore de
@@ -111,6 +113,7 @@ class _CockpitPageState extends State<CockpitPage> {
   /// arquivos) viram DRAWERS sobrepostos, em vez de dividir a Row (plano 60,
   /// Wave F). Cobre portrait de celular; landscape/tablet largo seguem inline.
   static const double _drawerBreakpoint = 600;
+  static const double _minOrchestrationCenterWidth = 480;
 
   /// Estado dos drawers no modo estreito (default fechados). No modo largo a
   /// visibilidade das panes segue `vm.railVisible`/`vm.treeVisible`.
@@ -140,6 +143,33 @@ class _CockpitPageState extends State<CockpitPage> {
       if (mounted) await promptApplyLayout(context, path);
       _applyingLayout = false;
     });
+  }
+
+  bool _usesDrawers({required bool orchestrationActive}) {
+    final width = MediaQuery.sizeOf(context).width;
+    if (isMobilePlatform) return width < _drawerBreakpoint;
+    return orchestrationActive &&
+        width - _railWidth - _treeWidth < _minOrchestrationCenterWidth;
+  }
+
+  bool get _currentViewUsesDrawers => _usesDrawers(
+    orchestrationActive: _vm.focusedTab()?.$3 is OrchestrationSession,
+  );
+
+  void _toggleRail() {
+    if (_currentViewUsesDrawers) {
+      setState(() => _leftDrawer = !_leftDrawer);
+    } else {
+      _vm.toggleRail();
+    }
+  }
+
+  void _toggleTree() {
+    if (_currentViewUsesDrawers) {
+      setState(() => _rightDrawer = !_rightDrawer);
+    } else {
+      _vm.toggleTree();
+    }
   }
 
   void _dismissDrawers() {
@@ -472,8 +502,8 @@ class _CockpitPageState extends State<CockpitPage> {
       onGoToFile: _openFileFinder,
       onSplitRight: () => _splitFocused(SplitDir.vertical),
       onSplitDown: () => _splitFocused(SplitDir.horizontal),
-      onToggleRail: vm.toggleRail,
-      onToggleFiles: vm.toggleTree,
+      onToggleRail: _toggleRail,
+      onToggleFiles: _toggleTree,
       onSelectTab: vm.selectTabByIndex,
       onSelectLastTab: vm.selectLastTab,
       onNextWorkspace: () => vm.cycleWorkspace(1),
@@ -662,7 +692,11 @@ class _CockpitPageState extends State<CockpitPage> {
   /// **conteúdo** (find-in-files).
   void _focusContentSearch() {
     if (_vm.selectedProject == null) return;
-    _vm.showTree();
+    if (_currentViewUsesDrawers) {
+      setState(() => _rightDrawer = true);
+    } else {
+      _vm.showTree();
+    }
     _searchFocusSignal.value++;
   }
 
@@ -756,6 +790,7 @@ class _CockpitPageState extends State<CockpitPage> {
         hasFileTree: vm.activeHasFileTree,
         title: vm.selectedDisplayTitle,
         terminalActive: vm.activeTabIsTerminal,
+        orchestrationActive: vm.focusedTab()?.$3 is OrchestrationSession,
       ),
     );
     // Posição dos painéis é preferência do usuário (Configurações → Aparência),
@@ -773,11 +808,9 @@ class _CockpitPageState extends State<CockpitPage> {
       );
     }
 
-    // Modo estreito (mobile portrait): panes laterais viram drawers. No largo, a
-    // visibilidade segue vm.railVisible/treeVisible (comportamento desktop).
-    final narrow =
-        isMobilePlatform &&
-        MediaQuery.sizeOf(context).width < _drawerBreakpoint;
+    // In a narrow ORC window the sidebars overlay the center. Inline
+    // visibility and widths are preserved for when there is room again.
+    final narrow = _usesDrawers(orchestrationActive: shell.orchestrationActive);
     final railVisibleEff = narrow ? _leftDrawer : shell.railVisible;
     final treeVisibleEff =
         (narrow ? _rightDrawer : shell.treeVisible) && shell.hasFileTree;
@@ -801,12 +834,8 @@ class _CockpitPageState extends State<CockpitPage> {
                   // seguem alternando a visibilidade inline da VM.
                   railVisible: railVisibleEff,
                   treeVisible: treeVisibleEff,
-                  onToggleRail: narrow
-                      ? () => setState(() => _leftDrawer = !_leftDrawer)
-                      : _vm.toggleRail,
-                  onToggleTree: narrow
-                      ? () => setState(() => _rightDrawer = !_rightDrawer)
-                      : _vm.toggleTree,
+                  onToggleRail: _toggleRail,
+                  onToggleTree: _toggleTree,
                   // Remoto TEM árvore (a pasta do host); só o Cockpit
                   // (systemTerminal) não. `activeHasFileTree` cobre os dois —
                   // `!isPathless` desabilitava indevidamente o remoto (path='').

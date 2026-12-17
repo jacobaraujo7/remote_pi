@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cockpit/app/core/data/setup/remote_pi_resolver.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as paths;
@@ -58,6 +60,28 @@ void main() {
       );
     }
   });
+
+  test('native Windows terminals use an existing private Codex home', () async {
+    final root = await Directory.systemTemp.createTemp('private-codex-home-');
+    addTearDown(() => root.delete(recursive: true));
+    final env = {'COCKPIT_ISOLATED_ROOT': root.path, 'USERPROFILE': root.path};
+    expect(cockpitPrivateCodexEnvironment(environment: env), isEmpty);
+
+    final codex = await Directory(paths.join(root.path, '.codex')).create();
+    expect(cockpitPrivateCodexEnvironment(environment: env), {
+      'CODEX_HOME': codex.path,
+    });
+    expect(
+      cockpitPrivateCodexEnvironment(
+        environment: {...env, 'CODEX_HOME': r'C:\external'},
+      ),
+      isEmpty,
+    );
+    expect(
+      cockpitPrivateCodexEnvironment(environment: {'USERPROFILE': root.path}),
+      isEmpty,
+    );
+  }, skip: !Platform.isWindows);
 
   test(
     'invalid explicit roots cannot silently use the current live profile',

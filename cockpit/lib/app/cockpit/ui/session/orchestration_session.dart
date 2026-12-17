@@ -82,6 +82,7 @@ class OrchestrationSession extends PaneItem {
   final bool remoteFileSystem;
   String path;
   final OrchestrationController controller;
+  final startingCliBoxes = <String>{};
   final OrchestrationMultiplexer<TerminalSession> terminals;
   late final OrchestrationContext context;
   final Future<Result<String, String>> Function(String tabId)? onCloseTerminal;

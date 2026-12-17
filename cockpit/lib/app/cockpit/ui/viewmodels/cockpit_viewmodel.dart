@@ -98,6 +98,7 @@ import 'package:cockpit/app/cockpit/domain/services/layout_destinations.dart';
 import 'package:cockpit/app/cockpit/domain/entities/git_file_status.dart';
 import 'package:cockpit/app/cockpit/domain/entities/git_info.dart';
 import 'package:cockpit/app/cockpit/domain/entities/launchable_app.dart';
+import 'package:cockpit/app/cockpit/domain/services/orchestration_cli_command.dart';
 import 'package:cockpit/app/cockpit/domain/entities/project.dart';
 import 'package:cockpit/app/cockpit/domain/entities/realm.dart';
 import 'package:cockpit/app/cockpit/domain/value_objects/uid.dart';
@@ -1088,16 +1089,8 @@ class CockpitViewModel extends ChangeNotifier
     return Success(boxId);
   }
 
-  String? _graphCliCommand(GraphBox box) {
-    final harness = box.harness == 'claudeCode' ? 'claude' : box.harness;
-    if (!const {'claude', 'codex', 'pi'}.contains(harness)) return null;
-    if (box.model.isNotEmpty &&
-        !RegExp(r'^[a-zA-Z0-9._:/-]+$').hasMatch(box.model)) {
-      return null;
-    }
-    final modelArg = box.model.isEmpty ? '' : ' --model ${box.model}';
-    return '$harness$modelArg';
-  }
+  String? _graphCliCommand(GraphBox box) =>
+      orchestrationCliBaseCommand(box.harness, box.model);
 
   @override
   Result<String, String> relaunchGraphBox(String boxId, {String? workspaceId}) {
@@ -7112,6 +7105,9 @@ class CockpitViewModel extends ChangeNotifier
     final workspaceEnv = remote
         ? (_remoteWorkspaceEnv[projectId] ?? const <String, String>{})
         : _workspaceEnvFor(projectId);
+    final terminalProfile =
+        profile ??
+        (remote ? TerminalProfile.hostLoginShell : defaultTerminalProfile);
     final gateway = _gatewayForProject(projectId);
     TerminalSession? built;
     if (remote && gateway is RemoteHostTerminalGateway) {
@@ -7134,11 +7130,7 @@ class CockpitViewModel extends ChangeNotifier
       // Workspace REMOTO sem escolha explícita: quem decide o shell é o host.
       // O padrão local não vale do outro lado — um cliente Windows pedia
       // `powershell.exe` num host macOS e a aba abria vazia, sem erro.
-      profile:
-          profile ??
-          (_isRemoteWorkspace(projectId)
-              ? TerminalProfile.hostLoginShell
-              : defaultTerminalProfile),
+      profile: terminalProfile,
       engine: engine ?? _defaultTerminalEngine,
       title: title,
       // Persistência do scrollback: grava a saída pra replay no próximo boot.
@@ -7159,6 +7151,8 @@ class CockpitViewModel extends ChangeNotifier
       // scrollback nem no `read-tab` de um agente.
       redactSecrets: workspaceEnv.values,
       spawnEnv: <String, String>{
+        if (!remote && terminalProfile.wslDistro == null)
+          ...cockpitPrivateCodexEnvironment(),
         // Env do workspace vem PRIMEIRO pra nunca sobrescrever o
         // roteamento/transporte do Cockpit abaixo.
         ...workspaceEnv,

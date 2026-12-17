@@ -60,6 +60,8 @@ class OrchestrationView extends StatefulWidget {
 }
 
 class _OrchestrationViewState extends State<OrchestrationView> {
+  static const _sideLayoutMinWidth = 760.0;
+
   final Map<GraphTelemetryKey, GraphTelemetrySnapshot> _metrics = {};
   Timer? _timer;
   bool _refreshing = false;
@@ -237,48 +239,30 @@ class _OrchestrationViewState extends State<OrchestrationView> {
             final box =
                 vm.graphBoxes.where((b) => b.id == selected.id).firstOrNull ??
                 selected;
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 560,
-                  maxHeight: 720,
+            return _OrchestrationDialog(
+              width: 560,
+              child: WorkspaceBoxInspector(
+                key: ValueKey('inspector-${session.path}-${box.id}'),
+                vm: vm,
+                box: box,
+                entry: _entry(box),
+                projectId: session.projectId,
+                directory:
+                    session.controller.document?.boxes
+                        .where((b) => b.box.id == box.id)
+                        .firstOrNull
+                        ?.directory ??
+                    '.',
+                onSuggestRole: () => vm.suggestRole(box.id),
+                onSave: (name, role, tool, model, directory) => vm.configureBox(
+                  box.id,
+                  title: name,
+                  role: role,
+                  harness: tool,
+                  model: model,
+                  directory: directory,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: dialogContext.colors.border),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: WorkspaceBoxInspector(
-                        key: ValueKey('inspector-${session.path}-${box.id}'),
-                        vm: vm,
-                        box: box,
-                        entry: _entry(box),
-                        projectId: session.projectId,
-                        directory:
-                            session.controller.document?.boxes
-                                .where((b) => b.box.id == box.id)
-                                .firstOrNull
-                                ?.directory ??
-                            '.',
-                        onSuggestRole: () => vm.suggestRole(box.id),
-                        onSave: (name, role, tool, model, directory) =>
-                            vm.configureBox(
-                              box.id,
-                              title: name,
-                              role: role,
-                              harness: tool,
-                              model: model,
-                              directory: directory,
-                            ),
-                        onClose: () => Navigator.of(dialogContext).pop(),
-                      ),
-                    ),
-                  ),
-                ),
+                onClose: () => Navigator.of(dialogContext).pop(),
               ),
             );
           },
@@ -415,7 +399,18 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                     ],
                   );
                   const dividerSize = 6.0;
-                  final beside = state.terminalBesideOverview;
+                  final compact = constraints.maxWidth < _sideLayoutMinWidth;
+                  final terminalOnLeft =
+                      !compact &&
+                      state.terminalPosition ==
+                          OrchestrationTerminalPosition.left;
+                  final beside =
+                      !compact &&
+                      state.terminalPosition !=
+                          OrchestrationTerminalPosition.below;
+                  final showTerminal =
+                      open ||
+                      (beside && state.mode == OrchestrationViewMode.boxes);
                   final extent = beside
                       ? constraints.maxWidth
                       : constraints.maxHeight;
@@ -426,11 +421,32 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                   final terminalFraction = beside
                       ? state.sideTerminalFraction
                       : state.terminalFraction;
-                  final terminalExtent = available * terminalFraction;
+                  final minTerminal = beside
+                      ? 400.0
+                      : compact
+                      ? (available / 2).clamp(0.0, 120.0)
+                      : 0.0;
+                  final minOverview = beside
+                      ? 240.0
+                      : compact
+                      ? (available - minTerminal).clamp(
+                          0.0,
+                          state.mode == OrchestrationViewMode.boxes
+                              ? 168.0
+                              : 112.0,
+                        )
+                      : 0.0;
+                  final terminalExtent = (available * terminalFraction).clamp(
+                    minTerminal,
+                    available - minOverview,
+                  );
                   return IgnorePointer(
                     ignoring: controller.busy,
                     child: Flex(
                       direction: beside ? Axis.horizontal : Axis.vertical,
+                      textDirection: terminalOnLeft
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(
@@ -451,7 +467,7 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                             ),
                           ),
                         ),
-                        if (open) ...[
+                        if (showTerminal) ...[
                           SizedBox(
                             width: beside ? dividerSize : null,
                             height: beside ? null : dividerSize,
@@ -462,12 +478,18 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                               onDelta: (delta) {
                                 if (available == 0) return;
                                 final current = vm.presentation;
+                                final currentFraction = beside
+                                    ? current.sideTerminalFraction
+                                    : current.terminalFraction;
+                                final minimum = minTerminal / available;
+                                final maximum =
+                                    (available - minOverview) / available;
                                 final fraction =
-                                    ((beside
-                                                ? current.sideTerminalFraction
-                                                : current.terminalFraction) -
-                                            delta / available)
-                                        .clamp(.15, .85);
+                                    (currentFraction.clamp(minimum, maximum) +
+                                            (terminalOnLeft ? delta : -delta) /
+                                                available)
+                                        .clamp(.15, .85)
+                                        .clamp(minimum, maximum);
                                 vm.updatePresentation(
                                   beside
                                       ? current.copyWith(
@@ -497,20 +519,29 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                                   constraints: const BoxConstraints(
                                     maxWidth: 1100,
                                   ),
-                                  child: _TerminalBox(
-                                    session: widget.session,
-                                    box: selected,
-                                    entry: _entry(selected),
-                                    active: widget.active,
-                                    focused: widget.focused,
-                                    onActions: (anchor, position) => unawaited(
-                                      _terminalActions(
-                                        anchor,
-                                        selected,
-                                        position: position,
-                                      ),
-                                    ),
-                                  ),
+                                  child: selected == null
+                                      ? Padding(
+                                          padding: const EdgeInsets.all(12),
+                                          child: Text(
+                                            context.t.workspaceView.selectBox,
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        )
+                                      : _TerminalBox(
+                                          session: widget.session,
+                                          box: selected,
+                                          entry: _entry(selected),
+                                          active: widget.active,
+                                          focused: widget.focused,
+                                          onActions: (anchor, position) =>
+                                              unawaited(
+                                                _terminalActions(
+                                                  anchor,
+                                                  selected,
+                                                  position: position,
+                                                ),
+                                              ),
+                                        ),
                                 ),
                               ),
                             ),
@@ -522,19 +553,27 @@ class _OrchestrationViewState extends State<OrchestrationView> {
                 },
               ),
             ),
-            _Footer(
-              path: widget.displayPath ?? path.basename(widget.session.path),
-              selectedTitle: selected?.title,
-              mode: state.mode,
-              onMode: vm.setWorkspaceView,
-              terminalBesideOverview: state.terminalBesideOverview,
-              onTerminalPosition: (beside) => vm.updatePresentation(
-                vm.presentation.copyWith(terminalBesideOverview: beside),
+            LayoutBuilder(
+              builder: (context, constraints) => _Footer(
+                path: widget.displayPath ?? path.basename(widget.session.path),
+                selectedTitle: selected?.title,
+                mode: state.mode,
+                onMode: vm.setWorkspaceView,
+                terminalPosition: state.terminalPosition,
+                allowsSideTerminal: constraints.maxWidth >= _sideLayoutMinWidth,
+                onTerminalPosition: (position) {
+                  final current = vm.presentation;
+                  vm.updatePresentation(
+                    state.mode == OrchestrationViewMode.boxes
+                        ? current.copyWith(listTerminalPosition: position)
+                        : current.copyWith(graphTerminalPosition: position),
+                  );
+                },
+                onReload: () async {
+                  await controller.load();
+                  await _refresh();
+                },
               ),
-              onReload: () async {
-                await controller.load();
-                await _refresh();
-              },
             ),
           ],
         );
@@ -556,6 +595,7 @@ class _OrchestrationViewState extends State<OrchestrationView> {
     final vm = session.context;
     final t = anchor.t.workspaceView;
     final tr = anchor.t.cockpit.paneView;
+    final orchestration = anchor.t.orchestration;
     final ordered = filterWorkspaceBoxes([
       for (final item in vm.graphBoxes) _entry(item),
     ], order: vm.presentation.boxOrder);
@@ -625,7 +665,10 @@ class _OrchestrationViewState extends State<OrchestrationView> {
             value: 'cli',
             label: t.startCli,
             icon: Icons.play_arrow_outlined,
-            enabled: !vm.selectedRemoteDisconnected && box.harness.isNotEmpty,
+            enabled:
+                !vm.selectedRemoteDisconnected &&
+                box.harness.isNotEmpty &&
+                (!alive || terminal.canStartCli),
           )
         else ...[
           AppMenuItem(
@@ -641,9 +684,14 @@ class _OrchestrationViewState extends State<OrchestrationView> {
             enabled: canControl,
           ),
         ],
+        const AppMenuItem.divider(),
+        AppMenuItem(
+          value: 'close',
+          label: orchestration.removeBox,
+          icon: Icons.close,
+          danger: true,
+        ),
         if (terminal != null) ...[
-          const AppMenuItem.divider(),
-          AppMenuItem(value: 'close', label: tr.close, icon: Icons.close),
           if (others.isNotEmpty)
             AppMenuItem(
               value: 'close-others',
@@ -722,9 +770,7 @@ class _OrchestrationViewState extends State<OrchestrationView> {
       case 'handoff':
         await _handoff(context, session, box);
       case 'close':
-        if (tabId != null && session.terminals.contains(tabId)) {
-          await session.closeTerminal(tabId);
-        }
+        await session.controller.removeBox(box.id);
       case 'close-others':
         await _closeTerminals(session, others);
       case 'close-to-the-right':
@@ -814,31 +860,49 @@ class _OrchestrationViewState extends State<OrchestrationView> {
     try {
       summary = await showDialog<String>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(t.handoffTitle),
-          content: SizedBox(
-            width: 440,
+        builder: (dialogContext) => _OrchestrationDialog(
+          width: 488,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(t.handoffHelp),
+                Text(t.handoffTitle, style: dialogContext.typo.title),
                 const SizedBox(height: 12),
-                TextField(controller: controller, maxLines: 7),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(t.handoffHelp),
+                        const SizedBox(height: 12),
+                        TextField(controller: controller, maxLines: 7),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlineButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      child: Text(t.cancel),
+                    ),
+                    PrimaryButton(
+                      onPressed: () => Navigator.of(
+                        dialogContext,
+                      ).pop(controller.text.trim()),
+                      child: Text(t.handoff),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
-          actions: [
-            OutlineButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(t.cancel),
-            ),
-            PrimaryButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(controller.text.trim()),
-              child: Text(t.handoff),
-            ),
-          ],
         ),
       );
     } finally {
@@ -862,6 +926,32 @@ class _OrchestrationViewState extends State<OrchestrationView> {
         }
     }
   }
+}
+
+class _OrchestrationDialog extends StatelessWidget {
+  const _OrchestrationDialog({required this.width, required this.child});
+
+  final double width;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(16) + MediaQuery.viewInsetsOf(context),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: width, maxHeight: 720),
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: context.colors.bg,
+            border: Border.all(color: context.colors.border),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: child,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Header strip (status, name, actions, close) above the owned terminal.
@@ -919,11 +1009,15 @@ class _TerminalBox extends StatelessWidget {
                   ),
                 ),
                 if (entry.tool.isNotEmpty)
-                  Text(
-                    box.model.isEmpty
-                        ? entry.tool
-                        : '${entry.tool} · ${box.model}',
-                    style: context.typo.label.copyWith(color: colors.text3),
+                  Flexible(
+                    child: Text(
+                      box.model.isEmpty
+                          ? entry.tool
+                          : '${entry.tool} · ${box.model}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.typo.label.copyWith(color: colors.text3),
+                    ),
                   ),
                 const SizedBox(width: 4),
                 Builder(
@@ -965,7 +1059,8 @@ class _Footer extends StatelessWidget {
     required this.selectedTitle,
     required this.mode,
     required this.onMode,
-    required this.terminalBesideOverview,
+    required this.terminalPosition,
+    required this.allowsSideTerminal,
     required this.onTerminalPosition,
     required this.onReload,
   });
@@ -973,8 +1068,9 @@ class _Footer extends StatelessWidget {
   final String? selectedTitle;
   final OrchestrationViewMode mode;
   final ValueChanged<OrchestrationViewMode> onMode;
-  final bool terminalBesideOverview;
-  final ValueChanged<bool> onTerminalPosition;
+  final OrchestrationTerminalPosition terminalPosition;
+  final bool allowsSideTerminal;
+  final ValueChanged<OrchestrationTerminalPosition> onTerminalPosition;
   final VoidCallback onReload;
 
   @override
@@ -983,6 +1079,13 @@ class _Footer extends StatelessWidget {
     final typo = context.typo;
     final t = context.t.workspaceView;
     final g = context.t.graphView;
+    final orchestration = context.t.orchestration;
+    final visiblePosition = allowsSideTerminal
+        ? terminalPosition
+        : OrchestrationTerminalPosition.below;
+    final layoutAction = allowsSideTerminal
+        ? orchestration.terminalLayout
+        : orchestration.terminalLayoutNarrow;
     final legend = [
       '┄→ ${g.planned}',
       '━→ ${g.observed}',
@@ -1049,29 +1152,55 @@ class _Footer extends StatelessWidget {
               child: Icon(Icons.refresh, size: 13, color: colors.text2),
             ),
           ),
-          Builder(
-            builder: (anchor) {
-              final tr = anchor.t.cockpit.paneView;
-              final beside = terminalBesideOverview;
-              return AppTooltip(
-                message: beside ? tr.splitDown : tr.splitRight,
-                child: HoverTap(
-                  key: const ValueKey('orchestration-terminal-position'),
-                  onTap: () => onTerminalPosition(!beside),
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 2,
-                  ),
-                  child: Icon(
-                    beside ? Icons.horizontal_split : Icons.vertical_split,
-                    semanticLabel: beside ? tr.splitDown : tr.splitRight,
-                    size: 15,
-                    color: colors.text2,
-                  ),
+          AppTooltip(
+            message: layoutAction,
+            showOnFocus: true,
+            child: Builder(
+              builder: (anchor) => IconButton.ghost(
+                key: const ValueKey('orchestration-terminal-position'),
+                size: ButtonSize.small,
+                onPressed: () async {
+                  final position =
+                      await showAppMenu<OrchestrationTerminalPosition>(
+                        anchor,
+                        items: [
+                          for (final (value, label) in [
+                            (
+                              OrchestrationTerminalPosition.left,
+                              orchestration.terminalLeft,
+                            ),
+                            (
+                              OrchestrationTerminalPosition.right,
+                              orchestration.terminalRight,
+                            ),
+                            (
+                              OrchestrationTerminalPosition.below,
+                              orchestration.terminalBelow,
+                            ),
+                          ])
+                            AppMenuItem(
+                              value: value,
+                              label: label,
+                              selected: value == visiblePosition,
+                              enabled:
+                                  allowsSideTerminal ||
+                                  value == OrchestrationTerminalPosition.below,
+                            ),
+                        ],
+                      );
+                  if (anchor.mounted && position != null) {
+                    onTerminalPosition(position);
+                  }
+                },
+                icon: Icon(
+                  visiblePosition == OrchestrationTerminalPosition.below
+                      ? Icons.horizontal_split
+                      : Icons.vertical_split,
+                  semanticLabel: layoutAction,
+                  size: 15,
                 ),
-              );
-            },
+              ),
+            ),
           ),
           const SizedBox(width: 6),
           _Toggle(

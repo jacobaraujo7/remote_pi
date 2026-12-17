@@ -31,12 +31,14 @@ class TerminalSessionView extends StatefulWidget {
     required this.onOpenFile,
     this.ownerShortcuts = const {},
     this.showCliLauncher = false,
+    this.onCliLaunch,
   });
   final TerminalSession session;
   final bool active;
   final bool focused;
   final int focusRevision;
   final bool showCliLauncher;
+  final Future<Result<String, String>> Function(HarnessSpec)? onCliLaunch;
   final VoidCallback onFocus;
   final Map<ShortcutActivator, VoidCallback> ownerShortcuts;
   final void Function(String path, {int? line}) onOpenFile;
@@ -116,7 +118,8 @@ class _TerminalSessionViewState extends State<TerminalSessionView> {
     final service = _cli;
     final session = widget.session;
     if (service == null) return;
-    final result = await session.startCli(service);
+    final launch = widget.onCliLaunch ?? session.startCli;
+    final result = await launch(service);
     if (!mounted || !widget.active || widget.session != session) return;
     if (result case Failure(:final error)) {
       final message = workspaceLaunchError(context, error);

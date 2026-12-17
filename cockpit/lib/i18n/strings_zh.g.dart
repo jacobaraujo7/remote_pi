@@ -291,6 +291,12 @@ class _Translations$orchestration$zh extends Translations$orchestration$en {
 	@override String get savePending => 'Unsaved changes';
 	@override String get removed => 'A definition was removed from the file. Close its terminal?';
 	@override String get closeTerminal => 'Close terminal';
+	@override String get removeBox => '从 ORC 中移除';
+	@override String get terminalLayout => '控制台位置';
+	@override String get terminalLayoutNarrow => '加宽 ORC 面板以使用侧边布局';
+	@override String get terminalLeft => '左侧';
+	@override String get terminalRight => '右侧';
+	@override String get terminalBelow => '下方';
 	@override String get restoreDefinition => 'Keep terminal and restore definition';
 	@override String get directory => 'Directory relative to worktree';
 	@override String get openTerminal => 'Go to terminal';
@@ -3546,6 +3552,12 @@ extension on TranslationsZh {
 			'orchestration.savePending' => 'Unsaved changes',
 			'orchestration.removed' => 'A definition was removed from the file. Close its terminal?',
 			'orchestration.closeTerminal' => 'Close terminal',
+			'orchestration.removeBox' => '从 ORC 中移除',
+			'orchestration.terminalLayout' => '控制台位置',
+			'orchestration.terminalLayoutNarrow' => '加宽 ORC 面板以使用侧边布局',
+			'orchestration.terminalLeft' => '左侧',
+			'orchestration.terminalRight' => '右侧',
+			'orchestration.terminalBelow' => '下方',
 			'orchestration.restoreDefinition' => 'Keep terminal and restore definition',
 			'orchestration.directory' => 'Directory relative to worktree',
 			'orchestration.openTerminal' => 'Go to terminal',

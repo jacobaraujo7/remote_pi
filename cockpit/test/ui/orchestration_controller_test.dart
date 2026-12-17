@@ -61,6 +61,41 @@ class Fixture {
 
 void main() {
   test(
+    'removal closes a bound box and persists its incident link removal',
+    () async {
+      final f = Fixture();
+      await f.controller.load();
+      final id = f.controller.bindings['b'];
+      await f.controller.removeBox('b');
+
+      expect(f.closed, [id]);
+      final reopened = OrchestrationDocument.parse(f.disk);
+      expect(reopened.boxes.single.box.id, 'a');
+      expect(reopened.links, isEmpty);
+    },
+  );
+
+  test(
+    'an absent session can be removed and its failed write retried',
+    () async {
+      final f = Fixture()..failBox = 'b';
+      await f.controller.load();
+      f.failWrite = true;
+      await f.controller.removeBox('b');
+
+      expect(f.closed, isEmpty);
+      expect(f.controller.dirty, isTrue);
+      expect(f.controller.error, contains('read-only'));
+      f.failWrite = false;
+      await f.controller.load();
+      expect(f.controller.dirty, isFalse);
+      final reopened = OrchestrationDocument.parse(f.disk);
+      expect(reopened.boxes.single.box.id, 'a');
+      expect(reopened.links, isEmpty);
+    },
+  );
+
+  test(
     'default document reconciles three blank definitions exactly once',
     () async {
       final f = Fixture();
