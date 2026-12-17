@@ -24,6 +24,15 @@ As versões seguem o `version:` do `pubspec.yaml` (SSOT). O campo `notes` do
     linhas não-vazias — o começo da seção deve fazer sentido sozinho.
 -->
 
+## [2.1.29] - 2026-12-17
+
+### Fixed
+- Terminals stay responsive with many agents running at once: every PTY read is acknowledged, output is paced with visible terminals first, and history is bounded (#362).
+- Terminals no longer show as Closed after a sidecar connection drops: the tab reattaches to the same live PTY and shows a disconnected state until it reconnects (#362).
+- Windows: ConPTY cleanup, inherited TERM for PTYs, hook trust keys written with native paths, and paced agent launches and session restore under memory pressure (#362).
+- Canvas Board: objects can be resized with a lower-right handle, shapes can be selected by dragging an area, and Group/Ungroup are available in the normal toolbar with Ctrl+G and Ctrl+Shift+G (#357).
+- Orchestration: Start CLI is back in the box configuration next to Save, the + button opens the new box configuration, and the orchestration shell has a Tool/Start CLI shortcut (#358).
+
 ## [2.1.28] - 2026-11-23
 
 Same content as 2.1.27, which never shipped: its Windows build failed in CI.
