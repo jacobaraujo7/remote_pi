@@ -1356,6 +1356,8 @@ const NEO4J_HELP: &str = concat!(
     "  returns them alphabetically, not in RETURN order.\n",
     "  Also works for LadybugDB connections (embedded graph file, `ladybug:<path>`):\n",
     "  RETURN order is kept, ids are strings \"table:offset\", schema via CALL show_tables().\n",
+    "  And for Grafeo (embedded graph file, `grafeo:<path>`): schema-free like Neo4j,\n",
+    "  RETURN order kept, integer ids, CALL db.labels() works.\n",
     "cockpit neo4j run <file.cyq>\n",
     "  Runs a .cyq file (Cypher with `// db:` / `// params:` comment frontmatter). Same output."
 );

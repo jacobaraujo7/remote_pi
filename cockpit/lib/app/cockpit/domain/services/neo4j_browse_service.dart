@@ -43,7 +43,7 @@ class Neo4jBrowseService {
   ({String root, String id, String conn})? _target;
   DbEngine _engine = DbEngine.neo4j;
 
-  /// Engine da conexão alvo (Neo4j ou LadybugDB): muda o schema, a ordem das
+  /// Engine da conexão alvo (Neo4j, LadybugDB, Grafeo): muda o schema, a ordem das
   /// colunas e o formato dos ids.
   DbEngine get engine => _engine;
 
@@ -181,11 +181,11 @@ class Neo4jBrowseService {
         }
       }
     }
-    // LadybugDB preserva a ordem do RETURN nas chaves; só o Neo4j precisa da
-    // recuperação pelo texto.
-    final columns = engine == DbEngine.ladybug
-        ? seen.toList()
-        : orderColumns(cypher, seen.toList()..sort());
+    // LadybugDB e Grafeo preservam a ordem do RETURN nas chaves; só o Neo4j
+    // precisa da recuperação pelo texto.
+    final columns = engine == DbEngine.neo4j
+        ? orderColumns(cypher, seen.toList()..sort())
+        : seen.toList();
     return Neo4jQueryResult(
       columns: columns,
       rows: [

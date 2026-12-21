@@ -271,7 +271,7 @@ class _DbConnectionDialogState extends State<DbConnectionDialog> {
   /// extraída da URL.
   String? get _passwordResult => _engine.isFile ? null : _uriPassword;
 
-  /// Só engines de arquivo (SQLite, LadybugDB) passam por aqui — rede é
+  /// Só engines de arquivo (SQLite, LadybugDB, Grafeo) passam por aqui — rede é
   /// sempre connection string.
   DbConnection _build() => DbConnection.file(
     _engine,
@@ -321,7 +321,7 @@ class _DbConnectionDialogState extends State<DbConnectionDialog> {
   Future<void> _pickFile() async {
     final root = widget.viewModel.workspaceRoot;
     final result = await FilePicker.platform.pickFiles(
-      dialogTitle: _engine == DbEngine.ladybug
+      dialogTitle: _engine.isCypher
           ? context.t.cockpit.dbConnectionDialog.chooseGraphFileTitle
           : context.t.cockpit.dbConnectionDialog.chooseFileTitle,
       initialDirectory: root == null ? null : toNativePath(root),
@@ -405,7 +405,7 @@ class _DbConnectionDialogState extends State<DbConnectionDialog> {
                   child: Text(
                     hasFile
                         ? _file.text
-                        : (_engine == DbEngine.ladybug
+                        : (_engine.isCypher
                               ? context
                                     .t
                                     .cockpit

@@ -125,4 +125,16 @@ void main() {
       [3, 4],
     ]);
   });
+
+  test('tabulate preserva a ordem das chaves para o Grafeo', () {
+    final rows = [
+      {'z': 1, 'a': 2},
+    ];
+    final g = Neo4jBrowseService.tabulate(
+      'MATCH (n) RETURN *',
+      rows,
+      engine: DbEngine.grafeo,
+    );
+    expect(g.columns, ['z', 'a']);
+  });
 }

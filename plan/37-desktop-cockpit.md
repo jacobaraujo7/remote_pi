@@ -81,6 +81,8 @@ desviada porque o layout é **single-window com panes internos**. Subprocesso
 
 **Dependência registrada depois (LadybugDB, 2026-12-21):** `anaki_ladybug` ^0.1.0 (pub.dev, driver Rust/FFI do Jacob sobre o motor LadybugDB 0.24.0, fork comunitário do Kuzu) só em `cockpit/` (não no `cockpit_server`: o remoto fica fora por ora, o pacote tem ~100 MB em disco). Grafo **embarcado** em arquivo (`ladybug:<path>`, como o sqlite), mesma tab `.cyq`, mesma CLI `cockpit neo4j` e mesmo codec de mapas `$type`; abre read-only salvo conexão `readwrite`. Sem binário Windows na 0.1.0 (engine escondido no "+" nessa plataforma).
 
+**Dependência registrada depois (Grafeo, 2026-12-21):** `anaki_grafeo` 0.1.0 (driver Rust/FFI do Jacob sobre o motor Grafeo 0.6.4, grafo embarcado em arquivo, Cypher, sem schema) só em `cockpit/`. Entra como dependência **por caminho** (`/Users/jacob/Projects/anakiORM/packages/anaki_grafeo`) até o pacote sair no pub.dev, quando vira `^0.1.0`; enquanto isso **release pelo CI não resolve**. Mesmo caminho do LadybugDB: `grafeo:<path>`, tab `.cyq`, CLI `cockpit neo4j`, codec de mapas `$type`, read-only salvo conexão `readwrite`. Ids inteiros (nós e relacionamentos numerados em separado), ordem do RETURN preservada, `CALL db.labels()` como no Neo4j. Tem binário Windows.
+
 **Refutados:** Swift nativo (sem reuso, +1 stack, macOS-only); Tauri (tentador
 pelo Rust do `relay/`, mas a UI seria construída do zero num stack de *app web*
 que não existe — o `site/` é Next de marketing); Electron (oposto de consolidar).

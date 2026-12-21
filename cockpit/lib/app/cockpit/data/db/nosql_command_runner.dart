@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'dart:isolate';
 
 import 'package:anaki_mongodb/anaki_mongodb.dart';
+import 'package:anaki_grafeo/anaki_grafeo.dart';
 import 'package:anaki_ladybug/anaki_ladybug.dart';
 import 'package:anaki_neo4j/anaki_neo4j.dart';
 import 'package:anaki_redis/anaki_redis.dart';
@@ -191,6 +192,51 @@ class NoSqlRunnerImpl implements NoSqlRunner {
     return (result as List).cast<Object?>();
   }
 
+  /// Grafeo: motor embarcado em Rust, sem schema. Mesmo molde do LadybugDB
+  /// (um banco por processo no motor, abre e fecha por statement; read-only
+  /// salvo conexão `readwrite`). Entre processos o motor trava o arquivo:
+  /// um escritor OU leitores, então um app dono do arquivo em escrita
+  /// bloqueia até a leitura (erro GRAFEO-S004, traduzido abaixo).
+  Future<List<Object?>> _grafeo(
+    DbConnection conn,
+    String cypher,
+    Map<String, dynamic> params,
+  ) async {
+    final path = conn.filePath;
+    final readOnly = conn.access != DbAccess.readwrite;
+    final result = await _guard(() async {
+      try {
+        return await Isolate.run(() async {
+          final client = AnakiGrafeo(
+            GrafeoDriver(
+              path: path,
+              readOnly: readOnly,
+              queryTimeout: const Duration(seconds: 30),
+            ),
+            typedCodec: false,
+          );
+          await client.open();
+          try {
+            final rows = await client.query(cypher, params);
+            return [for (final r in rows) _jsonable(r)];
+          } finally {
+            await client.close();
+          }
+        });
+      } on Object catch (e) {
+        if (e.toString().contains('GRAFEO-S004')) {
+          throw DbQueryException(
+            'connection_failed',
+            'The Grafeo file is held by another process (an app has it open '
+            'for writing). Close it there and try again. ($path)',
+          );
+        }
+        rethrow;
+      }
+    });
+    return (result as List).cast<Object?>();
+  }
+
   @override
   Future<List<Object?>> neo4j(
     DbConnection conn,
@@ -203,6 +249,7 @@ class NoSqlRunnerImpl implements NoSqlRunner {
       throw const DbQueryException('query_failed', 'Empty Cypher statement.');
     }
     if (conn.engine == DbEngine.ladybug) return _ladybug(conn, cypher, params);
+    if (conn.engine == DbEngine.grafeo) return _grafeo(conn, cypher, params);
     final host = conn.host;
     final port = conn.port;
     final user = conn.user.isEmpty ? null : conn.user;

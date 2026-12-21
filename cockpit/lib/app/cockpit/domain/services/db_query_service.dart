@@ -431,12 +431,12 @@ class DbQueryService {
     if (remote != null) {
       final conn = await _resolveRemote(workspaceId, workspaceRoot, connName);
       _requireCypherEngine(conn, connName);
-      if (conn.engine == DbEngine.ladybug) {
-        // O arquivo mora no host remoto e o cockpit-server não embarca o
-        // motor (100 MB) nesta versão.
-        throw const DbQueryException(
+      if (conn.engine.isFile) {
+        // O arquivo mora no host remoto e o cockpit-server não embarca os
+        // motores de grafo embarcados nesta versão.
+        throw DbQueryException(
           'unsupported_engine',
-          'LadybugDB connections are local-only for now.',
+          '${conn.engine.label} connections are local-only for now.',
         );
       }
       final password = await _remotePasswordFor(conn);
@@ -479,7 +479,7 @@ class DbQueryService {
   ) => _mongoDatabases.select(workspaceId, connName, database);
 
   /// Recusa cedo quando a conexão nomeada é de outro engine.
-  /// Neo4j ou LadybugDB: os dois falam Cypher pelo mesmo runner.
+  /// Neo4j, LadybugDB ou Grafeo: todos falam Cypher pelo mesmo runner.
   void _requireCypherEngine(DbConnection conn, String connName) {
     if (conn.engine.isCypher) return;
     throw DbQueryException(
@@ -603,6 +603,7 @@ class DbQueryService {
           await _nosql.mongo(target, const {'ping': 1}, password: password);
         case DbEngine.neo4j:
         case DbEngine.ladybug:
+        case DbEngine.grafeo:
           await _nosql.neo4j(target, 'RETURN 1', const {}, password: password);
         case DbEngine.sqlite:
         case DbEngine.postgres:

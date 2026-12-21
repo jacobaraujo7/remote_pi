@@ -88,6 +88,17 @@ query tab and re-runs it on save (format in cockpit-design, `references/dbq.md`)
   parameter; RETURN order is preserved; writes return no row count (end with
   RETURN if you need one); `ORDER BY` a node or `id(n)` is rejected, order by a
   property. Without `--params` the text may be a `;`-separated script.
+- **Grafeo** (embedded graph file, Rust, schema-free) also uses `cockpit neo4j`
+  and `.cyq`: register `{"name": "graph", "url": "grafeo:./data/graph.grafeo"}`
+  (macOS/Linux/Windows). Behaves like Neo4j: no schema to declare, nodes may have
+  several labels, `CALL db.labels()`, `db.relationshipTypes()`, `db.propertyKeys()`,
+  `SHOW INDEXES`, `SHOW CONSTRAINTS` work, integer ids (nodes and relationships are
+  numbered separately, so a node and a relationship may share an id). RETURN order
+  is kept. Opened read-only unless the connection is `readwrite`; the engine locks
+  the file across processes (one writer OR readers), so while an app holds it for
+  writing the query fails with `connection_failed` ("held by another process").
+  Delete nodes with `DETACH DELETE`. Without `--params` the text may be a
+  `;`-separated script.
 - **Browse commands open a view for the human — they return no data.** Use
   them to *show* what you found (after investigating with the commands above),
   not to query:

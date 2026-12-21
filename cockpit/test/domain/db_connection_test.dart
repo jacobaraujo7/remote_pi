@@ -273,4 +273,24 @@ void main() {
       expect(DbConnection.sqlite('s', 'a.db').filePath, 'a.db');
     });
   });
+
+  group('Grafeo (arquivo)', () {
+    test('URL grafeo:<path> resolve engine de arquivo Cypher', () {
+      final c = DbConnection.fromJson({
+        'name': 'graph',
+        'url': 'grafeo:./data/graph.grafeo',
+      });
+      expect(c.engine, DbEngine.grafeo);
+      expect(c.engine.isFile, isTrue);
+      expect(c.engine.isCypher, isTrue);
+      expect(c.engine.isSql, isFalse);
+      expect(c.engine.supportsSshTunnel, isFalse);
+      expect(c.filePath, './data/graph.grafeo');
+      expect(c.useTls, isFalse);
+      expect(
+        DbConnection.file(DbEngine.grafeo, 'g', '/abs/g.grafeo').url,
+        'grafeo:/abs/g.grafeo',
+      );
+    });
+  });
 }
