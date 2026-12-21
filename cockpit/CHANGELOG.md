@@ -24,6 +24,14 @@ As versões seguem o `version:` do `pubspec.yaml` (SSOT). O campo `notes` do
     linhas não-vazias — o começo da seção deve fazer sentido sozinho.
 -->
 
+## [2.1.30] - 2026-12-20
+
+### Added
+- Neo4j joins the Database panel: register a `bolt://` connection (TLS via `bolt+s://`, optional SSH tunnel) and browse its node labels and relationship types.
+- `.cyq` query files: Cypher with a `// db:` and `// params:` comment frontmatter, shown as a query tab with a JSON or table result view. Saving the file (by you or an agent) re-runs it. New "Cypher query" template in the Gallery.
+- CLI: `cockpit neo4j --db <conn> --query '<cypher>' [--params '<json>']` and `cockpit neo4j run <file.cyq>` return one JSON line with columns and rows; nodes and relationships come as tagged maps. Read-only connections reject writing Cypher.
+- Remote workspaces run Neo4j queries on the host through cockpit-server.
+
 ## [2.1.29] - 2026-12-17
 
 ### Fixed
