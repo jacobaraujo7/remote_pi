@@ -64,7 +64,10 @@ class Neo4jGraphView extends StatefulWidget {
 class _Neo4jGraphViewState extends State<Neo4jGraphView>
     with SingleTickerProviderStateMixin {
   static const _radius = 22.0;
-  static const _spring = 110.0; // comprimento ideal das arestas
+  static const _spring = 90.0; // comprimento ideal das arestas
+  // Além deste raio a repulsão zera: nós soltos não empurram o grafo inteiro.
+  static const _repelRange = _spring * 3;
+  static const _gravity = 0.08;
 
   late final Ticker _ticker;
   double _alpha = 0; // "temperatura" da simulação; 0 = parada
@@ -175,6 +178,7 @@ class _Neo4jGraphViewState extends State<Neo4jGraphView>
           d = Offset(math.Random(i * 31 + j).nextDouble() - 0.5, 0.5);
           dist = 1;
         }
+        if (dist > _repelRange) continue;
         final f = (k * k) / dist;
         final v = d / dist * f;
         force[a] = force[a]! + v;
@@ -196,7 +200,7 @@ class _Neo4jGraphViewState extends State<Neo4jGraphView>
     for (final n in nodes) {
       if (n.id == _dragNode) continue;
       final p = pos[n.id]!;
-      var f = force[n.id]! - p * 0.03;
+      var f = force[n.id]! - p * _gravity;
       final mag = f.distance;
       if (mag > maxStep) f = f / mag * maxStep;
       final vel = (_velocity[n.id] ?? Offset.zero) * 0.5 + f * 0.1;
