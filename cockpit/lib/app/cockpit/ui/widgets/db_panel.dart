@@ -172,7 +172,7 @@ class _DbPanelState extends State<DbPanel> {
       return;
     }
     if (result.connection != null) {
-      // Editar uma "detected"/"local" salva como registrada (promoção).
+      // Editar uma "local" salva como registrada (promoção).
       await vm.upsert(
         result.connection!,
         password: result.password,
@@ -197,7 +197,7 @@ class _DbPanelState extends State<DbPanel> {
 
   Future<void> _delete(DbConnection conn) async {
     if (conn.origin != DbConnectionOrigin.registered) {
-      // detected/local não moram no databases.json → nada a excluir.
+      // local não mora no databases.json → nada a excluir.
       return;
     }
     final ok = await showConfirmDialog(
@@ -368,10 +368,6 @@ class _ConnectionTile extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (conn.origin == DbConnectionOrigin.detected) ...[
-                            const SizedBox(width: 6),
-                            const _Chip('detected'),
-                          ],
                           if (conn.origin == DbConnectionOrigin.local) ...[
                             const SizedBox(width: 6),
                             const _Chip('local'),

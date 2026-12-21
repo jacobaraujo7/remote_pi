@@ -1,16 +1,15 @@
 import '../entities/db_connection.dart';
 
 /// Conexões de banco de um workspace: registradas em
-/// `.cockpit/databases.json` (versionado), overlay pessoal em
-/// `.cockpit/databases.local.json` (gitignored, merge por cima, por nome) e
-/// sqlites **detectados** no repo (magic header — nunca persistidos).
+/// `.cockpit/databases.json` (versionado) e overlay pessoal em
+/// `.cockpit/databases.local.json` (gitignored, merge por cima, por nome).
+/// Nada é detectado automaticamente no repo.
 abstract interface class DbConnectionStore {
-  /// Carrega tudo, na ordem: registradas → locais → detectadas (sem duplicar
-  /// path já registrado).
+  /// Carrega tudo, na ordem: registradas → locais.
   Future<List<DbConnection>> load(String workspaceRoot);
 
   /// Persiste as conexões de origem `registered` (as `local` ficam no
-  /// arquivo local; `detected` nunca é escrito).
+  /// arquivo local).
   Future<void> save(String workspaceRoot, List<DbConnection> connections);
 }
 

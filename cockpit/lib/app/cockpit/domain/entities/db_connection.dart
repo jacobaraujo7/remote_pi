@@ -110,17 +110,15 @@ enum DbAccess {
       name == 'readwrite' ? DbAccess.readwrite : DbAccess.read;
 }
 
-/// De onde a conexão veio — decide o que o `save()` do store persiste e os
-/// chips do painel ("detected"/"local").
+/// De onde a conexão veio — decide o que o `save()` do store persiste e o
+/// chip do painel ("local"). Não há detecção automática de arquivos no
+/// workspace (removida em 2026-12-21): toda conexão é cadastrada.
 enum DbConnectionOrigin {
   /// `.cockpit/databases.json` (versionado).
   registered,
 
   /// `.cockpit/databases.local.json` (gitignored, merge por cima).
   local,
-
-  /// Arquivo sqlite achado no workspace (magic header) — não persiste.
-  detected,
 }
 
 /// Sentinela do [DbConnection.copyWith] pra distinguir "não mexe no túnel" de

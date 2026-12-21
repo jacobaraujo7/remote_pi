@@ -15,7 +15,7 @@ query tab and re-runs it on save (format in cockpit-design, `references/dbq.md`)
 
 - `cockpit db <list|schema|query|run|execute>` — query the workspace's
   databases. Connections are registered in `.cockpit/databases.json` (Database
-  panel); SQLite files in the repo are auto-detected. Output is **one JSON
+  panel, or by editing that file). Output is **one JSON
   line**: `{"ok":{columns,rows,rowCount,truncated,elapsedMs}}` or
   `{"error":{kind,message}}` (exit 1). The app executes everything — you never
   see credentials. Examples:
