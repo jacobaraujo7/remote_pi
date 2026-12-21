@@ -127,6 +127,7 @@ class _Translations$cockpit$es extends Translations$cockpit$en {
 	@override late final _Translations$cockpit$httpView$es httpView = _Translations$cockpit$httpView$es._(_root);
 	@override late final _Translations$cockpit$kanbanView$es kanbanView = _Translations$cockpit$kanbanView$es._(_root);
 	@override late final _Translations$cockpit$dbPanel$es dbPanel = _Translations$cockpit$dbPanel$es._(_root);
+	@override late final _Translations$cockpit$dbNeo4jView$es dbNeo4jView = _Translations$cockpit$dbNeo4jView$es._(_root);
 	@override late final _Translations$cockpit$dbMongoView$es dbMongoView = _Translations$cockpit$dbMongoView$es._(_root);
 	@override late final _Translations$cockpit$dbConnectionDialog$es dbConnectionDialog = _Translations$cockpit$dbConnectionDialog$es._(_root);
 	@override late final _Translations$cockpit$sshPrompts$es sshPrompts = _Translations$cockpit$sshPrompts$es._(_root);
@@ -1127,12 +1128,49 @@ class _Translations$cockpit$dbPanel$es extends Translations$cockpit$dbPanel$en {
 	@override String get copyName => 'Copiar nombre';
 	@override String get newQuery => 'Nueva query';
 	@override String get browseKeys => 'Ver claves';
+	@override String get openCypher => 'Abrir consulta Cypher';
+	@override String get neo4jLabels => 'Labels';
+	@override String get neo4jRelationshipTypes => 'Tipos de relación';
+	@override String get neo4jNoLabels => 'Sin labels.';
+	@override String get neo4jNoRelationshipTypes => 'Sin tipos de relación.';
+	@override String get neo4jLoading => 'Cargando…';
 	@override String get deleteConnectionTitle => 'Eliminar conexión';
 	@override String deleteConnectionMessage({required Object name}) => '¿Quitar "${name}" de este workspace? Cualquier contraseña guardada se descartará. Los archivos .dbq que la referencian no se modifican.';
 	@override String footer({required Object n}) => '.cockpit/databases.json · ${n} conexiones';
 	@override String get footerOne => '.cockpit/databases.json · 1 conexión';
 	@override String get noConnections => 'Aún no hay conexiones.';
 	@override String get passwordRequired => 'Contraseña no encontrada en el host. Abre esta conexión y vuelve a escribirla — se guarda en la máquina que ejecuta la base de datos, no en esta.';
+}
+
+// Path: cockpit.dbNeo4jView
+class _Translations$cockpit$dbNeo4jView$es extends Translations$cockpit$dbNeo4jView$en {
+	_Translations$cockpit$dbNeo4jView$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get run => 'Ejecutar';
+	@override String get runHint => 'Ejecutar (⌘↵ / Ctrl+Enter)';
+	@override String get queryHint => 'MATCH (n) RETURN n LIMIT 25';
+	@override String get saveQueryAs => 'Guardar como';
+	@override String get noConnections => 'Sin conexiones Neo4j';
+	@override String get selectConnection => 'Seleccionar conexión';
+	@override String get unsaved => 'Sin guardar';
+	@override String get saved => 'Guardado';
+	@override String get parameters => 'Parámetros';
+	@override String get parametersHint => 'Objeto JSON, p. ej. {"name": "Ana"}';
+	@override String rowCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n,
+		one: '1 fila',
+		other: '${n} filas',
+	);
+	@override String elapsed({required Object ms}) => '${ms} ms';
+	@override String get noRows => 'La consulta no devolvió filas.';
+	@override String get notRun => 'Escribe una consulta Cypher y ejecútala.';
+	@override String get table => 'Tabla';
+	@override String get json => 'JSON';
+	@override String get copy => 'Copiar';
+	@override String get copied => 'Copiado';
+	@override String get columnsAlphabetical => 'Columnas en orden alfabético: el conector no conserva el orden del RETURN. Usa alias con AS.';
 }
 
 // Path: cockpit.dbMongoView
@@ -1450,6 +1488,7 @@ class _Translations$cockpit$gallery$es extends Translations$cockpit$gallery$en {
 	@override String get intro => 'Documentos especiales de Cockpit para que veas lo que el agente de IA está haciendo.';
 	@override String get createErrorTitle => 'No se pudo crear el archivo';
 	@override late final _Translations$cockpit$gallery$dbQuery$es dbQuery = _Translations$cockpit$gallery$dbQuery$es._(_root);
+	@override late final _Translations$cockpit$gallery$cypherQuery$es cypherQuery = _Translations$cockpit$gallery$cypherQuery$es._(_root);
 	@override late final _Translations$cockpit$gallery$kanban$es kanban = _Translations$cockpit$gallery$kanban$es._(_root);
 	@override late final _Translations$cockpit$gallery$layout$es layout = _Translations$cockpit$gallery$layout$es._(_root);
 	@override late final _Translations$cockpit$gallery$httpRequest$es httpRequest = _Translations$cockpit$gallery$httpRequest$es._(_root);
@@ -1888,6 +1927,17 @@ class _Translations$cockpit$gallery$dbQuery$es extends Translations$cockpit$gall
 	// Translations
 	@override String get title => 'Consulta de base de datos';
 	@override String get description => 'Editor SQL con grilla de resultados, usando una de las conexiones registradas.';
+}
+
+// Path: cockpit.gallery.cypherQuery
+class _Translations$cockpit$gallery$cypherQuery$es extends Translations$cockpit$gallery$cypherQuery$en {
+	_Translations$cockpit$gallery$cypherQuery$es._(TranslationsEs root) : this._root = root, super.internal(root);
+
+	final TranslationsEs _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Consulta Cypher';
+	@override String get description => 'Editor Cypher con grilla de resultados, usando una conexión Neo4j registrada.';
 }
 
 // Path: cockpit.gallery.kanban
@@ -2877,12 +2927,37 @@ extension on TranslationsEs {
 			'cockpit.dbPanel.copyName' => 'Copiar nombre',
 			'cockpit.dbPanel.newQuery' => 'Nueva query',
 			'cockpit.dbPanel.browseKeys' => 'Ver claves',
+			'cockpit.dbPanel.openCypher' => 'Abrir consulta Cypher',
+			'cockpit.dbPanel.neo4jLabels' => 'Labels',
+			'cockpit.dbPanel.neo4jRelationshipTypes' => 'Tipos de relación',
+			'cockpit.dbPanel.neo4jNoLabels' => 'Sin labels.',
+			'cockpit.dbPanel.neo4jNoRelationshipTypes' => 'Sin tipos de relación.',
+			'cockpit.dbPanel.neo4jLoading' => 'Cargando…',
 			'cockpit.dbPanel.deleteConnectionTitle' => 'Eliminar conexión',
 			'cockpit.dbPanel.deleteConnectionMessage' => ({required Object name}) => '¿Quitar "${name}" de este workspace? Cualquier contraseña guardada se descartará. Los archivos .dbq que la referencian no se modifican.',
 			'cockpit.dbPanel.footer' => ({required Object n}) => '.cockpit/databases.json · ${n} conexiones',
 			'cockpit.dbPanel.footerOne' => '.cockpit/databases.json · 1 conexión',
 			'cockpit.dbPanel.noConnections' => 'Aún no hay conexiones.',
 			'cockpit.dbPanel.passwordRequired' => 'Contraseña no encontrada en el host. Abre esta conexión y vuelve a escribirla — se guarda en la máquina que ejecuta la base de datos, no en esta.',
+			'cockpit.dbNeo4jView.run' => 'Ejecutar',
+			'cockpit.dbNeo4jView.runHint' => 'Ejecutar (⌘↵ / Ctrl+Enter)',
+			'cockpit.dbNeo4jView.queryHint' => 'MATCH (n) RETURN n LIMIT 25',
+			'cockpit.dbNeo4jView.saveQueryAs' => 'Guardar como',
+			'cockpit.dbNeo4jView.noConnections' => 'Sin conexiones Neo4j',
+			'cockpit.dbNeo4jView.selectConnection' => 'Seleccionar conexión',
+			'cockpit.dbNeo4jView.unsaved' => 'Sin guardar',
+			'cockpit.dbNeo4jView.saved' => 'Guardado',
+			'cockpit.dbNeo4jView.parameters' => 'Parámetros',
+			'cockpit.dbNeo4jView.parametersHint' => 'Objeto JSON, p. ej. {"name": "Ana"}',
+			'cockpit.dbNeo4jView.rowCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '1 fila', other: '${n} filas', ), 
+			'cockpit.dbNeo4jView.elapsed' => ({required Object ms}) => '${ms} ms',
+			'cockpit.dbNeo4jView.noRows' => 'La consulta no devolvió filas.',
+			'cockpit.dbNeo4jView.notRun' => 'Escribe una consulta Cypher y ejecútala.',
+			'cockpit.dbNeo4jView.table' => 'Tabla',
+			'cockpit.dbNeo4jView.json' => 'JSON',
+			'cockpit.dbNeo4jView.copy' => 'Copiar',
+			'cockpit.dbNeo4jView.copied' => 'Copiado',
+			'cockpit.dbNeo4jView.columnsAlphabetical' => 'Columnas en orden alfabético: el conector no conserva el orden del RETURN. Usa alias con AS.',
 			'cockpit.dbMongoView.deleteDocumentTitle' => 'Eliminar documento',
 			'cockpit.dbMongoView.deleteDocumentMessage' => ({required Object id, required Object collection}) => '¿Eliminar el documento con _id ${id} de "${collection}"?',
 			'cockpit.dbMongoView.filterHint' => 'Filtro — JSON, ej.: {"status": "active"}',
@@ -2953,7 +3028,7 @@ extension on TranslationsEs {
 			'cockpit.projectsRail.push' => 'Push',
 			'cockpit.projectsRail.switchBranch' => 'Cambiar branch…',
 			'cockpit.projectsRail.createWorktree' => 'Crear worktree',
-			'cockpit.projectsRail.terminalCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '1 terminal abierto', other: '${n} terminales abiertos', ),
+			'cockpit.projectsRail.terminalCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '1 terminal abierto', other: '${n} terminales abiertos', ), 
 			'cockpit.projectsRail.worktreeCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '1 worktree', other: '${n} worktrees', ), 
 			'cockpit.projectsRail.expandWorktrees' => 'Expandir worktrees',
 			'cockpit.projectsRail.collapseWorktrees' => 'Contraer worktrees',
@@ -3120,6 +3195,8 @@ extension on TranslationsEs {
 			'cockpit.gallery.createErrorTitle' => 'No se pudo crear el archivo',
 			'cockpit.gallery.dbQuery.title' => 'Consulta de base de datos',
 			'cockpit.gallery.dbQuery.description' => 'Editor SQL con grilla de resultados, usando una de las conexiones registradas.',
+			'cockpit.gallery.cypherQuery.title' => 'Consulta Cypher',
+			'cockpit.gallery.cypherQuery.description' => 'Editor Cypher con grilla de resultados, usando una conexión Neo4j registrada.',
 			'cockpit.gallery.kanban.title' => 'Tablero kanban',
 			'cockpit.gallery.kanban.description' => 'Columnas y tarjetas guardadas como markdown puro. Arrastra, edita y comenta.',
 			'cockpit.gallery.layout.title' => 'Layout de paneles',
@@ -3346,6 +3423,8 @@ extension on TranslationsEs {
 			'settings.page.diagnostics.reportDialogError' => 'Reportado manualmente desde Configuración.',
 			'settings.page.diagnostics.reportDialogDescription' => 'Describe qué salió mal en el issue. El registro reciente está incluido abajo y en "Copiar detalles".',
 			'settings.page.storage.sectionTitle' => 'Almacenamiento',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.storage.locationTitle' => 'Ubicación de almacenamiento',
 			'settings.page.storage.locationDesc' => ({required Object root}) => 'Cockpit guarda aquí sus proyectos, diseños y configuración. Apúntalo a una carpeta sincronizada para respaldarlo.\n${root}',
 			'settings.page.storage.useDefault' => 'Usar predeterminado',
@@ -3373,8 +3452,6 @@ extension on TranslationsEs {
 			'settings.page.terminal.sectionBehavior' => 'Comportamiento',
 			'settings.page.terminal.closeOnExitTitle' => 'Cerrar la pestaña cuando el shell termine',
 			'settings.page.terminal.closeOnExitDesc' => 'Cuando un shell termina por sí solo (exit, Ctrl-D), cierra su pestaña en lugar de dejar un terminal muerto.',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.appearance.sectionTheme' => 'Tema',
 			'settings.page.appearance.themeTitle' => 'Tema',
 			'settings.page.appearance.themeDesc' => 'Colores de la app, resaltado de código y paleta del terminal.',

@@ -16,6 +16,15 @@ const _atlasUrl =
     '?retryWrites=true&w=majority';
 
 class _Runner implements NoSqlRunner {
+  @override
+  Future<List<Object?>> neo4j(
+    DbConnection conn,
+    String cypher,
+    Map<String, dynamic> params, {
+    String? password,
+    String workspaceRoot = '',
+  }) async => throw UnimplementedError('neo4j');
+
   /// Database recebido em cada chamada, na ordem.
   final targets = <String?>[];
   Object? reply;

@@ -615,12 +615,42 @@
       "copyName": "Copy name",
       "newQuery": "New query",
       "browseKeys": "Browse keys",
+      "openCypher": "Open Cypher query",
+      "neo4jLabels": "Labels",
+      "neo4jRelationshipTypes": "Relationship types",
+      "neo4jNoLabels": "No labels.",
+      "neo4jNoRelationshipTypes": "No relationship types.",
+      "neo4jLoading": "Loading…",
       "deleteConnectionTitle": "Delete connection",
       "deleteConnectionMessage": "Remove \"${name}\" from this workspace? Any saved password is discarded. .dbq files that reference it are not touched.",
       "footer": ".cockpit/databases.json · ${n} connections",
       "footerOne": ".cockpit/databases.json · 1 connection",
       "noConnections": "No connections yet.",
       "passwordRequired": "Password not found on the host. Open this connection and enter it again — it is saved on the machine that runs the database, not on this one."
+    },
+    "dbNeo4jView": {
+      "run": "Run",
+      "runHint": "Run (⌘↵ / Ctrl+Enter)",
+      "queryHint": "MATCH (n) RETURN n LIMIT 25",
+      "saveQueryAs": "Save as",
+      "noConnections": "No Neo4j connections",
+      "selectConnection": "Select connection",
+      "unsaved": "Unsaved",
+      "saved": "Saved",
+      "parameters": "Parameters",
+      "parametersHint": "JSON object, e.g. {\"name\": \"Ana\"}",
+      "rowCount": {
+        "one": "1 row",
+        "other": "${n} rows"
+      },
+      "elapsed": "${ms} ms",
+      "noRows": "The statement returned no rows.",
+      "notRun": "Write a Cypher statement and run it.",
+      "table": "Table",
+      "json": "JSON",
+      "copy": "Copy",
+      "copied": "Copied",
+      "columnsAlphabetical": "Columns are alphabetical — the connector does not keep RETURN order. Use AS aliases."
     },
     "dbMongoView": {
       "deleteDocumentTitle": "Delete document",
@@ -900,6 +930,10 @@
       "dbQuery": {
         "title": "Database query",
         "description": "SQL editor with a result grid, using one of the registered connections."
+      },
+      "cypherQuery": {
+        "title": "Cypher query",
+        "description": "Cypher editor with a result grid, using a registered Neo4j connection."
       },
       "kanban": {
         "title": "Kanban board",

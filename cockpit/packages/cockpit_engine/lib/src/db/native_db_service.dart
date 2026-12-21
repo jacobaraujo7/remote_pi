@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'package:anaki_mongodb/anaki_mongodb.dart';
 import 'package:anaki_mssql/anaki_mssql.dart';
 import 'package:anaki_mysql/anaki_mysql.dart';
+import 'package:anaki_neo4j/anaki_neo4j.dart';
 import 'package:anaki_orm/anaki_orm.dart';
 import 'package:anaki_postgres/anaki_postgres.dart';
 import 'package:anaki_redis/anaki_redis.dart';
@@ -119,6 +120,43 @@ class NativeDbService implements DbService {
         }
       }),
     );
+  }
+
+  @override
+  Future<List<Object?>> neo4j(
+    RemoteDbConnDescriptor conn,
+    String cypher,
+    Map<String, Object?> params,
+  ) async {
+    // Por campos, não por URI: o túnel SSH reescreve host/porta no descritor
+    // (`withEndpoint`) e é isso que o driver deve discar. `+ssc` no scheme da
+    // URL original = TLS sem verificar certificado.
+    final skipVerify = conn.url.isNotEmpty &&
+        Uri.tryParse(conn.url)?.scheme.endsWith('+ssc') == true;
+    final result = await _guardNoSql(
+      () => Isolate.run(() async {
+        final client = AnakiNeo4j(
+          Neo4jDriver(
+            host: conn.host,
+            port: conn.port ?? 7687,
+            username: conn.user.isEmpty ? null : conn.user,
+            password: conn.password,
+            database: conn.database.isEmpty ? null : conn.database,
+            tls: conn.useTls,
+            tlsSkipVerify: skipVerify,
+          ),
+          typedCodec: false,
+        );
+        await client.open();
+        try {
+          final rows = await client.query(cypher, params);
+          return [for (final r in rows) _jsonable(r)];
+        } finally {
+          await client.close();
+        }
+      }),
+    );
+    return (result as List).cast<Object?>();
   }
 
   /// URL do Mongo com [RemoteDbConnDescriptor.password] embutida no userinfo,

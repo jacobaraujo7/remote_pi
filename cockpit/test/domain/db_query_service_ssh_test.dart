@@ -420,6 +420,15 @@ class _SpyDriver implements DbDriver {
 }
 
 class _SpyRunner implements NoSqlRunner {
+  @override
+  Future<List<Object?>> neo4j(
+    DbConnection conn,
+    String cypher,
+    Map<String, dynamic> params, {
+    String? password,
+    String workspaceRoot = '',
+  }) async => throw UnimplementedError('neo4j');
+
   final seen = <DbConnection>[];
 
   @override

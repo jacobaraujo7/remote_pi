@@ -20,6 +20,7 @@ dependencies:
   anaki_mssql: ^0.1.4
   anaki_redis: ^0.1.4
   anaki_mongodb: ^0.1.7
+  anaki_neo4j: ^0.1.0
 
 dev_dependencies:
   test: ^1.25.0

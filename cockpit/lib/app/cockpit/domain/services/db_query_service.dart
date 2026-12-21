@@ -417,6 +417,41 @@ class DbQueryService {
     );
   }
 
+  /// Neo4j: roda [cypher] com [params] e devolve as linhas-mapa cruas. Serve
+  /// a tab Cypher e o `cockpit neo4j` do agente — mesmo caminho, mesma
+  /// resolução de conexão/senha/túnel.
+  Future<List<Object?>> neo4jQuery({
+    required String workspaceRoot,
+    required String workspaceId,
+    required String connName,
+    required String cypher,
+    Map<String, dynamic> params = const {},
+  }) async {
+    final remote = remoteNoSqlFor?.call(workspaceId);
+    if (remote != null) {
+      final conn = await _resolveRemote(workspaceId, workspaceRoot, connName);
+      _requireEngine(conn, DbEngine.neo4j, connName);
+      final password = await _remotePasswordFor(conn);
+      return _withRemoteHostKeyRecovery(
+        workspaceId,
+        () => remote.neo4j(
+          conn,
+          cypher,
+          params,
+          password: password,
+          workspaceRoot: workspaceRoot,
+        ),
+      );
+    }
+    final conn = await _resolve(workspaceRoot, workspaceId, connName);
+    _requireEngine(conn, DbEngine.neo4j, connName);
+    final password = await _passwordFor(conn, workspaceRoot, workspaceId);
+    return _serialized(
+      conn.engine,
+      () => _nosql.neo4j(conn, cypher, params, password: password),
+    );
+  }
+
   /// Database efetivo de uma conexão Mongo: o da URL (quando ela traz path)
   /// vence — é explícito — e, faltando esse, a escolha salva do seletor.
   /// `null` deixa o runner cair no fallback dele.
@@ -549,6 +584,8 @@ class DbQueryService {
           await _nosql.redis(target, const ['PING'], password: password);
         case DbEngine.mongo:
           await _nosql.mongo(target, const {'ping': 1}, password: password);
+        case DbEngine.neo4j:
+          await _nosql.neo4j(target, 'RETURN 1', const {}, password: password);
         case DbEngine.sqlite:
         case DbEngine.postgres:
         case DbEngine.mysql:

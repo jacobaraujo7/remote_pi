@@ -127,6 +127,67 @@ String? redisReadViolation(List<String> parts) {
       'in the Database panel';
 }
 
+/// Palavras de Cypher que escrevem no grafo ou no schema. `CALL` entra porque
+/// procedures podem escrever (`apoc.*`, `db.createLabel`…) — as de
+/// introspecção liberadas estão em [_cypherReadProcedures].
+final _cypherWriteWordRe = RegExp(
+  r'\b(create|merge|delete|detach|set|remove|drop|load|foreach|call|'
+  r'alter|grant|deny|revoke|start|stop|rename|import)\b',
+  caseSensitive: false,
+);
+
+/// Procedures de leitura permitidas numa conexão `read` (via `CALL`).
+const _cypherReadProcedures = {
+  'db.labels',
+  'db.relationshiptypes',
+  'db.propertykeys',
+  'db.schema.visualization',
+  'db.schema.nodetypeproperties',
+  'db.schema.reltypeproperties',
+  'db.indexes',
+  'db.constraints',
+  'db.info',
+  'db.ping',
+  'dbms.components',
+  'dbms.info',
+};
+
+/// Comentários (`//` até o fim da linha, `/* … */`) e literais de string
+/// (`'…'`, `"…"`) — removidos antes da análise pra texto citado não gerar
+/// recusa falsa (`WHERE n.name = 'create'`).
+final _cypherNoiseRe = RegExp(
+  r"//[^\n]*|/\*.*?\*/|'(?:[^'\\]|\\.)*'|"
+  r'"(?:[^"\\]|\\.)*"',
+  dotAll: true,
+);
+
+/// Valida um statement Cypher pra conexão `read`. `null` = leitura; senão a
+/// mensagem de recusa (kind `read_only_connection`).
+///
+/// Textual, como os irmãos: `MATCH … RETURN` passa; qualquer palavra de
+/// escrita fora de string/comentário recusa. `CALL` só passa pras procedures
+/// de introspecção listadas, com ou sem `YIELD`. `SHOW …` (indexes,
+/// constraints, databases) é leitura. Uma propriedade chamada `set`/`create`
+/// (`n.set`) dispara falso positivo — aceitável, nunca falso negativo.
+String? cypherReadViolation(String cypher) {
+  final cleaned = cypher.replaceAll(_cypherNoiseRe, ' ');
+  final trimmed = cleaned.trim();
+  if (trimmed.isEmpty) return null;
+  // `CALL proc(...)` de introspecção: remove da análise e segue.
+  var body = cleaned.replaceAllMapped(
+    RegExp(r'\bcall\s+([a-zA-Z_][\w.]*)\s*(\([^)]*\))?', caseSensitive: false),
+    (m) => _cypherReadProcedures.contains(m.group(1)!.toLowerCase())
+        ? ' '
+        : m.group(0)!,
+  );
+  final match = _cypherWriteWordRe.firstMatch(body);
+  if (match == null) return null;
+  final word = match.group(0)!.toUpperCase();
+  return 'read_only_connection: "$word" is not allowed on a read-only '
+      'connection — enable Read & write on this connection in the Database '
+      'panel';
+}
+
 /// Comandos Mongo que **só** rodam contra o `admin` — o servidor recusa em
 /// qualquer outra base (`Unauthorized: … may only be run against the admin
 /// database`).

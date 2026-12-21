@@ -211,6 +211,39 @@ void main() {
     expect(resaved.url, isNot(contains('tls=true')));
   });
 
+  test('neo4j: bolt schemes resolvem o engine e TLS vem do scheme', () {
+    final plain = DbConnection.fromJson({
+      'name': 'g',
+      'url': 'bolt://neo4j@localhost:7687/neo4j',
+    });
+    expect(plain.engine, DbEngine.neo4j);
+    expect(plain.port, 7687);
+    expect(plain.user, 'neo4j');
+    expect(plain.database, 'neo4j');
+    expect(plain.useTls, isFalse);
+    expect(plain.displayTarget, 'localhost:7687');
+
+    final tls = DbConnection.fromJson({'name': 'g', 'url': 'bolt+s://h/db'});
+    expect(tls.engine, DbEngine.neo4j);
+    expect(tls.useTls, isTrue);
+    expect(tls.port, 7687);
+    expect(
+      DbConnection.fromJson({'name': 'g', 'url': 'neo4j+ssc://h:7687'}).useTls,
+      isTrue,
+    );
+
+    final built = DbConnection.network(
+      name: 'g',
+      engine: DbEngine.neo4j,
+      host: 'h',
+      database: '',
+      user: 'neo4j',
+      tls: true,
+    );
+    expect(built.url, 'bolt+s://neo4j@h:7687/');
+    expect(built.useTls, isTrue);
+  });
+
   test('url de engine desconhecido lança FormatException', () {
     expect(
       () => DbConnection.fromJson({'name': 'x', 'url': 'oracle://h/db'}),

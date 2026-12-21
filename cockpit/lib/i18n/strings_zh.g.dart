@@ -125,6 +125,7 @@ class _Translations$cockpit$zh extends Translations$cockpit$en {
 	@override late final _Translations$cockpit$httpView$zh httpView = _Translations$cockpit$httpView$zh._(_root);
 	@override late final _Translations$cockpit$kanbanView$zh kanbanView = _Translations$cockpit$kanbanView$zh._(_root);
 	@override late final _Translations$cockpit$dbPanel$zh dbPanel = _Translations$cockpit$dbPanel$zh._(_root);
+	@override late final _Translations$cockpit$dbNeo4jView$zh dbNeo4jView = _Translations$cockpit$dbNeo4jView$zh._(_root);
 	@override late final _Translations$cockpit$dbMongoView$zh dbMongoView = _Translations$cockpit$dbMongoView$zh._(_root);
 	@override late final _Translations$cockpit$dbConnectionDialog$zh dbConnectionDialog = _Translations$cockpit$dbConnectionDialog$zh._(_root);
 	@override late final _Translations$cockpit$sshPrompts$zh sshPrompts = _Translations$cockpit$sshPrompts$zh._(_root);
@@ -1046,12 +1047,49 @@ class _Translations$cockpit$dbPanel$zh extends Translations$cockpit$dbPanel$en {
 	@override String get copyName => '复制名称';
 	@override String get newQuery => '新建查询';
 	@override String get browseKeys => '浏览键';
+	@override String get openCypher => '打开 Cypher 查询';
+	@override String get neo4jLabels => '标签';
+	@override String get neo4jRelationshipTypes => '关系类型';
+	@override String get neo4jNoLabels => '没有标签。';
+	@override String get neo4jNoRelationshipTypes => '没有关系类型。';
+	@override String get neo4jLoading => '加载中…';
 	@override String get deleteConnectionTitle => '删除连接';
 	@override String deleteConnectionMessage({required Object name}) => '从此工作区移除「${name}」？已保存的密码将被丢弃。引用它的 .dbq 文件不受影响。';
 	@override String footer({required Object n}) => '.cockpit/databases.json · ${n} 个连接';
 	@override String get footerOne => '.cockpit/databases.json · 1 个连接';
 	@override String get noConnections => '还没有连接。';
 	@override String get passwordRequired => '在主机上未找到密码。请打开此连接并重新输入——密码保存在运行数据库的那台机器上，而不是这台。';
+}
+
+// Path: cockpit.dbNeo4jView
+class _Translations$cockpit$dbNeo4jView$zh extends Translations$cockpit$dbNeo4jView$en {
+	_Translations$cockpit$dbNeo4jView$zh._(TranslationsZh root) : this._root = root, super.internal(root);
+
+	final TranslationsZh _root; // ignore: unused_field
+
+	// Translations
+	@override String get run => '运行';
+	@override String get runHint => '运行 (⌘↵ / Ctrl+Enter)';
+	@override String get queryHint => 'MATCH (n) RETURN n LIMIT 25';
+	@override String get saveQueryAs => '另存为';
+	@override String get noConnections => '没有 Neo4j 连接';
+	@override String get selectConnection => '选择连接';
+	@override String get unsaved => '未保存';
+	@override String get saved => '已保存';
+	@override String get parameters => '参数';
+	@override String get parametersHint => 'JSON 对象，例如 {"name": "Ana"}';
+	@override String rowCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n,
+		one: '1 行',
+		other: '${n} 行',
+	);
+	@override String elapsed({required Object ms}) => '${ms} 毫秒';
+	@override String get noRows => '该语句没有返回任何行。';
+	@override String get notRun => '编写 Cypher 语句并运行。';
+	@override String get table => '表格';
+	@override String get json => 'JSON';
+	@override String get copy => '复制';
+	@override String get copied => '已复制';
+	@override String get columnsAlphabetical => '列按字母顺序排列：连接器不保留 RETURN 的顺序。请使用 AS 别名。';
 }
 
 // Path: cockpit.dbMongoView
@@ -1369,6 +1407,7 @@ class _Translations$cockpit$gallery$zh extends Translations$cockpit$gallery$en {
 	@override String get intro => 'Cockpit 的特殊文档，让你直观地看到 AI 智能体在做什么。';
 	@override String get createErrorTitle => '无法创建文件';
 	@override late final _Translations$cockpit$gallery$dbQuery$zh dbQuery = _Translations$cockpit$gallery$dbQuery$zh._(_root);
+	@override late final _Translations$cockpit$gallery$cypherQuery$zh cypherQuery = _Translations$cockpit$gallery$cypherQuery$zh._(_root);
 	@override late final _Translations$cockpit$gallery$kanban$zh kanban = _Translations$cockpit$gallery$kanban$zh._(_root);
 	@override late final _Translations$cockpit$gallery$layout$zh layout = _Translations$cockpit$gallery$layout$zh._(_root);
 	@override late final _Translations$cockpit$gallery$httpRequest$zh httpRequest = _Translations$cockpit$gallery$httpRequest$zh._(_root);
@@ -1807,6 +1846,17 @@ class _Translations$cockpit$gallery$dbQuery$zh extends Translations$cockpit$gall
 	// Translations
 	@override String get title => '数据库查询';
 	@override String get description => 'SQL 编辑器，带结果表格，使用已注册的连接之一。';
+}
+
+// Path: cockpit.gallery.cypherQuery
+class _Translations$cockpit$gallery$cypherQuery$zh extends Translations$cockpit$gallery$cypherQuery$en {
+	_Translations$cockpit$gallery$cypherQuery$zh._(TranslationsZh root) : this._root = root, super.internal(root);
+
+	final TranslationsZh _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Cypher 查询';
+	@override String get description => '使用已注册的 Neo4j 连接的 Cypher 编辑器和结果表格。';
 }
 
 // Path: cockpit.gallery.kanban
@@ -2793,12 +2843,37 @@ extension on TranslationsZh {
 			'cockpit.dbPanel.copyName' => '复制名称',
 			'cockpit.dbPanel.newQuery' => '新建查询',
 			'cockpit.dbPanel.browseKeys' => '浏览键',
+			'cockpit.dbPanel.openCypher' => '打开 Cypher 查询',
+			'cockpit.dbPanel.neo4jLabels' => '标签',
+			'cockpit.dbPanel.neo4jRelationshipTypes' => '关系类型',
+			'cockpit.dbPanel.neo4jNoLabels' => '没有标签。',
+			'cockpit.dbPanel.neo4jNoRelationshipTypes' => '没有关系类型。',
+			'cockpit.dbPanel.neo4jLoading' => '加载中…',
 			'cockpit.dbPanel.deleteConnectionTitle' => '删除连接',
 			'cockpit.dbPanel.deleteConnectionMessage' => ({required Object name}) => '从此工作区移除「${name}」？已保存的密码将被丢弃。引用它的 .dbq 文件不受影响。',
 			'cockpit.dbPanel.footer' => ({required Object n}) => '.cockpit/databases.json · ${n} 个连接',
 			'cockpit.dbPanel.footerOne' => '.cockpit/databases.json · 1 个连接',
 			'cockpit.dbPanel.noConnections' => '还没有连接。',
 			'cockpit.dbPanel.passwordRequired' => '在主机上未找到密码。请打开此连接并重新输入——密码保存在运行数据库的那台机器上，而不是这台。',
+			'cockpit.dbNeo4jView.run' => '运行',
+			'cockpit.dbNeo4jView.runHint' => '运行 (⌘↵ / Ctrl+Enter)',
+			'cockpit.dbNeo4jView.queryHint' => 'MATCH (n) RETURN n LIMIT 25',
+			'cockpit.dbNeo4jView.saveQueryAs' => '另存为',
+			'cockpit.dbNeo4jView.noConnections' => '没有 Neo4j 连接',
+			'cockpit.dbNeo4jView.selectConnection' => '选择连接',
+			'cockpit.dbNeo4jView.unsaved' => '未保存',
+			'cockpit.dbNeo4jView.saved' => '已保存',
+			'cockpit.dbNeo4jView.parameters' => '参数',
+			'cockpit.dbNeo4jView.parametersHint' => 'JSON 对象，例如 {"name": "Ana"}',
+			'cockpit.dbNeo4jView.rowCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n, one: '1 行', other: '${n} 行', ), 
+			'cockpit.dbNeo4jView.elapsed' => ({required Object ms}) => '${ms} 毫秒',
+			'cockpit.dbNeo4jView.noRows' => '该语句没有返回任何行。',
+			'cockpit.dbNeo4jView.notRun' => '编写 Cypher 语句并运行。',
+			'cockpit.dbNeo4jView.table' => '表格',
+			'cockpit.dbNeo4jView.json' => 'JSON',
+			'cockpit.dbNeo4jView.copy' => '复制',
+			'cockpit.dbNeo4jView.copied' => '已复制',
+			'cockpit.dbNeo4jView.columnsAlphabetical' => '列按字母顺序排列：连接器不保留 RETURN 的顺序。请使用 AS 别名。',
 			'cockpit.dbMongoView.deleteDocumentTitle' => '删除文档',
 			'cockpit.dbMongoView.deleteDocumentMessage' => ({required Object collection, required Object id}) => '从「${collection}」中删除 _id 为 ${id} 的文档？',
 			'cockpit.dbMongoView.filterHint' => '筛选——JSON，如 {"status": "active"}',
@@ -2869,7 +2944,7 @@ extension on TranslationsZh {
 			'cockpit.projectsRail.push' => '推送',
 			'cockpit.projectsRail.switchBranch' => '切换分支…',
 			'cockpit.projectsRail.createWorktree' => '创建 worktree',
-			'cockpit.projectsRail.terminalCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n, one: '${n} 个打开的终端', other: '${n} 个打开的终端', ),
+			'cockpit.projectsRail.terminalCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n, one: '${n} 个打开的终端', other: '${n} 个打开的终端', ), 
 			'cockpit.projectsRail.worktreeCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n, one: '1 个 worktree', other: '${n} 个 worktree', ), 
 			'cockpit.projectsRail.expandWorktrees' => '展开 worktree',
 			'cockpit.projectsRail.collapseWorktrees' => '折叠 worktree',
@@ -3036,6 +3111,8 @@ extension on TranslationsZh {
 			'cockpit.gallery.createErrorTitle' => '无法创建文件',
 			'cockpit.gallery.dbQuery.title' => '数据库查询',
 			'cockpit.gallery.dbQuery.description' => 'SQL 编辑器，带结果表格，使用已注册的连接之一。',
+			'cockpit.gallery.cypherQuery.title' => 'Cypher 查询',
+			'cockpit.gallery.cypherQuery.description' => '使用已注册的 Neo4j 连接的 Cypher 编辑器和结果表格。',
 			'cockpit.gallery.kanban.title' => '看板',
 			'cockpit.gallery.kanban.description' => '以纯 Markdown 存储的列和卡片。可拖动、编辑和评论。',
 			'cockpit.gallery.layout.title' => '窗格布局',
@@ -3265,6 +3342,8 @@ extension on TranslationsZh {
 			'settings.page.storage.locationTitle' => '存储位置',
 			'settings.page.storage.locationDesc' => ({required Object root}) => 'Cockpit 把项目、布局和设置保存在这里。指向一个同步文件夹即可备份。\n${root}',
 			'settings.page.storage.useDefault' => '使用默认位置',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.storage.working' => '处理中…',
 			'settings.page.storage.change' => '更改…',
 			'settings.page.storage.resetTitle' => '重置 Cockpit',
@@ -3292,8 +3371,6 @@ extension on TranslationsZh {
 			'settings.page.appearance.sectionTheme' => '主题',
 			'settings.page.appearance.themeTitle' => '主题',
 			'settings.page.appearance.themeDesc' => '应用颜色、代码高亮和终端配色。',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.appearance.modeTitle' => '模式',
 			'settings.page.appearance.modeDesc' => '使用主题的哪个变体。',
 			'settings.page.appearance.modeOnlyDark' => ({required Object theme}) => '「${theme}」只有深色变体，此项不生效。',

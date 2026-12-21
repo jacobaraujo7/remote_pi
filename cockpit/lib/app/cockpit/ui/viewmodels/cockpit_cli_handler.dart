@@ -16,6 +16,7 @@ import 'package:cockpit/app/cockpit/domain/contracts/task_runner_gateway.dart';
 import 'package:cockpit/app/cockpit/domain/contracts/terminal_status_server.dart';
 import 'package:cockpit/app/cockpit/domain/entities/db_connection.dart';
 import 'package:cockpit/app/cockpit/domain/entities/db_result.dart';
+import 'package:cockpit/app/cockpit/domain/entities/cyq_document.dart';
 import 'package:cockpit/app/cockpit/domain/entities/dbq_document.dart';
 import 'package:cockpit/app/cockpit/domain/entities/http_document.dart';
 import 'package:cockpit/app/cockpit/domain/services/http_script_session.dart';
@@ -30,6 +31,7 @@ import 'package:cockpit/app/cockpit/domain/entities/sql_statements.dart';
 import 'package:cockpit/app/cockpit/domain/services/db_access_gate.dart';
 import 'package:cockpit/app/cockpit/domain/services/db_query_service.dart';
 import 'package:cockpit/app/cockpit/domain/services/mongo_browse_service.dart';
+import 'package:cockpit/app/cockpit/domain/services/neo4j_browse_service.dart';
 import 'package:cockpit/app/cockpit/domain/services/open_target_resolver.dart';
 import 'package:cockpit/app/cockpit/domain/entities/browser_capability.dart';
 import 'package:cockpit/app/core/domain/result.dart';
@@ -264,9 +266,7 @@ class CockpitCliHandler {
           );
         }
         if (s.transportDisconnected) {
-          return const CockpitCommandResult.fail(
-            'Terminal is disconnected',
-          );
+          return const CockpitCommandResult.fail('Terminal is disconnected');
         }
         s.insertText(text);
         final source = c.args['sourceTabId'];
@@ -1379,6 +1379,49 @@ class CockpitCliHandler {
           return CockpitCommandResult.ok(reply);
         });
 
+      // `cockpit neo4j` — Cypher com parâmetros nomeados; resposta tabular
+      // (`columns`/`rows`) como o `db query`, só que as células de grafo são
+      // mapas marcados (`{"$type":"node",…}`).
+      case 'neo4j-cmd':
+        return _dbCommand(c, (project, root) async {
+          final cypher = (c.args['cypher'] ?? '').toString();
+          if (cypher.trim().isEmpty) {
+            return const CockpitCommandResult.fail('missing --query');
+          }
+          final Map<String, dynamic> params;
+          try {
+            params = Neo4jBrowseService.parseParams(
+              (c.args['params'] ?? '').toString(),
+            );
+          } on DbQueryException catch (e) {
+            return CockpitCommandResult.fail('${e.kind}: ${e.message}');
+          }
+          final (conn, connErr) = await _agentConn(
+            project,
+            (c.args['db'] ?? '').toString(),
+          );
+          if (connErr != null) return CockpitCommandResult.fail(connErr);
+          if (conn!.access == DbAccess.read) {
+            final violation = cypherReadViolation(cypher);
+            if (violation != null) return CockpitCommandResult.fail(violation);
+          }
+          final watch = Stopwatch()..start();
+          final rows = await _db.neo4jQuery(
+            workspaceRoot: root,
+            workspaceId: project.id,
+            connName: conn.name,
+            cypher: cypher,
+            params: params,
+          );
+          return CockpitCommandResult.ok(
+            Neo4jBrowseService.tabulate(
+              cypher,
+              rows,
+              elapsed: watch.elapsed,
+            ).toJson(),
+          );
+        });
+
       // `cockpit redis browse` / `cockpit mongo browse` (plano 53, decisão D):
       // o agente abre a view filtrada pro humano. Abrir view ≠ executar — não
       // devolve dados; valida filtro/conexão ANTES de abrir.
@@ -1468,6 +1511,58 @@ class CockpitCliHandler {
             'db': connName,
             'collection': collection,
           });
+        });
+
+      // `cockpit neo4j run <file.cyq>` — executa o arquivo (frontmatter
+      // decide conexão e parâmetros), espelho do `db run`.
+      case 'neo4j-run':
+        return _dbCommand(c, (project, root) async {
+          final path = (c.args['path'] ?? '').toString();
+          if (path.isEmpty) {
+            return const CockpitCommandResult.fail('missing .cyq path');
+          }
+          final String content;
+          try {
+            content = await File(path).readAsString();
+          } on FileSystemException catch (e) {
+            return CockpitCommandResult.fail(
+              'cannot read "$path": ${e.message}',
+            );
+          }
+          final doc = CyqDocument.parse(content);
+          if (doc.db == null) {
+            return CockpitCommandResult.fail(
+              'unknown_connection: "$path" has no "// db:" frontmatter — '
+              'pick a connection in the Cockpit tab or add the line manually',
+            );
+          }
+          final Map<String, dynamic> params;
+          try {
+            params = Neo4jBrowseService.parseParams(doc.params ?? '');
+          } on DbQueryException catch (e) {
+            return CockpitCommandResult.fail('${e.kind}: ${e.message}');
+          }
+          final (conn, connErr) = await _agentConn(project, doc.db!);
+          if (connErr != null) return CockpitCommandResult.fail(connErr);
+          if (conn!.access == DbAccess.read) {
+            final violation = cypherReadViolation(doc.cypher);
+            if (violation != null) return CockpitCommandResult.fail(violation);
+          }
+          final watch = Stopwatch()..start();
+          final rows = await _db.neo4jQuery(
+            workspaceRoot: root,
+            workspaceId: project.id,
+            connName: conn.name,
+            cypher: doc.cypher,
+            params: params,
+          );
+          return CockpitCommandResult.ok(
+            Neo4jBrowseService.tabulate(
+              doc.cypher,
+              rows,
+              elapsed: watch.elapsed,
+            ).toJson(),
+          );
         });
 
       default:

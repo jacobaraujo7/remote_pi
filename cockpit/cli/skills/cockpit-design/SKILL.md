@@ -21,6 +21,7 @@ result with `cockpit open <file>` so they see it.
 | terminals to open for a project | `.ckp` | `references/ckp.md` |
 | an API call the human can re-run | `.http` | `references/http.md` |
 | a query the human can re-run | `.dbq` | `references/dbq.md` |
+| a Cypher (Neo4j) query the human can re-run | `.cyq` | `references/cyq.md` |
 
 ## Start from a template, then look at it
 
@@ -71,6 +72,6 @@ human. Iterate until it looks like the template, not like a web page.
 - [ ] `cockpit panel screenshot <file>` taken and looked at; fixed what looked
       off before telling the human it is ready
 
-For `.kanban`, `.notebook`, `.ckp`, `.http` and `.dbq` the rules are in each
+For `.kanban`, `.notebook`, `.ckp`, `.http`, `.dbq` and `.cyq` the rules are in each
 reference: they are plain text formats the app renders, so **edit the file
 with your normal tools, keep diffs small, never reformat the whole file**.

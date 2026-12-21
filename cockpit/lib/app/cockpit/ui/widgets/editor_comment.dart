@@ -53,6 +53,7 @@ const Map<String, CommentSyntax> _byLanguage = {
   'tf': _hash, 'hcl': _hash, 'cmake': _hash, 'gitignore': _hash,
   'properties': _hash, 'http': _hash, 'rest': _hash, 'ckp': _hash,
   // `--`
+  'cyq': _slashes,
   'sql': _dashes, 'dbq': _dashes, 'lua': _dashes, 'hs': _dashes,
   'elm': _dashes, 'ada': _dashes,
   // outros tokens de linha

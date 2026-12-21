@@ -463,6 +463,7 @@ class _Connection {
     'mssql' => 1433,
     'redis' => 6379,
     'mongo' => 27017,
+    'neo4j' => 7687,
     _ => 0,
   };
 
@@ -889,6 +890,11 @@ class _Connection {
           await _conn(p),
           (p['command'] as Map).cast<String, Object?>(),
           database: p['database'] as String?,
+        ),
+        'db.neo4j' => _db.neo4j(
+          await _conn(p),
+          p['cypher'] as String,
+          ((p['params'] as Map?) ?? const {}).cast<String, Object?>(),
         ),
         // Segredo de banco: escrita e remoção apenas. Não existe `db.secretGet`
         // de propósito (plano 62, decisão B) — o cliente é mensageiro, e

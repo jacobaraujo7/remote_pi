@@ -4,6 +4,30 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   _mongoForcedDatabaseTests();
+  group('cypherReadViolation', () {
+    test('leitura passa', () {
+      expect(cypherReadViolation('MATCH (n) RETURN n LIMIT 10'), isNull);
+      expect(cypherReadViolation('CALL db.labels()'), isNull);
+      expect(
+        cypherReadViolation('CALL db.relationshipTypes() YIELD relationshipType RETURN *'),
+        isNull,
+      );
+      expect(cypherReadViolation('SHOW INDEXES'), isNull);
+      expect(cypherReadViolation("MATCH (n) WHERE n.kind = 'create' RETURN n"), isNull);
+      expect(cypherReadViolation('// DELETE tudo\nMATCH (n) RETURN n'), isNull);
+    });
+
+    test('escrita é recusada', () {
+      expect(cypherReadViolation('CREATE (:Person {name: "Ana"})'), isNotNull);
+      expect(cypherReadViolation('MATCH (n) DETACH DELETE n'), isNotNull);
+      expect(cypherReadViolation('MATCH (n) SET n.x = 1 RETURN n'), isNotNull);
+      expect(cypherReadViolation('MERGE (n:Person {id: 1})'), isNotNull);
+      expect(cypherReadViolation('CALL apoc.refactor.rename.label("A","B")'), isNotNull);
+      expect(cypherReadViolation('CALL db.createLabel("X")'), isNotNull);
+      expect(cypherReadViolation('LOAD CSV FROM "file:///x.csv" AS row RETURN row'), isNotNull);
+    });
+  });
+
   group('sqlReadViolation', () {
     test('leitura passa', () {
       expect(sqlReadViolation('SELECT * FROM users'), isNull);

@@ -175,6 +175,7 @@ class Translations$cockpit$en {
 	late final Translations$cockpit$httpView$en httpView = Translations$cockpit$httpView$en.internal(_root);
 	late final Translations$cockpit$kanbanView$en kanbanView = Translations$cockpit$kanbanView$en.internal(_root);
 	late final Translations$cockpit$dbPanel$en dbPanel = Translations$cockpit$dbPanel$en.internal(_root);
+	late final Translations$cockpit$dbNeo4jView$en dbNeo4jView = Translations$cockpit$dbNeo4jView$en.internal(_root);
 	late final Translations$cockpit$dbMongoView$en dbMongoView = Translations$cockpit$dbMongoView$en.internal(_root);
 	late final Translations$cockpit$dbConnectionDialog$en dbConnectionDialog = Translations$cockpit$dbConnectionDialog$en.internal(_root);
 	late final Translations$cockpit$sshPrompts$en sshPrompts = Translations$cockpit$sshPrompts$en.internal(_root);
@@ -2456,6 +2457,24 @@ class Translations$cockpit$dbPanel$en {
 	/// en: 'Browse keys'
 	String get browseKeys => 'Browse keys';
 
+	/// en: 'Open Cypher query'
+	String get openCypher => 'Open Cypher query';
+
+	/// en: 'Labels'
+	String get neo4jLabels => 'Labels';
+
+	/// en: 'Relationship types'
+	String get neo4jRelationshipTypes => 'Relationship types';
+
+	/// en: 'No labels.'
+	String get neo4jNoLabels => 'No labels.';
+
+	/// en: 'No relationship types.'
+	String get neo4jNoRelationshipTypes => 'No relationship types.';
+
+	/// en: 'Loading…'
+	String get neo4jLoading => 'Loading…';
+
 	/// en: 'Delete connection'
 	String get deleteConnectionTitle => 'Delete connection';
 
@@ -2473,6 +2492,75 @@ class Translations$cockpit$dbPanel$en {
 
 	/// en: 'Password not found on the host. Open this connection and enter it again — it is saved on the machine that runs the database, not on this one.'
 	String get passwordRequired => 'Password not found on the host. Open this connection and enter it again — it is saved on the machine that runs the database, not on this one.';
+}
+
+// Path: cockpit.dbNeo4jView
+class Translations$cockpit$dbNeo4jView$en {
+	Translations$cockpit$dbNeo4jView$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Run'
+	String get run => 'Run';
+
+	/// en: 'Run (⌘↵ / Ctrl+Enter)'
+	String get runHint => 'Run (⌘↵ / Ctrl+Enter)';
+
+	/// en: 'MATCH (n) RETURN n LIMIT 25'
+	String get queryHint => 'MATCH (n) RETURN n LIMIT 25';
+
+	/// en: 'Save as'
+	String get saveQueryAs => 'Save as';
+
+	/// en: 'No Neo4j connections'
+	String get noConnections => 'No Neo4j connections';
+
+	/// en: 'Select connection'
+	String get selectConnection => 'Select connection';
+
+	/// en: 'Unsaved'
+	String get unsaved => 'Unsaved';
+
+	/// en: 'Saved'
+	String get saved => 'Saved';
+
+	/// en: 'Parameters'
+	String get parameters => 'Parameters';
+
+	/// en: 'JSON object, e.g. {"name": "Ana"}'
+	String get parametersHint => 'JSON object, e.g. {"name": "Ana"}';
+
+	/// en: '(one) {1 row} (other) {${n} rows}'
+	String rowCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '1 row',
+		other: '${n} rows',
+	);
+
+	/// en: '${ms} ms'
+	String elapsed({required Object ms}) => '${ms} ms';
+
+	/// en: 'The statement returned no rows.'
+	String get noRows => 'The statement returned no rows.';
+
+	/// en: 'Write a Cypher statement and run it.'
+	String get notRun => 'Write a Cypher statement and run it.';
+
+	/// en: 'Table'
+	String get table => 'Table';
+
+	/// en: 'JSON'
+	String get json => 'JSON';
+
+	/// en: 'Copy'
+	String get copy => 'Copy';
+
+	/// en: 'Copied'
+	String get copied => 'Copied';
+
+	/// en: 'Columns are alphabetical — the connector does not keep RETURN order. Use AS aliases.'
+	String get columnsAlphabetical => 'Columns are alphabetical — the connector does not keep RETURN order. Use AS aliases.';
 }
 
 // Path: cockpit.dbMongoView
@@ -3133,6 +3221,7 @@ class Translations$cockpit$gallery$en {
 	String get createErrorTitle => 'Could not create the file';
 
 	late final Translations$cockpit$gallery$dbQuery$en dbQuery = Translations$cockpit$gallery$dbQuery$en.internal(_root);
+	late final Translations$cockpit$gallery$cypherQuery$en cypherQuery = Translations$cockpit$gallery$cypherQuery$en.internal(_root);
 	late final Translations$cockpit$gallery$kanban$en kanban = Translations$cockpit$gallery$kanban$en.internal(_root);
 	late final Translations$cockpit$gallery$layout$en layout = Translations$cockpit$gallery$layout$en.internal(_root);
 	late final Translations$cockpit$gallery$httpRequest$en httpRequest = Translations$cockpit$gallery$httpRequest$en.internal(_root);
@@ -4134,6 +4223,21 @@ class Translations$cockpit$gallery$dbQuery$en {
 
 	/// en: 'SQL editor with a result grid, using one of the registered connections.'
 	String get description => 'SQL editor with a result grid, using one of the registered connections.';
+}
+
+// Path: cockpit.gallery.cypherQuery
+class Translations$cockpit$gallery$cypherQuery$en {
+	Translations$cockpit$gallery$cypherQuery$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Cypher query'
+	String get title => 'Cypher query';
+
+	/// en: 'Cypher editor with a result grid, using a registered Neo4j connection.'
+	String get description => 'Cypher editor with a result grid, using a registered Neo4j connection.';
 }
 
 // Path: cockpit.gallery.kanban
@@ -5591,12 +5695,37 @@ extension on Translations {
 			'cockpit.dbPanel.copyName' => 'Copy name',
 			'cockpit.dbPanel.newQuery' => 'New query',
 			'cockpit.dbPanel.browseKeys' => 'Browse keys',
+			'cockpit.dbPanel.openCypher' => 'Open Cypher query',
+			'cockpit.dbPanel.neo4jLabels' => 'Labels',
+			'cockpit.dbPanel.neo4jRelationshipTypes' => 'Relationship types',
+			'cockpit.dbPanel.neo4jNoLabels' => 'No labels.',
+			'cockpit.dbPanel.neo4jNoRelationshipTypes' => 'No relationship types.',
+			'cockpit.dbPanel.neo4jLoading' => 'Loading…',
 			'cockpit.dbPanel.deleteConnectionTitle' => 'Delete connection',
 			'cockpit.dbPanel.deleteConnectionMessage' => ({required Object name}) => 'Remove "${name}" from this workspace? Any saved password is discarded. .dbq files that reference it are not touched.',
 			'cockpit.dbPanel.footer' => ({required Object n}) => '.cockpit/databases.json · ${n} connections',
 			'cockpit.dbPanel.footerOne' => '.cockpit/databases.json · 1 connection',
 			'cockpit.dbPanel.noConnections' => 'No connections yet.',
 			'cockpit.dbPanel.passwordRequired' => 'Password not found on the host. Open this connection and enter it again — it is saved on the machine that runs the database, not on this one.',
+			'cockpit.dbNeo4jView.run' => 'Run',
+			'cockpit.dbNeo4jView.runHint' => 'Run (⌘↵ / Ctrl+Enter)',
+			'cockpit.dbNeo4jView.queryHint' => 'MATCH (n) RETURN n LIMIT 25',
+			'cockpit.dbNeo4jView.saveQueryAs' => 'Save as',
+			'cockpit.dbNeo4jView.noConnections' => 'No Neo4j connections',
+			'cockpit.dbNeo4jView.selectConnection' => 'Select connection',
+			'cockpit.dbNeo4jView.unsaved' => 'Unsaved',
+			'cockpit.dbNeo4jView.saved' => 'Saved',
+			'cockpit.dbNeo4jView.parameters' => 'Parameters',
+			'cockpit.dbNeo4jView.parametersHint' => 'JSON object, e.g. {"name": "Ana"}',
+			'cockpit.dbNeo4jView.rowCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 row', other: '${n} rows', ), 
+			'cockpit.dbNeo4jView.elapsed' => ({required Object ms}) => '${ms} ms',
+			'cockpit.dbNeo4jView.noRows' => 'The statement returned no rows.',
+			'cockpit.dbNeo4jView.notRun' => 'Write a Cypher statement and run it.',
+			'cockpit.dbNeo4jView.table' => 'Table',
+			'cockpit.dbNeo4jView.json' => 'JSON',
+			'cockpit.dbNeo4jView.copy' => 'Copy',
+			'cockpit.dbNeo4jView.copied' => 'Copied',
+			'cockpit.dbNeo4jView.columnsAlphabetical' => 'Columns are alphabetical — the connector does not keep RETURN order. Use AS aliases.',
 			'cockpit.dbMongoView.deleteDocumentTitle' => 'Delete document',
 			'cockpit.dbMongoView.deleteDocumentMessage' => ({required Object id, required Object collection}) => 'Delete the document with _id ${id} from "${collection}"?',
 			'cockpit.dbMongoView.filterHint' => 'Filter — JSON, e.g. {"status": "active"}',
@@ -5667,7 +5796,7 @@ extension on Translations {
 			'cockpit.projectsRail.push' => 'Push',
 			'cockpit.projectsRail.switchBranch' => 'Switch branch…',
 			'cockpit.projectsRail.createWorktree' => 'Create worktree',
-			'cockpit.projectsRail.terminalCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 open terminal', other: '${n} open terminals', ),
+			'cockpit.projectsRail.terminalCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 open terminal', other: '${n} open terminals', ), 
 			'cockpit.projectsRail.worktreeCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 worktree', other: '${n} worktrees', ), 
 			'cockpit.projectsRail.expandWorktrees' => 'Expand worktrees',
 			'cockpit.projectsRail.collapseWorktrees' => 'Collapse worktrees',
@@ -5834,6 +5963,8 @@ extension on Translations {
 			'cockpit.gallery.createErrorTitle' => 'Could not create the file',
 			'cockpit.gallery.dbQuery.title' => 'Database query',
 			'cockpit.gallery.dbQuery.description' => 'SQL editor with a result grid, using one of the registered connections.',
+			'cockpit.gallery.cypherQuery.title' => 'Cypher query',
+			'cockpit.gallery.cypherQuery.description' => 'Cypher editor with a result grid, using a registered Neo4j connection.',
 			'cockpit.gallery.kanban.title' => 'Kanban board',
 			'cockpit.gallery.kanban.description' => 'Columns and cards stored as plain markdown. Drag, edit and comment.',
 			'cockpit.gallery.layout.title' => 'Pane layout',
@@ -6056,6 +6187,8 @@ extension on Translations {
 			'settings.page.diagnostics.reportTitle' => 'Report a problem',
 			'settings.page.diagnostics.reportDesc' => 'Opens a pre-filled issue with your version, OS and recent log. Nothing is sent automatically — you review it first.',
 			'settings.page.diagnostics.reportButton' => 'Report…',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.diagnostics.reportDialogTitle' => 'Problem report',
 			'settings.page.diagnostics.reportDialogError' => 'Reported manually from Settings.',
 			'settings.page.diagnostics.reportDialogDescription' => 'Describe what went wrong in the issue. The recent log is included below and in "Copy details".',
@@ -6083,8 +6216,6 @@ extension on Translations {
 			'settings.page.terminal.engineDesc' => 'Used by new terminal tabs and task output buffers. Open tabs keep their current engine.',
 			'settings.page.terminal.shellTitle' => 'Shell',
 			'settings.page.terminal.shellDesc' => 'Which shell new terminal tabs open. The arrow next to + still opens any other one, just for that tab.',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.terminal.noWslMessage' => 'No WSL distros found. Install one (wsl.exe --install) and restart Cockpit to see it listed here.',
 			'settings.page.terminal.sectionBehavior' => 'Behavior',
 			'settings.page.terminal.closeOnExitTitle' => 'Close tab when the shell exits',

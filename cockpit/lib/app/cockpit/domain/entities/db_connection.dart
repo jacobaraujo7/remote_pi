@@ -8,7 +8,8 @@ enum DbEngine {
   mysql,
   mssql,
   redis,
-  mongo;
+  mongo,
+  neo4j;
 
   /// Label user-facing (inglês, regra do app).
   String get label => switch (this) {
@@ -18,6 +19,7 @@ enum DbEngine {
     DbEngine.mssql => 'SQL Server',
     DbEngine.redis => 'Redis',
     DbEngine.mongo => 'MongoDB',
+    DbEngine.neo4j => 'Neo4j',
   };
 
   /// Porta default do engine (0 = não se aplica).
@@ -28,30 +30,51 @@ enum DbEngine {
     DbEngine.mssql => 1433,
     DbEngine.redis => 6379,
     DbEngine.mongo => 27017,
+    DbEngine.neo4j => 7687,
   };
 
   /// Engines SQL (query tabular + `.dbq` + árvore de schema no painel). Os
-  /// não-SQL (Redis/Mongo) são **CLI-only** por ora — sem tab nem browse.
+  /// não-SQL têm tab própria: tabela de chaves (Redis), collection browser
+  /// (Mongo) e query Cypher (Neo4j).
   bool get isSql => switch (this) {
     DbEngine.sqlite ||
     DbEngine.postgres ||
     DbEngine.mysql ||
     DbEngine.mssql => true,
-    DbEngine.redis || DbEngine.mongo => false,
+    DbEngine.redis || DbEngine.mongo || DbEngine.neo4j => false,
   };
 
   /// Engines que aceitam túnel SSH (plano 54): todos menos SQLite, que é
   /// arquivo local — "SQLite remoto" seria sshfs, explicitamente não-objetivo.
   bool get supportsSshTunnel => this != DbEngine.sqlite;
 
-  /// Scheme da URL (difere do [name] no Mongo: `mongodb://`).
-  String get scheme => this == DbEngine.mongo ? 'mongodb' : name;
+  /// Scheme da URL (difere do [name] no Mongo: `mongodb://`; no Neo4j é o
+  /// `bolt://` do protocolo, não o nome do produto).
+  String get scheme => switch (this) {
+    DbEngine.mongo => 'mongodb',
+    DbEngine.neo4j => 'bolt',
+    _ => name,
+  };
+
+  /// Schemes do Neo4j: `bolt`/`neo4j` crus, `+s` (TLS) e `+ssc` (TLS sem
+  /// verificar o certificado). `neo4j://` é roteado (cluster) — o driver
+  /// aceita, mas o conector não cobre com testes.
+  static const neo4jSchemes = {
+    'bolt',
+    'bolt+s',
+    'bolt+ssc',
+    'neo4j',
+    'neo4j+s',
+    'neo4j+ssc',
+  };
 
   static DbEngine? fromScheme(String scheme) {
     // Atlas/SRV: variante oficial do scheme Mongo (DNS seed list).
     if (scheme == 'mongodb+srv') return DbEngine.mongo;
     // Redis sobre TLS: o "liga TLS" do Redis é o scheme, não query param.
     if (scheme == 'rediss') return DbEngine.redis;
+    // Neo4j liga TLS pelo scheme também (`bolt+s`, `bolt+ssc`, …).
+    if (neo4jSchemes.contains(scheme)) return DbEngine.neo4j;
     for (final e in DbEngine.values) {
       if (e.scheme == scheme) return e;
     }
@@ -161,10 +184,15 @@ class DbConnection {
     SshTunnelConfig? ssh,
   }) {
     // SRV (Atlas): scheme `mongodb+srv` e URL sem porta (proibida no formato).
-    // Redis liga TLS pelo scheme (`rediss://`), os demais por query param.
+    // Redis (`rediss://`) e Neo4j (`bolt+s://`) ligam TLS pelo scheme, os
+    // demais por query param.
     final scheme = srv
         ? 'mongodb+srv'
-        : (engine == DbEngine.redis && tls ? 'rediss' : engine.scheme);
+        : switch (engine) {
+            DbEngine.redis when tls => 'rediss',
+            DbEngine.neo4j when tls => 'bolt+s',
+            _ => engine.scheme,
+          };
     final p = srv ? '' : ':${port ?? engine.defaultPort}';
     final q = _mergeTlsQuery(engine, query, tls: tls, srv: srv);
     final hasPass = password != null && password.isNotEmpty;
@@ -269,6 +297,7 @@ class DbConnection {
   bool get useTls => switch (engine) {
     DbEngine.sqlite => false,
     DbEngine.redis => url.startsWith('rediss://'),
+    DbEngine.neo4j => _uri.scheme.endsWith('+s') || _uri.scheme.endsWith('+ssc'),
     DbEngine.mongo =>
       isSrv ||
           _uri.queryParameters['tls'] == 'true' ||
@@ -373,13 +402,13 @@ class DbConnection {
   }
 
   /// Query param que liga TLS por engine (`null` = não é por query: Redis é
-  /// pelo scheme `rediss://`, sqlite não tem TLS).
+  /// pelo scheme `rediss://`, Neo4j pelo `bolt+s://`, sqlite não tem TLS).
   static (String, String)? _tlsParam(DbEngine engine) => switch (engine) {
     DbEngine.postgres => ('sslmode', 'require'),
     DbEngine.mysql => ('ssl-mode', 'REQUIRED'),
     DbEngine.mssql => ('encrypt', 'true'),
     DbEngine.mongo => ('tls', 'true'),
-    DbEngine.sqlite || DbEngine.redis => null,
+    DbEngine.sqlite || DbEngine.redis || DbEngine.neo4j => null,
   };
 
   /// Reconstrói a query string preservando os params existentes e aplicando o

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:cockpit/app/cockpit/domain/services/db_query_service.dart';
 import 'package:cockpit/app/cockpit/domain/entities/redis_key.dart';
 import 'package:cockpit/app/cockpit/domain/services/mongo_browse_service.dart';
+import 'package:cockpit/app/cockpit/domain/services/neo4j_browse_service.dart';
 import 'package:cockpit/app/cockpit/domain/services/redis_browse_service.dart';
 import 'package:cockpit/app/cockpit/domain/contracts/db_connection_store.dart';
 import 'package:cockpit/app/cockpit/domain/contracts/remote_db_writer.dart';
@@ -80,6 +81,27 @@ class MongoTabState {
 
   bool loaded = false;
   String? error;
+}
+
+/// Estado de VISUALIZAÇÃO de uma tab `.cyq` (Neo4j) — side-car pelo mesmo
+/// motivo do [DbTabViewState]. O texto vive no arquivo; aqui só o que não
+/// deve morrer no re-mount. [service] por-tab (alvo mutável).
+class Neo4jTabState {
+  Neo4jTabState(this.service);
+
+  final Neo4jBrowseService service;
+
+  Neo4jQueryResult? result;
+  String? error;
+  double split = 0.4;
+
+  /// Resultado exibido como JSON em vez de grid. JSON é o default: nó e
+  /// relacionamento são estruturas, e no grid viram texto compacto — a leitura
+  /// íntegra é a que serve primeiro (pedido do Jacob, 2026-12-20).
+  bool asJson = true;
+
+  /// Painel de parâmetros aberto.
+  bool paramsOpen = false;
 }
 
 /// Estado do painel Database + serviço de execução pras tabs `.dbq` (plano
@@ -161,6 +183,51 @@ class DatabaseViewModel extends ChangeNotifier {
       _mongoStates.remove(_mongoStates.keys.first);
     }
     return fresh;
+  }
+
+  /// Side-car das tabs Neo4j, mesmo esquema LRU.
+  final _neo4jStates = <String, Neo4jTabState>{};
+
+  Neo4jTabState neo4jStateFor(String sessionId) {
+    final existing = _neo4jStates.remove(sessionId);
+    if (existing != null) {
+      _neo4jStates[sessionId] = existing;
+      return existing;
+    }
+    final fresh = Neo4jTabState(Neo4jBrowseService(service));
+    _neo4jStates[sessionId] = fresh;
+    if (_neo4jStates.length > _maxTabStates) {
+      _neo4jStates.remove(_neo4jStates.keys.first);
+    }
+    return fresh;
+  }
+
+  /// Labels e tipos de relacionamento de uma conexão Neo4j (lazy, cacheados
+  /// até [reload]) — a "árvore de schema" do painel pra grafo.
+  final _neo4jSchemaCache =
+      <String, Future<({List<String> labels, List<String> types})>>{};
+
+  Future<({List<String> labels, List<String> types})> neo4jSchema(
+    DbConnection conn,
+  ) {
+    final root = _workspaceRoot;
+    final wsId = _workspaceId;
+    if (root == null || wsId == null) {
+      return Future.value((labels: const <String>[], types: const <String>[]));
+    }
+    return _neo4jSchemaCache.putIfAbsent(conn.name, () async {
+      final svc = Neo4jBrowseService(service)
+        ..target(workspaceRoot: root, workspaceId: wsId, connName: conn.name);
+      try {
+        final labels = await svc.labels();
+        final types = await svc.relationshipTypes();
+        return (labels: labels, types: types);
+      } on Object {
+        // Falha não fica cacheada: o próximo expand tenta de novo.
+        _neo4jSchemaCache.remove(conn.name);
+        rethrow;
+      }
+    });
   }
 
   /// Collections de uma conexão Mongo (lazy, cacheada até [reload] — análogo
@@ -259,6 +326,7 @@ class DatabaseViewModel extends ChangeNotifier {
     _tablesCache.clear();
     _columnsCache.clear();
     _collectionsCache.clear();
+    _neo4jSchemaCache.clear();
     notifyListeners();
   }
 
@@ -593,6 +661,25 @@ class DatabaseViewModel extends ChangeNotifier {
       schema == null || schema.isEmpty
       ? quoteIdent(engine, table)
       : '${quoteIdent(engine, schema)}.${quoteIdent(engine, table)}';
+
+  /// Cria um `.cyq` já apontado pra [conn] na raiz do workspace e devolve o
+  /// caminho absoluto. [cypher] é o corpo; [base] nomeia o arquivo
+  /// (`<base>-query[-N].cyq`).
+  Future<String?> createCyq(
+    DbConnection conn, {
+    required String cypher,
+    String? base,
+  }) async {
+    final root = _workspaceRoot;
+    if (root == null) return null;
+    final safe = (base ?? conn.name).replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+    var path = '$root/$safe-query.cyq';
+    for (var n = 2; File(path).existsSync(); n++) {
+      path = '$root/$safe-query-$n.cyq';
+    }
+    await File(path).writeAsString('// db: ${conn.name}\n$cypher\n');
+    return path;
+  }
 
   /// Cria um `.dbq` já apontado pra [conn] na raiz do workspace e devolve o
   /// caminho absoluto (o painel abre via CockpitViewModel). [table] preenche

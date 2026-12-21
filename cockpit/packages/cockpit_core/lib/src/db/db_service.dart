@@ -29,7 +29,7 @@ class RemoteDbConnDescriptor {
     this.ssh,
   });
 
-  /// `sqlite` | `postgres` | `mysql` | `mssql` | `redis` | `mongo`.
+  /// `sqlite` | `postgres` | `mysql` | `mssql` | `redis` | `mongo` | `neo4j`.
   final String engine;
   final String url;
   final String host;
@@ -219,4 +219,12 @@ abstract interface class DbService {
     Map<String, Object?> command, {
     String? database,
   });
+
+  /// Neo4j: roda [cypher] com [params] nomeados → linhas-mapa JSON puras
+  /// (valores de grafo como mapas marcados `{"$type":"node",…}`).
+  Future<List<Object?>> neo4j(
+    RemoteDbConnDescriptor conn,
+    String cypher,
+    Map<String, Object?> params,
+  );
 }

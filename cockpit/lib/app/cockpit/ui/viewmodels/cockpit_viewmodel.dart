@@ -2809,6 +2809,14 @@ class CockpitViewModel extends ChangeNotifier
     );
   }
 
+  /// Abre uma tab `.cyq` **untitled** (scratch) pra uma conexão Neo4j, no
+  /// mesmo molde do [openScratchDbq]. [cypher] preenche o corpo.
+  void openScratchCyq({String? connName, String? cypher}) {
+    final body = cypher ?? 'MATCH (n) RETURN n LIMIT 25;';
+    final content = connName == null ? '$body\n' : '// db: $connName\n$body\n';
+    _openScratch(view: FileViewText(content), extension: '.cyq');
+  }
+
   /// Abre um buffer de texto **untitled** (⌘N, como no VS Code): aba
   /// `Untitled-N` vazia, sem arquivo até o primeiro save, que pede o nome.
   /// O highlight nasce neutro; depois do save segue a extensão escolhida.
@@ -3144,6 +3152,8 @@ class CockpitViewModel extends ChangeNotifier
     }
     final isDbq = (s.scratchTitle ?? '').toLowerCase().endsWith('.dbq');
     if (isDbq && !name.toLowerCase().endsWith('.dbq')) name = '$name.dbq';
+    final isCyq = (s.scratchTitle ?? '').toLowerCase().endsWith('.cyq');
+    if (isCyq && !name.toLowerCase().endsWith('.cyq')) name = '$name.cyq';
     final invalid = files.validateName(name);
     if (invalid != null) return Failure(invalid);
     final root = _projectById(s.projectId)?.path;

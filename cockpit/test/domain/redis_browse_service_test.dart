@@ -13,6 +13,15 @@ import 'fakes/ssh_fakes.dart';
 /// Runner fake: grava os lotes enviados e devolve replies roteirizados por
 /// comando (chave = primeiro token, ex.: 'SCAN', 'TYPE').
 class _FakeRunner implements NoSqlRunner {
+  @override
+  Future<List<Object?>> neo4j(
+    DbConnection conn,
+    String cypher,
+    Map<String, dynamic> params, {
+    String? password,
+    String workspaceRoot = '',
+  }) async => throw UnimplementedError('neo4j');
+
   final batches = <List<List<String>>>[];
   final replies = <String, List<Object?>>{};
   final _consumed = <String, int>{};

@@ -1346,6 +1346,86 @@ pub fn mongo(args: &[String]) -> ! {
     nosql_request("mongo-cmd", cmd_args, tab_id)
 }
 
+const NEO4J_HELP: &str = concat!(
+    "cockpit neo4j --db <conn> --query '<cypher>' [--params '<json>']\n",
+    "  e.g. cockpit neo4j --db graph --query 'MATCH (p:Person) RETURN p.name AS name LIMIT 10'\n",
+    "  Cypher with named parameters ($name) taken from --params (a JSON object).\n",
+    "  Output: one JSON line {\"ok\":{columns,rows,rowCount,elapsedMs}}. Rows are arrays\n",
+    "  in `columns` order; nodes/relationships/paths come as tagged maps\n",
+    "  ({\"$type\":\"node\",id,labels,properties}). Name columns with AS: the connector\n",
+    "  returns them alphabetically, not in RETURN order.\n",
+    "cockpit neo4j run <file.cyq>\n",
+    "  Runs a .cyq file (Cypher with `// db:` / `// params:` comment frontmatter). Same output."
+);
+
+pub fn neo4j(args: &[String]) -> ! {
+    if args.is_empty() || args[0] == "--help" || args[0] == "-h" {
+        println!("{NEO4J_HELP}");
+        std::process::exit(if args.is_empty() { 2 } else { 0 });
+    }
+    if args[0] == "run" {
+        let Some(file) = args.get(1) else {
+            db_fail("error", "missing <file.cyq>");
+        };
+        let mut cmd_args = Map::new();
+        cmd_args.insert("path".into(), json!(resolve_path(file)));
+        let mut tab_id: Option<String> = None;
+        let mut i = 2usize;
+        while i < args.len() {
+            if let Some((flag, value)) = take(args, &mut i, &["--workspace", "--tab-id"]) {
+                match flag {
+                    "--workspace" => {
+                        if let Some(ws) = value {
+                            cmd_args.insert("workspace".into(), json!(ws));
+                        }
+                    }
+                    _ => tab_id = value,
+                }
+            }
+            i += 1;
+        }
+        nosql_request("neo4j-run", cmd_args, tab_id);
+    }
+    let mut db_name: Option<String> = None;
+    let mut query: Option<String> = None;
+    let mut params: Option<String> = None;
+    let mut workspace: Option<String> = None;
+    let mut tab_id: Option<String> = None;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        if let Some((flag, value)) = take(
+            args,
+            &mut i,
+            &["--db", "--query", "--params", "--workspace", "--tab-id"],
+        ) {
+            match flag {
+                "--db" => db_name = value,
+                "--query" => query = value,
+                "--params" => params = value,
+                "--workspace" => workspace = value,
+                _ => tab_id = value,
+            }
+        }
+        i += 1;
+    }
+    let db_name = db_name.unwrap_or_else(|| db_fail("error", "missing --db <conn>"));
+    let query = match query {
+        Some(q) if !q.trim().is_empty() => q,
+        _ => db_fail("error", "missing --query '<cypher>'"),
+    };
+    let mut cmd_args = Map::new();
+    cmd_args.insert("db".into(), json!(db_name));
+    cmd_args.insert("cypher".into(), json!(query));
+    if let Some(p) = params {
+        cmd_args.insert("params".into(), json!(p));
+    }
+    if let Some(ws) = workspace {
+        cmd_args.insert("workspace".into(), json!(ws));
+    }
+    nosql_request("neo4j-cmd", cmd_args, tab_id)
+}
+
 /// `… browse` (plano 53): abre a view de browse no app. [wire] =
 /// `redis-browse` (`--pattern`) ou `mongo-browse` (posicional `<collection>` +
 /// `--filter`).

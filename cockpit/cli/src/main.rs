@@ -77,6 +77,7 @@ fn main() {
         "http" => commands::http(args),
         "redis" => commands::redis(args),
         "mongo" => commands::mongo(args),
+        "neo4j" => commands::neo4j(args),
         "new-tab" => commands::new_tab(args),
         "close-tab" => commands::close_tab(args),
         "new-workspace" | "open-workspace" | "new-remote-workspace" => {

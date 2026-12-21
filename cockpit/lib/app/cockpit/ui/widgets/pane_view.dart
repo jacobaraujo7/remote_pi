@@ -37,6 +37,7 @@ import 'package:cockpit/app/cockpit/ui/widgets/browser_pane.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/confirm_dialog.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/db_engine_icon.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/db_mongo_view.dart';
+import 'package:cockpit/app/cockpit/ui/widgets/db_neo4j_view.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/db_query_view.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/db_redis_table.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/diff_viewer.dart';
@@ -1895,6 +1896,22 @@ class _PaneBodyState extends State<_PaneBody> {
                       }
                     : null,
               ),
+      );
+    }
+
+    // Tab de query `.cyq` (Neo4j): editor Cypher + grid/JSON. Mesma anatomia
+    // da `.dbq` — frontmatter `// db:` / `// params:` no arquivo.
+    if (item is FileViewerSession &&
+        (item.scratch
+            ? (item.scratchTitle ?? '').toLowerCase().endsWith('.cyq')
+            : item.path.toLowerCase().endsWith('.cyq'))) {
+      final vm = context.read<CockpitViewModel>();
+      return Neo4jQueryView(
+        session: item,
+        active: widget.active,
+        focused: widget.focused,
+        workspaceRoot: vm.projectRootOf(item.projectId) ?? '',
+        onSave: (content) => vm.saveFile(item.id, content),
       );
     }
 

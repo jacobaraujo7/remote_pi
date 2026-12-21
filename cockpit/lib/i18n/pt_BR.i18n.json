@@ -615,12 +615,42 @@
       "copyName": "Copiar nome",
       "newQuery": "Nova query",
       "browseKeys": "Ver chaves",
+      "openCypher": "Abrir consulta Cypher",
+      "neo4jLabels": "Labels",
+      "neo4jRelationshipTypes": "Tipos de relacionamento",
+      "neo4jNoLabels": "Nenhum label.",
+      "neo4jNoRelationshipTypes": "Nenhum tipo de relacionamento.",
+      "neo4jLoading": "Carregando…",
       "deleteConnectionTitle": "Excluir conexão",
       "deleteConnectionMessage": "Remover \"${name}\" deste workspace? Qualquer senha salva será descartada. Arquivos .dbq que fazem referência a ela não são afetados.",
       "footer": ".cockpit/databases.json · ${n} conexões",
       "footerOne": ".cockpit/databases.json · 1 conexão",
       "noConnections": "Nenhuma conexão ainda.",
       "passwordRequired": "Senha não encontrada no host. Abra esta conexão e digite-a de novo — ela fica salva na máquina que executa o banco, não nesta."
+    },
+    "dbNeo4jView": {
+      "run": "Executar",
+      "runHint": "Executar (⌘↵ / Ctrl+Enter)",
+      "queryHint": "MATCH (n) RETURN n LIMIT 25",
+      "saveQueryAs": "Salvar como",
+      "noConnections": "Nenhuma conexão Neo4j",
+      "selectConnection": "Selecionar conexão",
+      "unsaved": "Não salvo",
+      "saved": "Salvo",
+      "parameters": "Parâmetros",
+      "parametersHint": "Objeto JSON, ex.: {\"name\": \"Ana\"}",
+      "rowCount": {
+        "one": "1 linha",
+        "other": "${n} linhas"
+      },
+      "elapsed": "${ms} ms",
+      "noRows": "A consulta não retornou linhas.",
+      "notRun": "Escreva uma consulta Cypher e execute.",
+      "table": "Tabela",
+      "json": "JSON",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "columnsAlphabetical": "Colunas em ordem alfabética — o conector não preserva a ordem do RETURN. Use aliases com AS."
     },
     "dbMongoView": {
       "deleteDocumentTitle": "Excluir documento",
@@ -900,6 +930,10 @@
       "dbQuery": {
         "title": "Consulta de banco",
         "description": "Editor SQL com grid de resultado, usando uma das conexões registradas."
+      },
+      "cypherQuery": {
+        "title": "Consulta Cypher",
+        "description": "Editor Cypher com grid de resultado, usando uma conexão Neo4j registrada."
       },
       "kanban": {
         "title": "Quadro kanban",

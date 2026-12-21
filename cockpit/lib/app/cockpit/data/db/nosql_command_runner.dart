@@ -2,13 +2,14 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:anaki_mongodb/anaki_mongodb.dart';
+import 'package:anaki_neo4j/anaki_neo4j.dart';
 import 'package:anaki_redis/anaki_redis.dart';
 import 'package:cockpit/app/cockpit/domain/contracts/nosql_runner.dart';
 import 'package:cockpit/app/cockpit/domain/entities/db_connection.dart';
 import 'package:cockpit/app/cockpit/domain/entities/db_result.dart';
 import 'package:flutter/foundation.dart';
 
-/// Executor **CLI-only** de comandos NoSQL/cache via anakiORM (Redis, Mongo).
+/// Executor de comandos NoSQL/cache via anakiORM (Redis, Mongo, Neo4j).
 /// Não passa pelo contrato SQL `DbDriver` — devolve o reply cru, normalizado
 /// pra JSON. Roda num Isolate (a FFI bloqueia), modelo efêmero (open→run→close).
 class NoSqlRunnerImpl implements NoSqlRunner {
@@ -140,6 +141,57 @@ class NoSqlRunnerImpl implements NoSqlRunner {
         }
       }),
     );
+  }
+
+  /// Neo4j: roda [cypher] (parâmetros nomeados em [params]) e devolve as
+  /// linhas como mapas JSON-puros. Conecta por campos (host/porta/user/db/TLS)
+  /// e não pela URI: é o que deixa o túnel SSH redirecionar host/porta
+  /// (`withEndpoint`) sem o driver perceber — mesmo caminho do Redis.
+  @override
+  Future<List<Object?>> neo4j(
+    DbConnection conn,
+    String cypher,
+    Map<String, dynamic> params, {
+    String? password,
+    String workspaceRoot = '',
+  }) async {
+    if (cypher.trim().isEmpty) {
+      throw const DbQueryException('query_failed', 'Empty Cypher statement.');
+    }
+    final host = conn.host;
+    final port = conn.port;
+    final user = conn.user.isEmpty ? null : conn.user;
+    final database = conn.database.isEmpty ? null : conn.database;
+    final tls = conn.useTls;
+    // `+ssc` = TLS sem verificar o certificado (self-signed, dev).
+    final skipVerify = Uri.parse(conn.url).scheme.endsWith('+ssc');
+    final result = await _guard(
+      () => Isolate.run(() async {
+        final client = AnakiNeo4j(
+          Neo4jDriver(
+            host: host,
+            port: port,
+            username: user,
+            password: password,
+            database: database,
+            tls: tls,
+            tlsSkipVerify: skipVerify,
+          ),
+          // typedCodec OFF: nós/relacionamentos/temporais chegam como mapas
+          // marcados (`{"$type":"node",…}`), que já são JSON — o grid formata
+          // e a CLI devolve canônico, sem depender dos tipos `Neo4j*`.
+          typedCodec: false,
+        );
+        await client.open();
+        try {
+          final rows = await client.query(cypher, params);
+          return [for (final r in rows) _jsonable(r)];
+        } finally {
+          await client.close();
+        }
+      }),
+    );
+    return (result as List).cast<Object?>();
   }
 
   /// URI de conexão do Mongo com a senha resolvida embutida. Público porque o

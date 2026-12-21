@@ -233,6 +233,15 @@ class _InstantDriver implements DbDriver {
 
 class _NoRunner implements NoSqlRunner {
   @override
+  Future<List<Object?>> neo4j(
+    DbConnection conn,
+    String cypher,
+    Map<String, dynamic> params, {
+    String? password,
+    String workspaceRoot = '',
+  }) async => throw UnimplementedError('neo4j');
+
+  @override
   Future<Object?> redis(
     DbConnection conn,
     List<String> parts, {

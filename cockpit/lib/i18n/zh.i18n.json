@@ -608,12 +608,42 @@
       "copyName": "复制名称",
       "newQuery": "新建查询",
       "browseKeys": "浏览键",
+      "openCypher": "打开 Cypher 查询",
+      "neo4jLabels": "标签",
+      "neo4jRelationshipTypes": "关系类型",
+      "neo4jNoLabels": "没有标签。",
+      "neo4jNoRelationshipTypes": "没有关系类型。",
+      "neo4jLoading": "加载中…",
       "deleteConnectionTitle": "删除连接",
       "deleteConnectionMessage": "从此工作区移除「${name}」？已保存的密码将被丢弃。引用它的 .dbq 文件不受影响。",
       "footer": ".cockpit/databases.json · ${n} 个连接",
       "footerOne": ".cockpit/databases.json · 1 个连接",
       "noConnections": "还没有连接。",
       "passwordRequired": "在主机上未找到密码。请打开此连接并重新输入——密码保存在运行数据库的那台机器上，而不是这台。"
+    },
+    "dbNeo4jView": {
+      "run": "运行",
+      "runHint": "运行 (⌘↵ / Ctrl+Enter)",
+      "queryHint": "MATCH (n) RETURN n LIMIT 25",
+      "saveQueryAs": "另存为",
+      "noConnections": "没有 Neo4j 连接",
+      "selectConnection": "选择连接",
+      "unsaved": "未保存",
+      "saved": "已保存",
+      "parameters": "参数",
+      "parametersHint": "JSON 对象，例如 {\"name\": \"Ana\"}",
+      "rowCount": {
+        "one": "1 行",
+        "other": "${n} 行"
+      },
+      "elapsed": "${ms} 毫秒",
+      "noRows": "该语句没有返回任何行。",
+      "notRun": "编写 Cypher 语句并运行。",
+      "table": "表格",
+      "json": "JSON",
+      "copy": "复制",
+      "copied": "已复制",
+      "columnsAlphabetical": "列按字母顺序排列：连接器不保留 RETURN 的顺序。请使用 AS 别名。"
     },
     "dbMongoView": {
       "deleteDocumentTitle": "删除文档",
@@ -893,6 +923,10 @@
       "dbQuery": {
         "title": "数据库查询",
         "description": "SQL 编辑器，带结果表格，使用已注册的连接之一。"
+      },
+      "cypherQuery": {
+        "title": "Cypher 查询",
+        "description": "使用已注册的 Neo4j 连接的 Cypher 编辑器和结果表格。"
       },
       "kanban": {
         "title": "看板",

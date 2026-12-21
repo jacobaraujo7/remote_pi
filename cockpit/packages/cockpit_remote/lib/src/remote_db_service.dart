@@ -85,6 +85,24 @@ class RemoteDbService implements DbService {
     }
   }
 
+  @override
+  Future<List<Object?>> neo4j(
+    RemoteDbConnDescriptor conn,
+    String cypher,
+    Map<String, Object?> params,
+  ) async {
+    try {
+      final data = await _connection.call('db.neo4j', {
+        'conn': conn.toJson(),
+        'cypher': cypher,
+        'params': params,
+      });
+      return (data as List).cast<Object?>();
+    } on RemoteRpcException catch (e) {
+      throw _mapError(e);
+    }
+  }
+
   /// Grava a senha da conexão **no cofre do host** (plano 62). Write-only por
   /// contrato: não existe leitura de volta, nem aqui nem no protocolo.
   Future<void> setSecret({

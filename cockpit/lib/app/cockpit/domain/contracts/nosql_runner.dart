@@ -1,8 +1,8 @@
 import '../entities/db_connection.dart';
 
-/// Executor CLI-only de comandos NoSQL/cache (Redis, Mongo). Fora do contrato
+/// Executor de comandos NoSQL/cache (Redis, Mongo, Neo4j). Fora do contrato
 /// SQL [DbDriver]: recebe o comando cru e devolve o reply já JSON-serializável
-/// (null | num | bool | String | List | Map). Plano 51 (CLI-only).
+/// (null | num | bool | String | List | Map). Plano 51.
 /// > O parâmetro `workspaceRoot` é a raiz do workspace **no host** e só o
 /// > runner remoto o usa: é metade da chave do segredo no cofre de lá (plano
 /// > 62). O runner local ignora — o segredo dele vem do cofre do SO desta
@@ -39,6 +39,22 @@ abstract interface class NoSqlRunner {
     Map<String, dynamic> command, {
     String? password,
     String? database,
+    String workspaceRoot = '',
+  });
+
+  /// Neo4j: roda [cypher] com [params] nomeados (`$name`) e devolve as linhas
+  /// como lista de mapas `coluna → valor`, uma por registro do `RETURN`.
+  ///
+  /// Valores de grafo chegam como mapas marcados (`{"$type":"node", id,
+  /// labels, properties}`, `{"$type":"relationship", …}`, `{"$type":"path",
+  /// …}`) — o conector roda com `typedCodec: false`, então o reply já é JSON
+  /// puro pro grid e pra CLI. As chaves de cada linha vêm em ordem
+  /// **alfabética**, não na do `RETURN` (limitação do conector).
+  Future<List<Object?>> neo4j(
+    DbConnection conn,
+    String cypher,
+    Map<String, dynamic> params, {
+    String? password,
     String workspaceRoot = '',
   });
 }

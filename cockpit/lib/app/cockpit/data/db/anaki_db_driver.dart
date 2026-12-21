@@ -158,6 +158,7 @@ class AnakiDbDriver implements DbDriver {
         );
       case DbEngine.redis:
       case DbEngine.mongo:
+      case DbEngine.neo4j:
         // Não-SQL: nunca chega aqui (registry devolve null; o CLI usa o
         // NoSqlCommandService). Fecha o switch exaustivo.
         throw DbQueryException(

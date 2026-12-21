@@ -77,7 +77,7 @@ RemoteDbExecutor buildRemoteDbExecutor(
   };
 }
 
-/// [NoSqlRunner] que roda Redis/Mongo no host via `cockpit-server` (plano 58,
+/// [NoSqlRunner] que roda Redis/Mongo/Neo4j no host via `cockpit-server` (plano 58,
 /// Wave 4). Mesmo contrato do runner local — o `DbQueryService` troca só o
 /// destino quando o workspace é remoto. [dbServiceProvider] resolve o serviço
 /// do host (conecta por SSH se preciso).
@@ -160,6 +160,26 @@ class _RemoteNoSqlRunner implements NoSqlRunner {
       throw _mapped(e);
     }
   }
+
+  @override
+  Future<List<Object?>> neo4j(
+    DbConnection conn,
+    String cypher,
+    Map<String, dynamic> params, {
+    String? password,
+    String workspaceRoot = '',
+  }) async {
+    final service = await _provider();
+    try {
+      return await service.neo4j(
+        _descriptor(conn, password, workspaceRoot),
+        cypher,
+        params.cast<String, Object?>(),
+      );
+    } on DbServiceException catch (e) {
+      throw _mapped(e);
+    }
+  }
 }
 
 RemoteDbConnDescriptor _descriptor(
@@ -175,7 +195,7 @@ RemoteDbConnDescriptor _descriptor(
   database: conn.database,
   sqlitePath: conn.engine == DbEngine.sqlite ? conn.sqlitePath : '',
   password: password,
-  useTls: conn.useTls, // Redis: `rediss://` liga TLS no host.
+  useTls: conn.useTls, // Redis/Neo4j: `rediss://`/`bolt+s://` ligam TLS no host.
   // Chave do segredo no cofre do HOST (plano 62). Com `savePassword` ligado,
   // `password` acima vai null e é o servidor que resolve por estes dois campos.
   workspaceRoot: workspaceRoot,

@@ -1,5 +1,6 @@
 import 'package:cockpit/app/core/utils/text_clipboard.dart';
 import 'package:cockpit/app/cockpit/domain/entities/db_connection.dart';
+import 'package:cockpit/app/cockpit/domain/services/neo4j_browse_service.dart';
 import 'package:cockpit/app/cockpit/domain/entities/db_result.dart';
 import 'package:cockpit/app/cockpit/ui/viewmodels/cockpit_viewmodel.dart';
 import 'package:cockpit/app/cockpit/ui/viewmodels/database_viewmodel.dart';
@@ -119,6 +120,12 @@ class _DbPanelState extends State<DbPanel> {
             label: tr.browseKeys,
             icon: Icons.grid_on_outlined,
           ),
+        if (conn.engine == DbEngine.neo4j)
+          AppMenuItem(
+            value: 'neo4j',
+            label: tr.openCypher,
+            icon: Icons.hub_outlined,
+          ),
         const AppMenuItem.divider(),
         AppMenuItem(
           value: 'delete',
@@ -141,6 +148,8 @@ class _DbPanelState extends State<DbPanel> {
         _newDbq(conn);
       case 'redis':
         context.read<CockpitViewModel>().openRedisBrowser(conn.name);
+      case 'neo4j':
+        context.read<CockpitViewModel>().openScratchCyq(connName: conn.name);
       case 'delete':
         await _delete(conn);
     }
@@ -311,7 +320,8 @@ class _ConnectionTile extends StatelessWidget {
     final browsable = conn.engine.isSql;
     final isRedis = conn.engine == DbEngine.redis;
     final isMongo = conn.engine == DbEngine.mongo;
-    final expandable = browsable || isMongo;
+    final isNeo4j = conn.engine == DbEngine.neo4j;
+    final expandable = browsable || isMongo || isNeo4j;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -403,6 +413,7 @@ class _ConnectionTile extends StatelessWidget {
         if (expanded && browsable)
           _SchemaTree(conn: conn, onNewQuery: onNewQuery),
         if (expanded && isMongo) _MongoCollections(conn: conn),
+        if (expanded && isNeo4j) _Neo4jSchema(conn: conn),
       ],
     );
   }
@@ -774,6 +785,126 @@ class _MongoCollectionsState extends State<_MongoCollections> {
           ],
         );
       },
+    );
+  }
+
+  Widget _hint(String text, {bool error = false}) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+    child: Text(
+      text,
+      style: context.typo.label.copyWith(
+        fontSize: 10.5,
+        color: error ? context.colors.error : context.colors.text4,
+      ),
+    ),
+  );
+}
+
+/// Árvore Neo4j de uma conexão: labels de nó e tipos de relacionamento, lidos
+/// via `CALL db.labels()`/`db.relationshipTypes()`. Clicar abre (ou foca) a
+/// tab Cypher da conexão com um `MATCH … LIMIT 25` semeado — mesmo gesto do
+/// "New query" SQL.
+class _Neo4jSchema extends StatefulWidget {
+  const _Neo4jSchema({required this.conn});
+  final DbConnection conn;
+
+  @override
+  State<_Neo4jSchema> createState() => _Neo4jSchemaState();
+}
+
+class _Neo4jSchemaState extends State<_Neo4jSchema> {
+  late Future<({List<String> labels, List<String> types})> _schema;
+
+  @override
+  void initState() {
+    super.initState();
+    _schema = context.read<DatabaseViewModel>().neo4jSchema(widget.conn);
+  }
+
+  /// Cria um `.cyq` na raiz do workspace com a query semeada e abre. Arquivo,
+  /// não buffer: o agente lê/edita o mesmo documento que o humano vê.
+  Future<void> _open(String name, String cypher) async {
+    final db = context.read<DatabaseViewModel>();
+    final cockpit = context.read<CockpitViewModel>();
+    final path = await db.createCyq(widget.conn, cypher: cypher, base: name);
+    if (path == null || !mounted) return;
+    await cockpit.openFile(path, isPreview: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = context.t.cockpit.dbPanel;
+    return Padding(
+      padding: const EdgeInsets.only(left: 20, bottom: 4),
+      child: FutureBuilder<({List<String> labels, List<String> types})>(
+        future: _schema,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return _hint(tr.neo4jLoading);
+          }
+          if (snap.hasError) {
+            return _hint(_errorMessage(context, snap.error), error: true);
+          }
+          final data = snap.data;
+          final labels = data?.labels ?? const <String>[];
+          final types = data?.types ?? const <String>[];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _section(tr.neo4jLabels),
+              if (labels.isEmpty) _hint(tr.neo4jNoLabels),
+              for (final l in labels)
+                _node(
+                  Icons.label_outline,
+                  l,
+                  () => _open(l, Neo4jBrowseService.labelQuery(l)),
+                ),
+              _section(tr.neo4jRelationshipTypes),
+              if (types.isEmpty) _hint(tr.neo4jNoRelationshipTypes),
+              for (final t in types)
+                _node(
+                  Icons.arrow_right_alt,
+                  t,
+                  () => _open(t, Neo4jBrowseService.relationshipQuery(t)),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _section(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 5, 4, 2),
+    child: Text(
+      text.toUpperCase(),
+      style: context.typo.label.copyWith(
+        fontSize: 9.5,
+        letterSpacing: 0.6,
+        color: context.colors.text4,
+      ),
+    ),
+  );
+
+  Widget _node(IconData icon, String name, VoidCallback onTap) {
+    final colors = context.colors;
+    final typo = context.typo;
+    return HoverTap(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      child: Row(
+        children: [
+          Icon(icon, size: 11, color: colors.text4),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              name,
+              overflow: TextOverflow.ellipsis,
+              style: typo.mono.copyWith(fontSize: 11.5, color: colors.text2),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

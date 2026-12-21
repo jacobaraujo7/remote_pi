@@ -231,6 +231,11 @@ dependencies:
   # descobre os membros pelo `hello` e disca os hostnames anunciados, furando
   # qualquer port-forward.
   anaki_mongodb: ^0.1.9
+  # Neo4j (Cypher sobre Bolt). Cliente dedicado, mesmo molde do Redis/Mongo:
+  # não passa pelo `AnakiDb`/`SqlDialect`; a tab roda Cypher e o reply chega
+  # como linhas-mapa (`typedCodec: false` → nós/relacionamentos como mapas
+  # marcados `{"$type":"node",…}`, JSON-friendly pro grid e pra CLI).
+  anaki_neo4j: ^0.1.0
 
   # Plano 54 — túnel SSH opcional por conexão de banco. Dart puro de propósito
   # (decisão C): o binário `ssh` só *provavelmente* existe no Windows (Feature

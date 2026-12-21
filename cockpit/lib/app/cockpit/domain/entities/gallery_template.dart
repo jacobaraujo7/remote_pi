@@ -20,6 +20,12 @@ enum GalleryTemplate {
     iconAsset: 'assets/file_icons/database.svg',
     content: '-- limit: 100\nSELECT 1;\n',
   ),
+  cypherQuery(
+    baseName: 'graph',
+    extension: 'cyq',
+    iconAsset: 'assets/db_icons/neo4j.svg',
+    content: 'MATCH (n) RETURN n LIMIT 25;\n',
+  ),
   board(
     baseName: 'diagram',
     extension: 'canvas',

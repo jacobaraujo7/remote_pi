@@ -78,6 +78,7 @@ String dbSchemaSql(DbEngine engine, {String? table, String? schema}) {
                 'ORDER BY c.ORDINAL_POSITION';
     case DbEngine.redis:
     case DbEngine.mongo:
+    case DbEngine.neo4j:
       throw const DbQueryException(
         'unsupported_engine',
         'Schema introspection is SQL-only.',
