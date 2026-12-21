@@ -6,6 +6,16 @@ import type { Ed25519Keypair } from "../pairing/crypto.js";
 const AUTH_TIMEOUT_MS = 5_000;
 
 /**
+ * Ceiling for the whole `connect()` (TCP + WS upgrade + auth). `ws` has no
+ * default handshake timeout, so a blackholed connect (captive portal, dropped
+ * route, relay box powered off mid-handshake) can hang for minutes. That hang
+ * propagates upward: `/remote-pi` holds its coalesced root promise
+ * (`_cmdRootInFlight`) and every later invocation awaits it forever, which
+ * looks exactly like "the command does nothing".
+ */
+const CONNECT_TIMEOUT_MS = 15_000;
+
+/**
  * Liveness watchdog. The relay sends a WS Ping every ~25s (relay `peer.rs`),
  * so a healthy connection sees inbound frames at least that often. If NOTHING
  * arrives for this long the socket is silently dead — NAT/router idle drop,
@@ -114,7 +124,23 @@ export class RelayClient extends EventEmitter {
       const ws = new WebSocket(this.url);
       this.ws = ws;
 
-      ws.on("error", (err) => reject(err));
+      // One settle wins. The timeout races the handshake so a silent socket can
+      // never leave the caller awaiting forever (see CONNECT_TIMEOUT_MS).
+      let settled = false;
+      const finish = (err?: Error): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        if (err) reject(err);
+        else resolve();
+      };
+      const timeout = setTimeout(() => {
+        if (settled) return;
+        try { ws.terminate(); } catch { /* best-effort */ }
+        finish(new Error(`relay connect timeout after ${CONNECT_TIMEOUT_MS}ms (${this.url})`));
+      }, CONNECT_TIMEOUT_MS);
+
+      ws.on("error", (err) => finish(err as Error));
 
       ws.on("open", async () => {
         try {
@@ -144,10 +170,10 @@ export class RelayClient extends EventEmitter {
             this.emit("close");
           });
           this._startLiveness(ws);
-          resolve();
+          finish();
         } catch (err) {
           ws.terminate();
-          reject(err);
+          finish(err instanceof Error ? err : new Error(String(err)));
         }
       });
     });
