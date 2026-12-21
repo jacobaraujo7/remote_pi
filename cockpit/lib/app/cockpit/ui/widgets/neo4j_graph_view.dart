@@ -78,7 +78,6 @@ class _Neo4jGraphViewState extends State<Neo4jGraphView>
 
   // gesto em curso
   Object? _dragNode;
-  Offset? _dragStart;
   double _scaleStart = 1;
   Offset _offsetStart = Offset.zero;
   Offset _focalStart = Offset.zero;
@@ -211,7 +210,6 @@ class _Neo4jGraphViewState extends State<Neo4jGraphView>
 
   // ── transformações ──────────────────────────────────────────────────────
 
-  Offset _toScreen(Offset world) => world * _scale + _offset;
   Offset _toWorld(Offset screen) => (screen - _offset) / _scale;
 
   void _fit() {
@@ -312,7 +310,6 @@ class _Neo4jGraphViewState extends State<Neo4jGraphView>
 
   void _onScaleStart(ScaleStartDetails d) {
     _dragNode = _hitNode(d.localFocalPoint);
-    _dragStart = d.localFocalPoint;
     _scaleStart = _scale;
     _offsetStart = _offset;
     _focalStart = d.localFocalPoint;
@@ -337,7 +334,6 @@ class _Neo4jGraphViewState extends State<Neo4jGraphView>
 
   void _onScaleEnd(ScaleEndDetails d) {
     _dragNode = null;
-    _dragStart = null;
   }
 
   void _onTapUp(TapUpDetails d) {
