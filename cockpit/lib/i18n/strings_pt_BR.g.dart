@@ -1175,6 +1175,23 @@ class _Translations$cockpit$dbNeo4jView$pt_BR extends Translations$cockpit$dbNeo
 	@override String get copy => 'Copiar';
 	@override String get copied => 'Copiado';
 	@override String get columnsAlphabetical => 'Colunas em ordem alfabética — o conector não preserva a ordem do RETURN. Use aliases com AS.';
+	@override String get graph => 'Grafo';
+	@override String nodeCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n,
+		one: '1 nó',
+		other: '${n} nós',
+	);
+	@override String relCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n,
+		one: '1 relacionamento',
+		other: '${n} relacionamentos',
+	);
+	@override String get connectNodes => 'Conectar nós';
+	@override String get connectNodesHint => 'Busca também os relacionamentos entre os nós retornados (como o Neo4j Browser).';
+	@override String get fit => 'Ajustar à tela';
+	@override String get node => 'Nó';
+	@override String get relationship => 'Relacionamento';
+	@override String get idLabel => 'id';
+	@override String get noGraph => 'Sem nós ou relacionamentos neste resultado. Troque para JSON ou Tabela.';
+	@override String get noProperties => 'Sem propriedades.';
 }
 
 // Path: cockpit.dbMongoView
@@ -1234,6 +1251,8 @@ class _Translations$cockpit$dbConnectionDialog$pt_BR extends Translations$cockpi
 	@override String get keyPassphrase => 'Senha da chave';
 	@override String get savePassphrase => 'Salvar senha da chave';
 	@override String get passwordOnHost => 'A senha fica salva no host, não nesta máquina.';
+	@override String get chooseGraphFileTitle => 'Escolher banco LadybugDB';
+	@override String get chooseGraphFilePlaceholder => 'Escolha um arquivo LadybugDB…';
 }
 
 // Path: cockpit.sshPrompts
@@ -2966,6 +2985,17 @@ extension on TranslationsPtBr {
 			'cockpit.dbNeo4jView.copy' => 'Copiar',
 			'cockpit.dbNeo4jView.copied' => 'Copiado',
 			'cockpit.dbNeo4jView.columnsAlphabetical' => 'Colunas em ordem alfabética — o conector não preserva a ordem do RETURN. Use aliases com AS.',
+			'cockpit.dbNeo4jView.graph' => 'Grafo',
+			'cockpit.dbNeo4jView.nodeCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n, one: '1 nó', other: '${n} nós', ), 
+			'cockpit.dbNeo4jView.relCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n, one: '1 relacionamento', other: '${n} relacionamentos', ), 
+			'cockpit.dbNeo4jView.connectNodes' => 'Conectar nós',
+			'cockpit.dbNeo4jView.connectNodesHint' => 'Busca também os relacionamentos entre os nós retornados (como o Neo4j Browser).',
+			'cockpit.dbNeo4jView.fit' => 'Ajustar à tela',
+			'cockpit.dbNeo4jView.node' => 'Nó',
+			'cockpit.dbNeo4jView.relationship' => 'Relacionamento',
+			'cockpit.dbNeo4jView.idLabel' => 'id',
+			'cockpit.dbNeo4jView.noGraph' => 'Sem nós ou relacionamentos neste resultado. Troque para JSON ou Tabela.',
+			'cockpit.dbNeo4jView.noProperties' => 'Sem propriedades.',
 			'cockpit.dbMongoView.deleteDocumentTitle' => 'Excluir documento',
 			'cockpit.dbMongoView.deleteDocumentMessage' => ({required Object id, required Object collection}) => 'Excluir o documento com _id ${id} de "${collection}"?',
 			'cockpit.dbMongoView.filterHint' => 'Filtro — JSON, ex.: {"status": "active"}',
@@ -3004,6 +3034,8 @@ extension on TranslationsPtBr {
 			'cockpit.dbConnectionDialog.keyPassphrase' => 'Senha da chave',
 			'cockpit.dbConnectionDialog.savePassphrase' => 'Salvar senha da chave',
 			'cockpit.dbConnectionDialog.passwordOnHost' => 'A senha fica salva no host, não nesta máquina.',
+			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => 'Escolher banco LadybugDB',
+			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => 'Escolha um arquivo LadybugDB…',
 			'cockpit.sshPrompts.unknownSshHostTitle' => 'Host SSH desconhecido',
 			'cockpit.sshPrompts.neverConnected' => ({required Object endpoint}) => 'O Cockpit nunca se conectou a ${endpoint} antes.',
 			'cockpit.sshPrompts.trustHint' => 'Confie apenas se esta fingerprint corresponder ao servidor. Você pode verificar no servidor com:',
@@ -3414,6 +3446,8 @@ extension on TranslationsPtBr {
 			'settings.page.general.checkUpdatesTitle' => 'Verificar atualizações',
 			'settings.page.general.checkUpdatesDesc' => 'Com que frequência o Cockpit deve procurar novas versões.',
 			'settings.page.general.updateFrequency.daily' => 'Diariamente',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.general.updateFrequency.weekly' => 'Semanalmente',
 			'settings.page.general.updateFrequency.monthly' => 'Mensalmente',
 			'settings.page.general.updateFrequency.never' => 'Nunca',
@@ -3427,8 +3461,6 @@ extension on TranslationsPtBr {
 			'settings.page.diagnostics.reportTitle' => 'Reportar um problema',
 			'settings.page.diagnostics.reportDesc' => 'Abre uma issue pré-preenchida com sua versão, SO e log recente. Nada é enviado automaticamente — você revisa antes.',
 			'settings.page.diagnostics.reportButton' => 'Reportar…',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.diagnostics.reportDialogTitle' => 'Relatório de problema',
 			'settings.page.diagnostics.reportDialogError' => 'Reportado manualmente pelas Configurações.',
 			'settings.page.diagnostics.reportDialogDescription' => 'Descreva o que deu errado na issue. O log recente está incluído abaixo e em "Copiar detalhes".',

@@ -430,7 +430,15 @@ class DbQueryService {
     final remote = remoteNoSqlFor?.call(workspaceId);
     if (remote != null) {
       final conn = await _resolveRemote(workspaceId, workspaceRoot, connName);
-      _requireEngine(conn, DbEngine.neo4j, connName);
+      _requireCypherEngine(conn, connName);
+      if (conn.engine == DbEngine.ladybug) {
+        // O arquivo mora no host remoto e o cockpit-server não embarca o
+        // motor (100 MB) nesta versão.
+        throw const DbQueryException(
+          'unsupported_engine',
+          'LadybugDB connections are local-only for now.',
+        );
+      }
       final password = await _remotePasswordFor(conn);
       return _withRemoteHostKeyRecovery(
         workspaceId,
@@ -444,7 +452,7 @@ class DbQueryService {
       );
     }
     final conn = await _resolve(workspaceRoot, workspaceId, connName);
-    _requireEngine(conn, DbEngine.neo4j, connName);
+    _requireCypherEngine(conn, connName);
     final password = await _passwordFor(conn, workspaceRoot, workspaceId);
     return _serialized(
       conn.engine,
@@ -471,6 +479,15 @@ class DbQueryService {
   ) => _mongoDatabases.select(workspaceId, connName, database);
 
   /// Recusa cedo quando a conexão nomeada é de outro engine.
+  /// Neo4j ou LadybugDB: os dois falam Cypher pelo mesmo runner.
+  void _requireCypherEngine(DbConnection conn, String connName) {
+    if (conn.engine.isCypher) return;
+    throw DbQueryException(
+      'unsupported_engine',
+      '"$connName" is a ${conn.engine.label} connection, not a Cypher one.',
+    );
+  }
+
   void _requireEngine(DbConnection conn, DbEngine expected, String connName) {
     if (conn.engine == expected) return;
     throw DbQueryException(
@@ -585,6 +602,7 @@ class DbQueryService {
         case DbEngine.mongo:
           await _nosql.mongo(target, const {'ping': 1}, password: password);
         case DbEngine.neo4j:
+        case DbEngine.ladybug:
           await _nosql.neo4j(target, 'RETURN 1', const {}, password: password);
         case DbEngine.sqlite:
         case DbEngine.postgres:
@@ -736,7 +754,7 @@ class DbQueryService {
   /// senha cadastrada num cliente nunca era achada por outro — a conexão
   /// simplesmente não funcionava fora da máquina que a criou.
   Future<String?> _remotePasswordFor(DbConnection conn) async {
-    if (conn.engine == DbEngine.sqlite) return null;
+    if (conn.engine.isFile) return null;
     if (conn.savePassword) return null;
     return conn.urlPassword;
   }
@@ -746,7 +764,7 @@ class DbQueryService {
     String workspaceRoot,
     String workspaceId,
   ) async {
-    if (conn.engine == DbEngine.sqlite) return null;
+    if (conn.engine.isFile) return null;
     final key = secretKey(workspaceRoot, conn.name);
     // Cache de sessão: sem ele, cada query relê o cofre nativo, e no macOS
     // toda leitura do Keychain pode disparar o prompt de autorização (ACL
@@ -774,11 +792,13 @@ class DbQueryService {
 
   /// Sqlite com path relativo é relativo à raiz do workspace.
   DbConnection _resolvePaths(String root, DbConnection conn) {
-    if (conn.engine != DbEngine.sqlite) return conn;
-    final path = conn.sqlitePath;
+    if (!conn.engine.isFile) return conn;
+    final path = conn.filePath;
     final absolute =
         path.startsWith('/') || RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path);
-    return absolute ? conn : conn.copyWith(url: 'sqlite:$root/$path');
+    return absolute
+        ? conn
+        : conn.copyWith(url: '${conn.engine.scheme}:$root/$path');
   }
 
   /// Quanto uma execução espera **na fila** antes de desistir. Menor que o

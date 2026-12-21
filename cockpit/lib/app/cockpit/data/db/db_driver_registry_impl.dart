@@ -17,6 +17,9 @@ class DbDriverRegistryImpl implements DbDriverRegistry {
     DbEngine.mssql => const AnakiDbDriver(),
     // Redis/Mongo/Neo4j não são SQL → vão pelo NoSqlRunner, não pelo
     // contrato DbDriver.
-    DbEngine.redis || DbEngine.mongo || DbEngine.neo4j => null,
+    DbEngine.redis ||
+    DbEngine.mongo ||
+    DbEngine.neo4j ||
+    DbEngine.ladybug => null,
   };
 }

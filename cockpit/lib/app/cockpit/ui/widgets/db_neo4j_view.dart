@@ -4,6 +4,7 @@ import 'package:cockpit/app/cockpit/domain/entities/cyq_document.dart';
 import 'package:cockpit/app/cockpit/domain/entities/db_connection.dart';
 import 'package:cockpit/app/cockpit/domain/entities/db_result.dart';
 import 'package:cockpit/app/cockpit/domain/entities/file_view.dart';
+import 'package:cockpit/app/cockpit/domain/entities/graph_result.dart';
 import 'package:cockpit/app/cockpit/domain/services/neo4j_browse_service.dart';
 import 'package:cockpit/app/cockpit/ui/db_error_message.dart';
 import 'package:cockpit/app/cockpit/ui/session/file_viewer_session.dart';
@@ -11,6 +12,7 @@ import 'package:cockpit/app/cockpit/ui/viewmodels/cockpit_viewmodel.dart';
 import 'package:cockpit/app/cockpit/ui/viewmodels/database_viewmodel.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/code_editor.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/db_engine_icon.dart';
+import 'package:cockpit/app/cockpit/ui/widgets/neo4j_graph_view.dart';
 import 'package:cockpit/app/core/ui/file_operation_error_message.dart';
 import 'package:cockpit/app/core/ui/menu/editor_menu_bridge.dart';
 import 'package:cockpit/app/core/ui/themes/themes.dart';
@@ -81,7 +83,7 @@ class _Neo4jQueryViewState extends State<Neo4jQueryView> {
     final doc = CyqDocument.parse(_baseline);
     _connName = doc.db;
     // Sem gramática Cypher no highlight — editor mono sem realce.
-    _cypher = CodeEditingController(text: doc.cypher, language: null);
+    _cypher = CodeEditingController(text: doc.cypher, language: 'cypher');
     _params = CodeEditingController(text: doc.params ?? '', language: 'json');
     if ((doc.params ?? '').isNotEmpty) _view.paramsOpen = true;
     _cypher.addListener(_syncDirty);
@@ -123,7 +125,16 @@ class _Neo4jQueryViewState extends State<Neo4jQueryView> {
       workspaceRoot: widget.workspaceRoot,
       workspaceId: widget.session.projectId,
       connName: conn,
+      engine: _engineOf(conn),
     );
+  }
+
+  /// Engine da conexão pelo nome (Neo4j se a conexão sumiu do workspace).
+  DbEngine _engineOf(String connName) {
+    for (final c in context.read<DatabaseViewModel>().connections) {
+      if (c.name == connName) return c.engine;
+    }
+    return DbEngine.neo4j;
   }
 
   String _diskText() => switch (widget.session.view) {
@@ -302,7 +313,31 @@ class _Neo4jQueryViewState extends State<Neo4jQueryView> {
     try {
       final result = await _view.service.run(cypher, paramsJson: _params.text);
       if (!mounted) return;
-      setState(() => _view.result = result);
+      var graph = GraphResult.extract(result.rows);
+      setState(() {
+        _view.result = result;
+        _view.graph = graph;
+        _view.selected = null;
+        _view.positions.clear();
+        // Grafo quando há nós; senão JSON (leitura íntegra de escalares).
+        _view.mode = graph.isEmpty
+            ? Neo4jResultMode.json
+            : Neo4jResultMode.graph;
+      });
+      // Como o Neo4j Browser: se a query devolveu nós sem as arestas entre
+      // eles, busca-as numa segunda consulta (best-effort, só leitura).
+      if (_view.connectNodes && graph.nodes.length > 1) {
+        try {
+          final extra = await _view.service.relationshipsBetween([
+            for (final n in graph.nodes) n.id,
+          ]);
+          if (!mounted || !identical(_view.result, result)) return;
+          graph = graph.withRelationships(extra);
+          setState(() => _view.graph = graph);
+        } on DbQueryException {
+          // sem arestas extras: o grafo fica como a query devolveu
+        }
+      }
     } on DbQueryException catch (e) {
       if (!mounted) return;
       setState(() => _view.error = dbErrorMessage(context, e));
@@ -315,7 +350,7 @@ class _Neo4jQueryViewState extends State<Neo4jQueryView> {
     final vm = context.read<DatabaseViewModel>();
     final conns = [
       for (final c in vm.connections)
-        if (c.engine == DbEngine.neo4j) c,
+        if (c.engine.isCypher) c,
     ];
     final picked = await showAppMenu<String>(
       anchor,
@@ -324,7 +359,7 @@ class _Neo4jQueryViewState extends State<Neo4jQueryView> {
           AppMenuItem(
             value: c.name,
             label: c.name,
-            leading: const DbEngineIcon(DbEngine.neo4j, size: 15),
+            leading: DbEngineIcon(c.engine, size: 15),
             selected: c.name == _connName,
           ),
         if (conns.isEmpty)
@@ -469,7 +504,10 @@ class _Neo4jQueryViewState extends State<Neo4jQueryView> {
       ),
       child: Row(
         children: [
-          const DbEngineIcon(DbEngine.neo4j, size: 14),
+          DbEngineIcon(
+            _connName == null ? DbEngine.neo4j : _engineOf(_connName!),
+            size: 14,
+          ),
           const SizedBox(width: 8),
           Builder(
             builder: (anchor) => HoverTap(
@@ -625,7 +663,15 @@ class _Neo4jQueryViewState extends State<Neo4jQueryView> {
         ),
       );
     }
-    if (_view.asJson) {
+    if (_view.mode == Neo4jResultMode.graph) {
+      return Neo4jGraphView(
+        graph: _view.graph,
+        positions: _view.positions,
+        selected: _view.selected,
+        onSelected: (sel) => setState(() => _view.selected = sel),
+      );
+    }
+    if (_view.mode == Neo4jResultMode.json) {
       final json = _json(r);
       final style = typo.mono.copyWith(
         fontSize: 11.5,
@@ -663,12 +709,26 @@ class _Neo4jQueryViewState extends State<Neo4jQueryView> {
         children: [
           if (r != null) ...[
             Text(
-              '${tr.rowCount(n: r.rows.length)} · '
-              '${tr.elapsed(ms: r.elapsed.inMilliseconds)}',
+              _view.mode == Neo4jResultMode.graph && !_view.graph.isEmpty
+                  ? '${tr.nodeCount(n: _view.graph.nodes.length)} · '
+                        '${tr.relCount(n: _view.graph.relationships.length)} · '
+                        '${tr.elapsed(ms: r.elapsed.inMilliseconds)}'
+                  : '${tr.rowCount(n: r.rows.length)} · '
+                        '${tr.elapsed(ms: r.elapsed.inMilliseconds)}',
               style: typo.label.copyWith(fontSize: 10.5, color: colors.text3),
             ),
+            if (_view.mode == Neo4jResultMode.graph) ...[
+              const SizedBox(width: 8),
+              AppTooltip(
+                message: tr.connectNodesHint,
+                child: _toggle(tr.connectNodes, _view.connectNodes, () {
+                  setState(() => _view.connectNodes = !_view.connectNodes);
+                  if (_view.connectNodes) _run();
+                }),
+              ),
+            ],
             const SizedBox(width: 8),
-            if (r.columns.length > 1)
+            if (r.columns.length > 1 && _view.service.engine == DbEngine.neo4j)
               AppTooltip(
                 message: tr.columnsAlphabetical,
                 child: Icon(Icons.info_outline, size: 12, color: colors.text4),
@@ -678,11 +738,14 @@ class _Neo4jQueryViewState extends State<Neo4jQueryView> {
           if (r != null && r.rows.isNotEmpty) ...[
             _toggle(_copied ? tr.copied : tr.copy, false, _copy),
             const SizedBox(width: 4),
-            _toggle(tr.table, !_view.asJson, () {
-              setState(() => _view.asJson = false);
+            _toggle(tr.graph, _view.mode == Neo4jResultMode.graph, () {
+              setState(() => _view.mode = Neo4jResultMode.graph);
             }),
-            _toggle(tr.json, _view.asJson, () {
-              setState(() => _view.asJson = true);
+            _toggle(tr.table, _view.mode == Neo4jResultMode.table, () {
+              setState(() => _view.mode = Neo4jResultMode.table);
+            }),
+            _toggle(tr.json, _view.mode == Neo4jResultMode.json, () {
+              setState(() => _view.mode = Neo4jResultMode.json);
             }),
             const SizedBox(width: 10),
           ],
@@ -900,12 +963,79 @@ class _Neo4jGridState extends State<_Neo4jGrid> {
       );
     }
     final isGraph = raw is Map && raw.containsKey(r'$type');
+    if (isGraph) {
+      final type = raw[r'$type'];
+      // Nó e relacionamento como no Table do Neo4j Browser: chip do label /
+      // tipo + propriedades; o tooltip traz o JSON íntegro.
+      final dark = colors.bg.computeLuminance() < 0.5;
+      final List<Widget> chips;
+      final Object? props;
+      if (type == 'node') {
+        final labels = raw['labels'] as List? ?? const [];
+        chips = [
+          for (final l in labels)
+            _chip('$l', graphLabelColor('$l', dark: dark), filled: true),
+        ];
+        props = raw['properties'];
+      } else if (type == 'relationship') {
+        chips = [_chip('${raw['type']}', colors.text3, filled: false)];
+        props = raw['properties'];
+      } else {
+        chips = const [];
+        props = null;
+      }
+      if (chips.isNotEmpty) {
+        final propsText = props is Map && props.isNotEmpty
+            ? props.entries
+                  .map((e) => '${e.key}: ${jsonEncode(e.value)}')
+                  .join('  ')
+            : '';
+        return AppTooltip(
+          message: _encoder.convert(raw),
+          child: Row(
+            children: [
+              ...chips.expand((c) => [c, const SizedBox(width: 4)]),
+              if (propsText.isNotEmpty)
+                Flexible(
+                  child: Text(
+                    propsText,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                    style: base,
+                  ),
+                ),
+            ],
+          ),
+        );
+      }
+    }
     return AppTooltip(
       message: isGraph ? _encoder.convert(raw) : label,
       child: Text(
         label,
         overflow: TextOverflow.ellipsis,
         style: isGraph ? base.copyWith(color: colors.accentText) : base,
+      ),
+    );
+  }
+
+  Widget _chip(String text, Color color, {required bool filled}) {
+    final on = color.computeLuminance() > 0.5
+        ? const Color(0xFF111111)
+        : const Color(0xFFFFFFFF);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: filled ? color : null,
+        border: Border.all(color: color),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        text,
+        style: context.typo.label.copyWith(
+          fontSize: 10,
+          color: filled ? on : color,
+        ),
       ),
     );
   }

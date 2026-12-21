@@ -1418,6 +1418,7 @@ class CockpitCliHandler {
               cypher,
               rows,
               elapsed: watch.elapsed,
+              engine: conn.engine,
             ).toJson(),
           );
         });
@@ -1561,6 +1562,7 @@ class CockpitCliHandler {
               doc.cypher,
               rows,
               elapsed: watch.elapsed,
+              engine: conn.engine,
             ).toJson(),
           );
         });

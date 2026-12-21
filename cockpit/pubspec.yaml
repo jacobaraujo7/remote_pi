@@ -236,6 +236,9 @@ dependencies:
   # como linhas-mapa (`typedCodec: false` → nós/relacionamentos como mapas
   # marcados `{"$type":"node",…}`, JSON-friendly pro grid e pra CLI).
   anaki_neo4j: ^0.1.0
+  # LadybugDB (fork do Kuzu): grafo EMBARCADO em arquivo, Cypher. macOS/Linux;
+  # sem binário Windows na 0.1.0 (open() lança "Unsupported platform").
+  anaki_ladybug: ^0.1.0
 
   # Plano 54 — túnel SSH opcional por conexão de banco. Dart puro de propósito
   # (decisão C): o binário `ssh` só *provavelmente* existe no Windows (Feature

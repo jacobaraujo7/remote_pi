@@ -9,7 +9,8 @@ enum DbEngine {
   mssql,
   redis,
   mongo,
-  neo4j;
+  neo4j,
+  ladybug;
 
   /// Label user-facing (inglês, regra do app).
   String get label => switch (this) {
@@ -20,6 +21,7 @@ enum DbEngine {
     DbEngine.redis => 'Redis',
     DbEngine.mongo => 'MongoDB',
     DbEngine.neo4j => 'Neo4j',
+    DbEngine.ladybug => 'LadybugDB',
   };
 
   /// Porta default do engine (0 = não se aplica).
@@ -31,6 +33,7 @@ enum DbEngine {
     DbEngine.redis => 6379,
     DbEngine.mongo => 27017,
     DbEngine.neo4j => 7687,
+    DbEngine.ladybug => 0,
   };
 
   /// Engines SQL (query tabular + `.dbq` + árvore de schema no painel). Os
@@ -41,12 +44,22 @@ enum DbEngine {
     DbEngine.postgres ||
     DbEngine.mysql ||
     DbEngine.mssql => true,
-    DbEngine.redis || DbEngine.mongo || DbEngine.neo4j => false,
+    DbEngine.redis ||
+    DbEngine.mongo ||
+    DbEngine.neo4j ||
+    DbEngine.ladybug => false,
   };
+
+  /// Engines de arquivo local (sem host/porta/senha): o dialog pede um path,
+  /// relativo à raiz do workspace quando dentro dela.
+  bool get isFile => this == DbEngine.sqlite || this == DbEngine.ladybug;
+
+  /// Engines que falam Cypher (tab `.cyq`, `cockpit neo4j`, view de grafo).
+  bool get isCypher => this == DbEngine.neo4j || this == DbEngine.ladybug;
 
   /// Engines que aceitam túnel SSH (plano 54): todos menos SQLite, que é
   /// arquivo local — "SQLite remoto" seria sshfs, explicitamente não-objetivo.
-  bool get supportsSshTunnel => this != DbEngine.sqlite;
+  bool get supportsSshTunnel => !isFile;
 
   /// Scheme da URL (difere do [name] no Mongo: `mongodb://`; no Neo4j é o
   /// `bolt://` do protocolo, não o nome do produto).
@@ -153,14 +166,35 @@ class DbConnection {
     DbConnectionOrigin origin = DbConnectionOrigin.registered,
     DbAccess access = DbAccess.read,
     bool agents = true,
-  }) => DbConnection(
-    name: name,
-    engine: DbEngine.sqlite,
-    url: 'sqlite:$path',
+  }) => DbConnection.file(
+    DbEngine.sqlite,
+    name,
+    path,
     origin: origin,
     access: access,
     agents: agents,
   );
+
+  /// Conexão de engine de arquivo ([DbEngine.isFile]) a partir de um path:
+  /// URL `<scheme>:<path>` (`sqlite:./app.db`, `ladybug:./graph.lbug`).
+  factory DbConnection.file(
+    DbEngine engine,
+    String name,
+    String path, {
+    DbConnectionOrigin origin = DbConnectionOrigin.registered,
+    DbAccess access = DbAccess.read,
+    bool agents = true,
+  }) {
+    assert(engine.isFile);
+    return DbConnection(
+      name: name,
+      engine: engine,
+      url: '${engine.scheme}:$path',
+      origin: origin,
+      access: access,
+      agents: agents,
+    );
+  }
 
   /// Conexão de rede (postgres/mysql) a partir dos campos do dialog.
   /// [password] embute `user:senha@` na URL — o caminho de quem NÃO usa o
@@ -256,8 +290,14 @@ class DbConnection {
 
   /// Path do arquivo sqlite (só [DbEngine.sqlite]); relativo à raiz do
   /// workspace quando registrado assim.
-  String get sqlitePath =>
-      url.startsWith('sqlite:') ? url.substring('sqlite:'.length) : url;
+  String get sqlitePath => filePath;
+
+  /// Path do arquivo de um engine de arquivo ([DbEngine.isFile]); relativo à
+  /// raiz do workspace quando registrado assim.
+  String get filePath {
+    final prefix = '${engine.scheme}:';
+    return url.startsWith(prefix) ? url.substring(prefix.length) : url;
+  }
 
   Uri get _uri => Uri.parse(url);
   String get host => _uri.host;
@@ -295,9 +335,10 @@ class DbConnection {
   /// dialog lê/escreve. A representação é por engine: query param (Postgres/
   /// MySQL/MSSQL/Mongo) ou scheme (`rediss://`); SRV implica TLS.
   bool get useTls => switch (engine) {
-    DbEngine.sqlite => false,
+    DbEngine.sqlite || DbEngine.ladybug => false,
     DbEngine.redis => url.startsWith('rediss://'),
-    DbEngine.neo4j => _uri.scheme.endsWith('+s') || _uri.scheme.endsWith('+ssc'),
+    DbEngine.neo4j =>
+      _uri.scheme.endsWith('+s') || _uri.scheme.endsWith('+ssc'),
     DbEngine.mongo =>
       isSrv ||
           _uri.queryParameters['tls'] == 'true' ||
@@ -318,7 +359,7 @@ class DbConnection {
   /// Alvo curto pra exibição na lista do painel (path ou host:porta; SRV não
   /// tem porta).
   String get displayTarget =>
-      engine == DbEngine.sqlite ? sqlitePath : (isSrv ? host : '$host:$port');
+      engine.isFile ? filePath : (isSrv ? host : '$host:$port');
 
   Map<String, Object?> toJson() => {
     'name': name,
@@ -408,7 +449,10 @@ class DbConnection {
     DbEngine.mysql => ('ssl-mode', 'REQUIRED'),
     DbEngine.mssql => ('encrypt', 'true'),
     DbEngine.mongo => ('tls', 'true'),
-    DbEngine.sqlite || DbEngine.redis || DbEngine.neo4j => null,
+    DbEngine.sqlite ||
+    DbEngine.redis ||
+    DbEngine.neo4j ||
+    DbEngine.ladybug => null,
   };
 
   /// Reconstrói a query string preservando os params existentes e aplicando o
@@ -473,6 +517,7 @@ class DbConnection {
 
   static DbEngine _engineFromUrl(String url) {
     if (url.startsWith('sqlite:')) return DbEngine.sqlite;
+    if (url.startsWith('ladybug:')) return DbEngine.ladybug;
     final engine = DbEngine.fromScheme(Uri.parse(url).scheme);
     if (engine == null) {
       throw FormatException('Unsupported database URL: $url');

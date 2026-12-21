@@ -643,7 +643,24 @@
       "json": "JSON",
       "copy": "复制",
       "copied": "已复制",
-      "columnsAlphabetical": "列按字母顺序排列：连接器不保留 RETURN 的顺序。请使用 AS 别名。"
+      "columnsAlphabetical": "列按字母顺序排列：连接器不保留 RETURN 的顺序。请使用 AS 别名。",
+      "graph": "图",
+      "nodeCount": {
+        "one": "1 个节点",
+        "other": "${n} 个节点"
+      },
+      "relCount": {
+        "one": "1 个关系",
+        "other": "${n} 个关系"
+      },
+      "connectNodes": "连接节点",
+      "connectNodesHint": "同时获取返回节点之间的关系（如 Neo4j Browser）。",
+      "fit": "适应视图",
+      "node": "节点",
+      "relationship": "关系",
+      "idLabel": "id",
+      "noGraph": "此结果中没有节点或关系。切换到 JSON 或表格。",
+      "noProperties": "没有属性。"
     },
     "dbMongoView": {
       "deleteDocumentTitle": "删除文档",
@@ -688,7 +705,9 @@
       "choosePrivateKeyDialogTitle": "选择 SSH 私钥",
       "keyPassphrase": "密钥口令",
       "savePassphrase": "保存口令",
-      "passwordOnHost": "密码保存在主机上，而不是这台机器上。"
+      "passwordOnHost": "密码保存在主机上，而不是这台机器上。",
+      "chooseGraphFileTitle": "选择 LadybugDB 数据库",
+      "chooseGraphFilePlaceholder": "选择 LadybugDB 文件…"
     },
     "sshPrompts": {
       "unknownSshHostTitle": "未知的 SSH 主机",

@@ -27,6 +27,9 @@ const Map<String, String> _extToLanguage = {
   // `.dbq` (DB tab, plano 51) é SQL com frontmatter em comentário — a
   // gramática sql pinta os dois.
   'dbq': 'sql',
+  // `.cyq` (tab Neo4j) é Cypher com frontmatter em comentário `//` —
+  // gramática própria abaixo (o package não traz cypher).
+  'cyq': 'cypher',
   // `.ckp` (layout de orquestração de panes) é YAML puro.
   'ckp': 'yaml',
   // `.http`/`.rest` (REST Client / JetBrains HTTP Client) tem gramática
@@ -73,6 +76,98 @@ void _ensureCustomLanguages() {
   hl.highlight.registerLanguage('dotenv', _dotenvMode());
   hl.highlight.registerLanguage('gomod', _goModMode());
   hl.highlight.registerLanguage('httpfile', _httpFileMode());
+  hl.highlight.registerLanguage('cypher', _cypherMode());
+}
+
+/// Gramática do Cypher (Neo4j / openCypher / LadybugDB), para a tab `.cyq`.
+///
+/// O catálogo do package não tem `cypher`. Cobre: comentários `//` e `/* */`
+/// (o frontmatter `// db:` do `.cyq` cai aqui), strings com escape, números,
+/// parâmetros `$nome` (variable), labels e tipos de relacionamento `:Label` /
+/// `:TYPE` (type, inclusive com crase), chamadas `nome(` (title), keywords e
+/// literais case-insensitive. Sem `illegal` no topo e sem lookahead em
+/// `begin` (restrições do port Dart já descritas em [_httpFileMode]).
+hl.Mode _cypherMode() {
+  const keywords =
+      'match optional where return with unwind create merge set delete '
+      'detach remove order by asc ascending desc descending limit skip as '
+      'and or xor not in is null starts ends contains distinct union all '
+      'call yield case when then else end exists foreach load csv from '
+      'headers fieldterminator using index on drop constraint assert unique '
+      'require key periodic commit profile explain show database databases '
+      'use node table rel copy to primary group count';
+  const builtIns =
+      'id elementid labels type keys properties coalesce head last size '
+      'length nodes relationships range reverse tail tolower toupper '
+      'tostring tointeger tofloat toboolean trim ltrim rtrim split substring '
+      'replace left right abs ceil floor round sign sqrt rand exp log log10 '
+      'sin cos tan collect count sum avg min max percentiledisc '
+      'percentilecont stdev stdevp date datetime localdatetime time localtime '
+      'duration timestamp point distance startnode endnode shortestpath '
+      'allshortestpaths reduce any none single filter extract';
+  // Modos comuns reescritos aqui (os do package ficam em `src/`, import
+  // não público).
+  final escape = hl.Mode(begin: r'\\[\s\S]', relevance: 0);
+  final string = hl.Mode(
+    className: 'string',
+    variants: [
+      hl.Mode(begin: "'", end: "'", contains: [escape]),
+      hl.Mode(begin: '"', end: '"', contains: [escape]),
+    ],
+  );
+  final lineComment = hl.Mode(className: 'comment', begin: '//', end: r'$');
+  final blockComment = hl.Mode(
+    className: 'comment',
+    begin: r'/\*',
+    end: r'\*/',
+  );
+  final number = hl.Mode(
+    className: 'number',
+    begin: r'\b(0[xX][0-9a-fA-F]+|\d+(\.\d+)?([eE][+-]?\d+)?)',
+    relevance: 0,
+  );
+  return hl.Mode(
+    case_insensitive: true,
+    lexemes: r'[A-Za-z_][A-Za-z0-9_]*',
+    keywords: {
+      'keyword': keywords,
+      'literal': 'true false null',
+      'built_in': builtIns,
+    },
+    contains: [
+      lineComment,
+      blockComment,
+      string,
+      number,
+      // `$param`
+      hl.Mode(
+        className: 'variable',
+        begin: r'\$[A-Za-z_][A-Za-z0-9_]*',
+        relevance: 0,
+      ),
+      // `:Label`, `:TYPE`, `` :`Com Espaço` `` — sem espaço após o `:` para
+      // não confundir com `{chave: valor}`.
+      hl.Mode(
+        className: 'type',
+        begin: r':(`[^`]*`|[A-Za-z_][A-Za-z0-9_]*)',
+        relevance: 0,
+      ),
+      // `nome(` — chamada de função/procedure (`db.labels(`, `count(`).
+      hl.Mode(
+        begin: r'[A-Za-z_][A-Za-z0-9_.]*\(',
+        returnBegin: true,
+        relevance: 0,
+        contains: [
+          hl.Mode(
+            className: 'title',
+            begin: r'[A-Za-z_][A-Za-z0-9_.]*',
+            endsParent: true,
+            relevance: 0,
+          ),
+        ],
+      ),
+    ],
+  );
 }
 
 /// Gramática do arquivo `.http` (dialeto REST Client / JetBrains HTTP Client).

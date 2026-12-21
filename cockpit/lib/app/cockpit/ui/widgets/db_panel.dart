@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:cockpit/app/core/utils/text_clipboard.dart';
 import 'package:cockpit/app/cockpit/domain/entities/db_connection.dart';
 import 'package:cockpit/app/cockpit/domain/services/neo4j_browse_service.dart';
@@ -68,11 +70,13 @@ class _DbPanelState extends State<DbPanel> {
       anchor,
       items: [
         for (final e in DbEngine.values)
-          AppMenuItem(
-            value: e,
-            label: e.label,
-            leading: DbEngineIcon(e, size: 15),
-          ),
+          // LadybugDB não tem binário Windows na 0.1.0.
+          if (e != DbEngine.ladybug || !Platform.isWindows)
+            AppMenuItem(
+              value: e,
+              label: e.label,
+              leading: DbEngineIcon(e, size: 15),
+            ),
       ],
     );
     if (engine == null || !mounted) return;
@@ -120,7 +124,7 @@ class _DbPanelState extends State<DbPanel> {
             label: tr.browseKeys,
             icon: Icons.grid_on_outlined,
           ),
-        if (conn.engine == DbEngine.neo4j)
+        if (conn.engine.isCypher)
           AppMenuItem(
             value: 'neo4j',
             label: tr.openCypher,
@@ -320,7 +324,7 @@ class _ConnectionTile extends StatelessWidget {
     final browsable = conn.engine.isSql;
     final isRedis = conn.engine == DbEngine.redis;
     final isMongo = conn.engine == DbEngine.mongo;
-    final isNeo4j = conn.engine == DbEngine.neo4j;
+    final isNeo4j = conn.engine.isCypher;
     final expandable = browsable || isMongo || isNeo4j;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

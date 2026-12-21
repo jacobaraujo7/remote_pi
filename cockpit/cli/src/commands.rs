@@ -1354,6 +1354,8 @@ const NEO4J_HELP: &str = concat!(
     "  in `columns` order; nodes/relationships/paths come as tagged maps\n",
     "  ({\"$type\":\"node\",id,labels,properties}). Name columns with AS: the connector\n",
     "  returns them alphabetically, not in RETURN order.\n",
+    "  Also works for LadybugDB connections (embedded graph file, `ladybug:<path>`):\n",
+    "  RETURN order is kept, ids are strings \"table:offset\", schema via CALL show_tables().\n",
     "cockpit neo4j run <file.cyq>\n",
     "  Runs a .cyq file (Cypher with `// db:` / `// params:` comment frontmatter). Same output."
 );

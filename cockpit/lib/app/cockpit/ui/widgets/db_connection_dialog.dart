@@ -115,8 +115,8 @@ class _DbConnectionDialogState extends State<DbConnectionDialog> {
     final c = widget.initial;
     if (c == null) return;
     _name.text = c.name;
-    if (_engine == DbEngine.sqlite) {
-      _file.text = c.sqlitePath;
+    if (_engine.isFile) {
+      _file.text = c.filePath;
     } else {
       _uri.text = c.url;
     }
@@ -230,7 +230,7 @@ class _DbConnectionDialogState extends State<DbConnectionDialog> {
   /// Conexão montada a partir do modo ativo, ou `null` se a connection string
   /// não parseia (Save/Test ficam desabilitados nesse caso).
   DbConnection? _tryBuild() {
-    if (_engine == DbEngine.sqlite) return _build();
+    if (_engine.isFile) return _build();
     final raw = _uri.text.trim();
     if (raw.isEmpty) return null;
     try {
@@ -269,11 +269,12 @@ class _DbConnectionDialogState extends State<DbConnectionDialog> {
 
   /// Senha a devolver pro cofre: a digitada no campo obscurecido ou a que foi
   /// extraída da URL.
-  String? get _passwordResult =>
-      _engine == DbEngine.sqlite ? null : _uriPassword;
+  String? get _passwordResult => _engine.isFile ? null : _uriPassword;
 
-  /// Só SQLite passa por aqui — rede é sempre connection string.
-  DbConnection _build() => DbConnection.sqlite(
+  /// Só engines de arquivo (SQLite, LadybugDB) passam por aqui — rede é
+  /// sempre connection string.
+  DbConnection _build() => DbConnection.file(
+    _engine,
     _name.text.trim().isEmpty ? 'new-connection' : _name.text.trim(),
     _file.text.trim(),
     access: _allowWrites ? DbAccess.readwrite : DbAccess.read,
@@ -320,7 +321,9 @@ class _DbConnectionDialogState extends State<DbConnectionDialog> {
   Future<void> _pickFile() async {
     final root = widget.viewModel.workspaceRoot;
     final result = await FilePicker.platform.pickFiles(
-      dialogTitle: context.t.cockpit.dbConnectionDialog.chooseFileTitle,
+      dialogTitle: _engine == DbEngine.ladybug
+          ? context.t.cockpit.dbConnectionDialog.chooseGraphFileTitle
+          : context.t.cockpit.dbConnectionDialog.chooseFileTitle,
       initialDirectory: root == null ? null : toNativePath(root),
       type: FileType.any,
     );
@@ -402,11 +405,17 @@ class _DbConnectionDialogState extends State<DbConnectionDialog> {
                   child: Text(
                     hasFile
                         ? _file.text
-                        : context
-                              .t
-                              .cockpit
-                              .dbConnectionDialog
-                              .chooseFilePlaceholder,
+                        : (_engine == DbEngine.ladybug
+                              ? context
+                                    .t
+                                    .cockpit
+                                    .dbConnectionDialog
+                                    .chooseGraphFilePlaceholder
+                              : context
+                                    .t
+                                    .cockpit
+                                    .dbConnectionDialog
+                                    .chooseFilePlaceholder),
                     overflow: TextOverflow.ellipsis,
                     style: typo.mono.copyWith(
                       fontSize: 12.5,
@@ -751,7 +760,7 @@ class _DbConnectionDialogState extends State<DbConnectionDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _field(tr.name, _name, hint: 'dev-local'),
-            if (_engine == DbEngine.sqlite)
+            if (_engine.isFile)
               _fileField()
             else ...[
               _uriField(colors, typo),

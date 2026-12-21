@@ -646,7 +646,24 @@
       "json": "JSON",
       "copy": "Copiar",
       "copied": "Copiado",
-      "columnsAlphabetical": "Columnas en orden alfabético: el conector no conserva el orden del RETURN. Usa alias con AS."
+      "columnsAlphabetical": "Columnas en orden alfabético: el conector no conserva el orden del RETURN. Usa alias con AS.",
+      "graph": "Grafo",
+      "nodeCount": {
+        "one": "1 nodo",
+        "other": "${n} nodos"
+      },
+      "relCount": {
+        "one": "1 relación",
+        "other": "${n} relaciones"
+      },
+      "connectNodes": "Conectar nodos",
+      "connectNodesHint": "Busca también las relaciones entre los nodos devueltos (como Neo4j Browser).",
+      "fit": "Ajustar a la vista",
+      "node": "Nodo",
+      "relationship": "Relación",
+      "idLabel": "id",
+      "noGraph": "Sin nodos ni relaciones en este resultado. Cambia a JSON o Tabla.",
+      "noProperties": "Sin propiedades."
     },
     "dbMongoView": {
       "deleteDocumentTitle": "Eliminar documento",
@@ -691,7 +708,9 @@
       "choosePrivateKeyDialogTitle": "Elegir clave privada SSH",
       "keyPassphrase": "Frase de contraseña de la clave",
       "savePassphrase": "Guardar frase de contraseña",
-      "passwordOnHost": "La contraseña se guarda en el host, no en esta máquina."
+      "passwordOnHost": "La contraseña se guarda en el host, no en esta máquina.",
+      "chooseGraphFileTitle": "Elegir base LadybugDB",
+      "chooseGraphFilePlaceholder": "Elige un archivo LadybugDB…"
     },
     "sshPrompts": {
       "unknownSshHostTitle": "Host SSH desconocido",

@@ -1,4 +1,5 @@
 import 'package:cockpit/app/cockpit/domain/entities/db_result.dart';
+import 'package:cockpit/app/cockpit/domain/entities/db_connection.dart';
 import 'package:cockpit/app/cockpit/domain/services/neo4j_browse_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -104,5 +105,24 @@ void main() {
     expect(Neo4jBrowseService.escapeName('Person'), 'Person');
     expect(Neo4jBrowseService.escapeName('My Label'), '`My Label`');
     expect(Neo4jBrowseService.labelQuery('Person'), contains('(n:Person)'));
+  });
+
+  test('tabulate preserva a ordem das chaves para o LadybugDB', () {
+    final rows = [
+      {'z': 1, 'a': 2},
+      {'z': 3, 'a': 4},
+    ];
+    final neo = Neo4jBrowseService.tabulate('RETURN z, a', rows);
+    expect(neo.columns, ['z', 'a']); // recuperada do texto do RETURN
+    final lb = Neo4jBrowseService.tabulate(
+      'MATCH (n) RETURN *',
+      rows,
+      engine: DbEngine.ladybug,
+    );
+    expect(lb.columns, ['z', 'a']); // ordem das chaves, sem reordenar
+    expect(lb.rows, [
+      [1, 2],
+      [3, 4],
+    ]);
   });
 }

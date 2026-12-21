@@ -79,6 +79,8 @@ desviada porque o layout é **single-window com panes internos**. Subprocesso
 
 **Dependência registrada depois (Neo4j no Database, 2026-12-20):** `anaki_neo4j` ^0.1.0 (pub.dev, driver Bolt 4.4 Rust/FFI do Jacob, mesma família `anaki_*`) em `cockpit/`, `packages/cockpit_engine` e `packages/cockpit_server`. Usado pelo caminho não-SQL (`NoSqlRunner`, igual Redis/Mongo) com `typedCodec: false`; chamadas síncronas, então roda em `Isolate.run`. Arquivo `.cyq` e CLI `cockpit neo4j` nasceram junto.
 
+**Dependência registrada depois (LadybugDB, 2026-12-21):** `anaki_ladybug` ^0.1.0 (pub.dev, driver Rust/FFI do Jacob sobre o motor LadybugDB 0.24.0, fork comunitário do Kuzu) só em `cockpit/` (não no `cockpit_server`: o remoto fica fora por ora, o pacote tem ~100 MB em disco). Grafo **embarcado** em arquivo (`ladybug:<path>`, como o sqlite), mesma tab `.cyq`, mesma CLI `cockpit neo4j` e mesmo codec de mapas `$type`; abre read-only salvo conexão `readwrite`. Sem binário Windows na 0.1.0 (engine escondido no "+" nessa plataforma).
+
 **Refutados:** Swift nativo (sem reuso, +1 stack, macOS-only); Tauri (tentador
 pelo Rust do `relay/`, mas a UI seria construída do zero num stack de *app web*
 que não existe — o `site/` é Next de marketing); Electron (oposto de consolidar).

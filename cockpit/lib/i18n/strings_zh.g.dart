@@ -1090,6 +1090,23 @@ class _Translations$cockpit$dbNeo4jView$zh extends Translations$cockpit$dbNeo4jV
 	@override String get copy => '复制';
 	@override String get copied => '已复制';
 	@override String get columnsAlphabetical => '列按字母顺序排列：连接器不保留 RETURN 的顺序。请使用 AS 别名。';
+	@override String get graph => '图';
+	@override String nodeCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n,
+		one: '1 个节点',
+		other: '${n} 个节点',
+	);
+	@override String relCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n,
+		one: '1 个关系',
+		other: '${n} 个关系',
+	);
+	@override String get connectNodes => '连接节点';
+	@override String get connectNodesHint => '同时获取返回节点之间的关系（如 Neo4j Browser）。';
+	@override String get fit => '适应视图';
+	@override String get node => '节点';
+	@override String get relationship => '关系';
+	@override String get idLabel => 'id';
+	@override String get noGraph => '此结果中没有节点或关系。切换到 JSON 或表格。';
+	@override String get noProperties => '没有属性。';
 }
 
 // Path: cockpit.dbMongoView
@@ -1149,6 +1166,8 @@ class _Translations$cockpit$dbConnectionDialog$zh extends Translations$cockpit$d
 	@override String get keyPassphrase => '密钥口令';
 	@override String get savePassphrase => '保存口令';
 	@override String get passwordOnHost => '密码保存在主机上，而不是这台机器上。';
+	@override String get chooseGraphFileTitle => '选择 LadybugDB 数据库';
+	@override String get chooseGraphFilePlaceholder => '选择 LadybugDB 文件…';
 }
 
 // Path: cockpit.sshPrompts
@@ -2874,6 +2893,17 @@ extension on TranslationsZh {
 			'cockpit.dbNeo4jView.copy' => '复制',
 			'cockpit.dbNeo4jView.copied' => '已复制',
 			'cockpit.dbNeo4jView.columnsAlphabetical' => '列按字母顺序排列：连接器不保留 RETURN 的顺序。请使用 AS 别名。',
+			'cockpit.dbNeo4jView.graph' => '图',
+			'cockpit.dbNeo4jView.nodeCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n, one: '1 个节点', other: '${n} 个节点', ), 
+			'cockpit.dbNeo4jView.relCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('zh'))(n, one: '1 个关系', other: '${n} 个关系', ), 
+			'cockpit.dbNeo4jView.connectNodes' => '连接节点',
+			'cockpit.dbNeo4jView.connectNodesHint' => '同时获取返回节点之间的关系（如 Neo4j Browser）。',
+			'cockpit.dbNeo4jView.fit' => '适应视图',
+			'cockpit.dbNeo4jView.node' => '节点',
+			'cockpit.dbNeo4jView.relationship' => '关系',
+			'cockpit.dbNeo4jView.idLabel' => 'id',
+			'cockpit.dbNeo4jView.noGraph' => '此结果中没有节点或关系。切换到 JSON 或表格。',
+			'cockpit.dbNeo4jView.noProperties' => '没有属性。',
 			'cockpit.dbMongoView.deleteDocumentTitle' => '删除文档',
 			'cockpit.dbMongoView.deleteDocumentMessage' => ({required Object collection, required Object id}) => '从「${collection}」中删除 _id 为 ${id} 的文档？',
 			'cockpit.dbMongoView.filterHint' => '筛选——JSON，如 {"status": "active"}',
@@ -2912,6 +2942,8 @@ extension on TranslationsZh {
 			'cockpit.dbConnectionDialog.keyPassphrase' => '密钥口令',
 			'cockpit.dbConnectionDialog.savePassphrase' => '保存口令',
 			'cockpit.dbConnectionDialog.passwordOnHost' => '密码保存在主机上，而不是这台机器上。',
+			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => '选择 LadybugDB 数据库',
+			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => '选择 LadybugDB 文件…',
 			'cockpit.sshPrompts.unknownSshHostTitle' => '未知的 SSH 主机',
 			'cockpit.sshPrompts.neverConnected' => ({required Object endpoint}) => 'Cockpit 从未连接过 ${endpoint}。',
 			'cockpit.sshPrompts.trustHint' => '仅当此指纹与服务器匹配时才信任。你可以在服务器上用以下命令核对：',
@@ -3329,6 +3361,8 @@ extension on TranslationsZh {
 			'settings.page.general.wordWrap.off' => '关闭',
 			'settings.page.diagnostics.sectionTitle' => '诊断',
 			'settings.page.diagnostics.logFileTitle' => '日志文件',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.diagnostics.logFileDesc' => ({required Object days, required Object path}) => '错误和启动事件记录在这里，保留 ${days} 天。\n${path}',
 			'settings.page.diagnostics.unavailable' => '不可用',
 			'settings.page.diagnostics.reveal' => '显示',
@@ -3342,8 +3376,6 @@ extension on TranslationsZh {
 			'settings.page.storage.locationTitle' => '存储位置',
 			'settings.page.storage.locationDesc' => ({required Object root}) => 'Cockpit 把项目、布局和设置保存在这里。指向一个同步文件夹即可备份。\n${root}',
 			'settings.page.storage.useDefault' => '使用默认位置',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.storage.working' => '处理中…',
 			'settings.page.storage.change' => '更改…',
 			'settings.page.storage.resetTitle' => '重置 Cockpit',

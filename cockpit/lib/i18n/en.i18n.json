@@ -650,7 +650,24 @@
       "json": "JSON",
       "copy": "Copy",
       "copied": "Copied",
-      "columnsAlphabetical": "Columns are alphabetical — the connector does not keep RETURN order. Use AS aliases."
+      "columnsAlphabetical": "Columns are alphabetical — the connector does not keep RETURN order. Use AS aliases.",
+      "graph": "Graph",
+      "nodeCount": {
+        "one": "1 node",
+        "other": "${n} nodes"
+      },
+      "relCount": {
+        "one": "1 relationship",
+        "other": "${n} relationships"
+      },
+      "connectNodes": "Connect nodes",
+      "connectNodesHint": "Also fetch the relationships between the returned nodes (like Neo4j Browser).",
+      "fit": "Fit to view",
+      "node": "Node",
+      "relationship": "Relationship",
+      "idLabel": "id",
+      "noGraph": "No nodes or relationships in this result. Switch to JSON or Table.",
+      "noProperties": "No properties."
     },
     "dbMongoView": {
       "deleteDocumentTitle": "Delete document",
@@ -695,7 +712,9 @@
       "choosePrivateKeyDialogTitle": "Choose SSH private key",
       "keyPassphrase": "Key passphrase",
       "savePassphrase": "Save passphrase",
-      "passwordOnHost": "The password is stored on the host, not on this machine."
+      "passwordOnHost": "The password is stored on the host, not on this machine.",
+      "chooseGraphFileTitle": "Choose LadybugDB database",
+      "chooseGraphFilePlaceholder": "Choose a LadybugDB file…"
     },
     "sshPrompts": {
       "unknownSshHostTitle": "Unknown SSH host",

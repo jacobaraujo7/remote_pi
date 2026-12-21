@@ -2561,6 +2561,45 @@ class Translations$cockpit$dbNeo4jView$en {
 
 	/// en: 'Columns are alphabetical — the connector does not keep RETURN order. Use AS aliases.'
 	String get columnsAlphabetical => 'Columns are alphabetical — the connector does not keep RETURN order. Use AS aliases.';
+
+	/// en: 'Graph'
+	String get graph => 'Graph';
+
+	/// en: '(one) {1 node} (other) {${n} nodes}'
+	String nodeCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '1 node',
+		other: '${n} nodes',
+	);
+
+	/// en: '(one) {1 relationship} (other) {${n} relationships}'
+	String relCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '1 relationship',
+		other: '${n} relationships',
+	);
+
+	/// en: 'Connect nodes'
+	String get connectNodes => 'Connect nodes';
+
+	/// en: 'Also fetch the relationships between the returned nodes (like Neo4j Browser).'
+	String get connectNodesHint => 'Also fetch the relationships between the returned nodes (like Neo4j Browser).';
+
+	/// en: 'Fit to view'
+	String get fit => 'Fit to view';
+
+	/// en: 'Node'
+	String get node => 'Node';
+
+	/// en: 'Relationship'
+	String get relationship => 'Relationship';
+
+	/// en: 'id'
+	String get idLabel => 'id';
+
+	/// en: 'No nodes or relationships in this result. Switch to JSON or Table.'
+	String get noGraph => 'No nodes or relationships in this result. Switch to JSON or Table.';
+
+	/// en: 'No properties.'
+	String get noProperties => 'No properties.';
 }
 
 // Path: cockpit.dbMongoView
@@ -2696,6 +2735,12 @@ class Translations$cockpit$dbConnectionDialog$en {
 
 	/// en: 'The password is stored on the host, not on this machine.'
 	String get passwordOnHost => 'The password is stored on the host, not on this machine.';
+
+	/// en: 'Choose LadybugDB database'
+	String get chooseGraphFileTitle => 'Choose LadybugDB database';
+
+	/// en: 'Choose a LadybugDB file…'
+	String get chooseGraphFilePlaceholder => 'Choose a LadybugDB file…';
 }
 
 // Path: cockpit.sshPrompts
@@ -5726,6 +5771,17 @@ extension on Translations {
 			'cockpit.dbNeo4jView.copy' => 'Copy',
 			'cockpit.dbNeo4jView.copied' => 'Copied',
 			'cockpit.dbNeo4jView.columnsAlphabetical' => 'Columns are alphabetical — the connector does not keep RETURN order. Use AS aliases.',
+			'cockpit.dbNeo4jView.graph' => 'Graph',
+			'cockpit.dbNeo4jView.nodeCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 node', other: '${n} nodes', ), 
+			'cockpit.dbNeo4jView.relCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 relationship', other: '${n} relationships', ), 
+			'cockpit.dbNeo4jView.connectNodes' => 'Connect nodes',
+			'cockpit.dbNeo4jView.connectNodesHint' => 'Also fetch the relationships between the returned nodes (like Neo4j Browser).',
+			'cockpit.dbNeo4jView.fit' => 'Fit to view',
+			'cockpit.dbNeo4jView.node' => 'Node',
+			'cockpit.dbNeo4jView.relationship' => 'Relationship',
+			'cockpit.dbNeo4jView.idLabel' => 'id',
+			'cockpit.dbNeo4jView.noGraph' => 'No nodes or relationships in this result. Switch to JSON or Table.',
+			'cockpit.dbNeo4jView.noProperties' => 'No properties.',
 			'cockpit.dbMongoView.deleteDocumentTitle' => 'Delete document',
 			'cockpit.dbMongoView.deleteDocumentMessage' => ({required Object id, required Object collection}) => 'Delete the document with _id ${id} from "${collection}"?',
 			'cockpit.dbMongoView.filterHint' => 'Filter — JSON, e.g. {"status": "active"}',
@@ -5764,6 +5820,8 @@ extension on Translations {
 			'cockpit.dbConnectionDialog.keyPassphrase' => 'Key passphrase',
 			'cockpit.dbConnectionDialog.savePassphrase' => 'Save passphrase',
 			'cockpit.dbConnectionDialog.passwordOnHost' => 'The password is stored on the host, not on this machine.',
+			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => 'Choose LadybugDB database',
+			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => 'Choose a LadybugDB file…',
 			'cockpit.sshPrompts.unknownSshHostTitle' => 'Unknown SSH host',
 			'cockpit.sshPrompts.neverConnected' => ({required Object endpoint}) => 'Cockpit has never connected to ${endpoint} before.',
 			'cockpit.sshPrompts.trustHint' => 'Trust it only if this fingerprint matches the server. You can check it on the server with:',
@@ -6174,6 +6232,8 @@ extension on Translations {
 			'settings.page.general.checkUpdatesTitle' => 'Check for updates',
 			'settings.page.general.checkUpdatesDesc' => 'How often Cockpit should look for new versions.',
 			'settings.page.general.updateFrequency.daily' => 'Daily',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.general.updateFrequency.weekly' => 'Weekly',
 			'settings.page.general.updateFrequency.monthly' => 'Monthly',
 			'settings.page.general.updateFrequency.never' => 'Never',
@@ -6187,8 +6247,6 @@ extension on Translations {
 			'settings.page.diagnostics.reportTitle' => 'Report a problem',
 			'settings.page.diagnostics.reportDesc' => 'Opens a pre-filled issue with your version, OS and recent log. Nothing is sent automatically — you review it first.',
 			'settings.page.diagnostics.reportButton' => 'Report…',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.diagnostics.reportDialogTitle' => 'Problem report',
 			'settings.page.diagnostics.reportDialogError' => 'Reported manually from Settings.',
 			'settings.page.diagnostics.reportDialogDescription' => 'Describe what went wrong in the issue. The recent log is included below and in "Copy details".',

@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:cockpit/app/cockpit/domain/services/db_query_service.dart';
 import 'package:cockpit/app/cockpit/domain/entities/redis_key.dart';
 import 'package:cockpit/app/cockpit/domain/services/mongo_browse_service.dart';
+import 'package:cockpit/app/cockpit/domain/entities/graph_result.dart';
 import 'package:cockpit/app/cockpit/domain/services/neo4j_browse_service.dart';
+import 'package:flutter/painting.dart' show Offset;
 import 'package:cockpit/app/cockpit/domain/services/redis_browse_service.dart';
 import 'package:cockpit/app/cockpit/domain/contracts/db_connection_store.dart';
 import 'package:cockpit/app/cockpit/domain/contracts/remote_db_writer.dart';
@@ -86,6 +88,8 @@ class MongoTabState {
 /// Estado de VISUALIZAÇÃO de uma tab `.cyq` (Neo4j) — side-car pelo mesmo
 /// motivo do [DbTabViewState]. O texto vive no arquivo; aqui só o que não
 /// deve morrer no re-mount. [service] por-tab (alvo mutável).
+enum Neo4jResultMode { graph, table, json }
+
 class Neo4jTabState {
   Neo4jTabState(this.service);
 
@@ -95,10 +99,25 @@ class Neo4jTabState {
   String? error;
   double split = 0.4;
 
-  /// Resultado exibido como JSON em vez de grid. JSON é o default: nó e
-  /// relacionamento são estruturas, e no grid viram texto compacto — a leitura
-  /// íntegra é a que serve primeiro (pedido do Jacob, 2026-12-20).
-  bool asJson = true;
+  /// Modo de exibição do resultado. Em cada execução a view escolhe: grafo
+  /// quando o resultado tem nós, senão JSON (nó e relacionamento são
+  /// estruturas; no grid viram texto compacto).
+  Neo4jResultMode mode = Neo4jResultMode.json;
+
+  /// Grafo extraído do [result] (mais os relacionamentos buscados entre os
+  /// nós, se [connectNodes]).
+  GraphResult graph = GraphResult.empty;
+
+  /// Buscar os relacionamentos entre os nós do resultado quando a query não os
+  /// devolveu (comportamento do Neo4j Browser).
+  bool connectNodes = true;
+
+  /// Posições dos nós no canvas, por id. Sobrevivem ao re-mount da tab para o
+  /// layout não "pular" ao trocar de aba e voltar.
+  final Map<Object, Offset> positions = {};
+
+  /// Nó ou relacionamento selecionado (painel de propriedades).
+  Object? selected;
 
   /// Painel de parâmetros aberto.
   bool paramsOpen = false;
@@ -217,7 +236,12 @@ class DatabaseViewModel extends ChangeNotifier {
     }
     return _neo4jSchemaCache.putIfAbsent(conn.name, () async {
       final svc = Neo4jBrowseService(service)
-        ..target(workspaceRoot: root, workspaceId: wsId, connName: conn.name);
+        ..target(
+          workspaceRoot: root,
+          workspaceId: wsId,
+          connName: conn.name,
+          engine: conn.engine,
+        );
       try {
         final labels = await svc.labels();
         final types = await svc.relationshipTypes();
