@@ -77,6 +77,8 @@ desviada porque o layout é **single-window com panes internos**. Subprocesso
 
 **Dependências registradas depois (plano 66, telemetria, 2026-09-23):** `sqlite3` + `sqlite3_flutter_libs` (base de telemetria por workspace; conexão própria e longa num Isolate dedicado, porque o `anaki_sqlite` tem slot global por dylib e serializa com a aba de DB). Previstas no mesmo plano: `libc`/`windows-sys` no crate `cli/` (PTY aninhado do wrapper) e `vm_service`.
 
+**Dependência registrada depois (Neo4j no Database, 2026-12-20):** `anaki_neo4j` ^0.1.0 (pub.dev, driver Bolt 4.4 Rust/FFI do Jacob, mesma família `anaki_*`) em `cockpit/`, `packages/cockpit_engine` e `packages/cockpit_server`. Usado pelo caminho não-SQL (`NoSqlRunner`, igual Redis/Mongo) com `typedCodec: false`; chamadas síncronas, então roda em `Isolate.run`. Arquivo `.cyq` e CLI `cockpit neo4j` nasceram junto.
+
 **Refutados:** Swift nativo (sem reuso, +1 stack, macOS-only); Tauri (tentador
 pelo Rust do `relay/`, mas a UI seria construída do zero num stack de *app web*
 que não existe — o `site/` é Next de marketing); Electron (oposto de consolidar).
