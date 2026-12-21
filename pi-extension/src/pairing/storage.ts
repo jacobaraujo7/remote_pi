@@ -313,7 +313,7 @@ async function _writeKeypairToFile(kp: Ed25519Keypair): Promise<void> {
  *      locked Keychain throws; we don't treat that as "no key")
  *   3. Old keyring service `dev.remotepi.mac` (migrate → step 2, delete old)
  *   4. Generate a fresh keypair, BUT only when it's safe to: either both
- *      keyring reads succeeded and returned nothing (genuine first run), or
+ *      keyring reads returned nothing and no devices are paired, or
  *      the keyring is genuinely unavailable on a platform without a core one
  *      (headless Linux → a file identity is minted here). On macOS/Windows a
  *      persistent read failure with no file identity throws
@@ -365,8 +365,12 @@ export async function getOrCreateEd25519Keypair(): Promise<Ed25519Keypair> {
         return kp;
       }
 
-      // Both reads SUCCEEDED and returned nothing → genuine first run on a
-      // working keyring. Generate and save to the new service.
+      // Some keyring backends report failed reads as missing entries.
+      // Retry before falling back to the existing file and paired-device guards.
+      const peers = await _readPeerContainerStrict();
+      if (peers.length > 0) {
+        throw new PairedIdentityMissingError(peers.length, new Error("Empty keyring reads"));
+      }
       const fresh = generateEd25519Keypair();
       await backend.write(NEW_SERVICE, ACCOUNT, _serialize(fresh));
       return fresh;
@@ -416,7 +420,7 @@ export async function getOrCreateEd25519Keypair(): Promise<Ed25519Keypair> {
   // operator can pin the identity to a file (the confirmed workaround) or fix
   // the service's keyring access.
   if (!forceFile) {
-    const paired = await listPeers();
+    const paired = await _readPeerContainerStrict();
     if (paired.length > 0) {
       throw new PairedIdentityMissingError(paired.length, keyringError);
     }
@@ -459,7 +463,7 @@ export async function listPeers(): Promise<PeerRecord[]> {
 }
 
 /**
- * Authoritative container read for SelfRevoke's token path. Public readers
+ * Authoritative container read for identity creation and SelfRevoke. Public readers
  * intentionally remain best-effort; only a missing file is proof of emptiness
  * here. Valid array elements are returned verbatim for corruption isolation.
  */
