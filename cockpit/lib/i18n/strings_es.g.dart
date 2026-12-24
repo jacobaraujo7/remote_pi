@@ -810,12 +810,11 @@ class _Translations$cockpit$fileTreePanel$es extends Translations$cockpit$fileTr
 	@override String get openInExplorer => 'Abrir en el Explorador';
 	@override String get openInFileManager => 'Abrir en el gestor de archivos';
 	@override String get open => 'Abrir';
-	@override String get openWith => 'Abrir con';
-	@override String get openInNewWindow => 'Abrir en ventana nueva';
-	@override String get openLayout => 'Abrir layout';
-	@override String get openAsMarkdown => 'Abrir como markdown';
+	@override String get openWith => 'Aplicación predeterminada';
+	@override String get openInNewWindow => 'Nueva ventana';
+	@override String get openLayout => 'Layout';
 	@override String get showGitDiff => 'Mostrar diff de git';
-	@override String get createTerminal => 'Abrir en terminal';
+	@override String get createTerminal => 'Terminal';
 	@override String get rename => 'Renombrar';
 	@override String get copy => 'Copiar';
 	@override String get cut => 'Cortar';
@@ -865,12 +864,11 @@ class _Translations$cockpit$fileTreePanel$es extends Translations$cockpit$fileTr
 	@override String diffError({required Object detail}) => 'No se pudo leer el diff: ${detail}';
 	@override String get galleryTooltip => 'Galería';
 	@override String get sectionGallery => 'GALERÍA';
-	@override String get openAsHtml => 'Abrir como HTML';
 	@override String get importQuestionTitle => '¿Copiar aquí?';
 	@override String importMessage({required Object count, required Object dest}) => '¿Copiar ${count} elementos en “${dest}”?';
 	@override String get importAction => 'Copiar';
 	@override String get couldNotImportTitle => 'No se pudo copiar';
-	@override String openInAgent({required Object harness}) => 'Abrir en ${harness}';
+	@override String get fileManager => 'Gestor de archivos';
 	@override String get solutionTooltip => 'Solución';
 	@override String get explorerTooltip => 'Explorador';
 	@override String get switchSolution => 'Cambiar solución';
@@ -1285,10 +1283,17 @@ class _Translations$cockpit$projectsRail$es extends Translations$cockpit$project
 	@override String get mergeToParent => 'Fusionar en el padre';
 	@override String get updateFromParent => 'Actualizar desde el padre';
 	@override String get forkWorktree => 'Crear worktree derivada';
-	@override String get copyBranch => 'Copiar branch';
+	@override String get copyBranch => 'Nombre de la rama';
+	@override String get copyPath => 'Ruta';
+	@override String publishBranch({required Object branch, required Object remote}) => '¿Publicar ${branch} en ${remote} y configurar el seguimiento de la rama remota?';
+	@override String get chooseRemote => 'Elige un remoto';
+	@override String get noRemote => 'Este repositorio no tiene remotos.';
+	@override String get branchChanged => 'La worktree ya no está en esta rama. Actualiza e inténtalo de nuevo.';
+	@override String get noUpstream => 'Esta rama no tiene upstream. Haz push primero o configura el seguimiento en Git.';
+	@override String openFailed({required Object path}) => 'No se pudo abrir ${path}.';
 	@override String get remove => 'Quitar';
 	@override String get moveToRealm => 'Mover a realm';
-	@override String get copyWorkspaceId => 'Copiar id del workspace';
+	@override String get copyWorkspaceId => 'ID del workspace';
 	@override String get rename => 'Renombrar';
 	@override String get close => 'Cerrar';
 	@override String get newRealm => 'Nuevo realm…';
@@ -2706,12 +2711,11 @@ extension on TranslationsEs {
 			'cockpit.fileTreePanel.openInExplorer' => 'Abrir en el Explorador',
 			'cockpit.fileTreePanel.openInFileManager' => 'Abrir en el gestor de archivos',
 			'cockpit.fileTreePanel.open' => 'Abrir',
-			'cockpit.fileTreePanel.openWith' => 'Abrir con',
-			'cockpit.fileTreePanel.openInNewWindow' => 'Abrir en ventana nueva',
-			'cockpit.fileTreePanel.openLayout' => 'Abrir layout',
-			'cockpit.fileTreePanel.openAsMarkdown' => 'Abrir como markdown',
+			'cockpit.fileTreePanel.openWith' => 'Aplicación predeterminada',
+			'cockpit.fileTreePanel.openInNewWindow' => 'Nueva ventana',
+			'cockpit.fileTreePanel.openLayout' => 'Layout',
 			'cockpit.fileTreePanel.showGitDiff' => 'Mostrar diff de git',
-			'cockpit.fileTreePanel.createTerminal' => 'Abrir en terminal',
+			'cockpit.fileTreePanel.createTerminal' => 'Terminal',
 			'cockpit.fileTreePanel.rename' => 'Renombrar',
 			'cockpit.fileTreePanel.copy' => 'Copiar',
 			'cockpit.fileTreePanel.cut' => 'Cortar',
@@ -2761,12 +2765,11 @@ extension on TranslationsEs {
 			'cockpit.fileTreePanel.diffError' => ({required Object detail}) => 'No se pudo leer el diff: ${detail}',
 			'cockpit.fileTreePanel.galleryTooltip' => 'Galería',
 			'cockpit.fileTreePanel.sectionGallery' => 'GALERÍA',
-			'cockpit.fileTreePanel.openAsHtml' => 'Abrir como HTML',
 			'cockpit.fileTreePanel.importQuestionTitle' => '¿Copiar aquí?',
 			'cockpit.fileTreePanel.importMessage' => ({required Object count, required Object dest}) => '¿Copiar ${count} elementos en “${dest}”?',
 			'cockpit.fileTreePanel.importAction' => 'Copiar',
 			'cockpit.fileTreePanel.couldNotImportTitle' => 'No se pudo copiar',
-			'cockpit.fileTreePanel.openInAgent' => ({required Object harness}) => 'Abrir en ${harness}',
+			'cockpit.fileTreePanel.fileManager' => 'Gestor de archivos',
 			'cockpit.fileTreePanel.solutionTooltip' => 'Solución',
 			'cockpit.fileTreePanel.explorerTooltip' => 'Explorador',
 			'cockpit.fileTreePanel.switchSolution' => 'Cambiar solución',
@@ -2928,10 +2931,10 @@ extension on TranslationsEs {
 			'cockpit.kanbanView.comments' => 'Comentarios',
 			'cockpit.kanbanView.addComment' => 'Añadir comentario',
 			'cockpit.kanbanView.commentPlaceholder' => 'Escribe un comentario',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.noComments' => 'Aún no hay comentarios',
 			'cockpit.kanbanView.closeDetail' => 'Cerrar',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.notABoard' => 'Este archivo aún no tiene columnas ## — se abre como markdown.',
 			'cockpit.kanbanView.startBoard' => 'Empezar un tablero',
 			'cockpit.kanbanView.couldNotSave' => 'No se pudo guardar el tablero',
@@ -3046,10 +3049,17 @@ extension on TranslationsEs {
 			'cockpit.projectsRail.mergeToParent' => 'Fusionar en el padre',
 			'cockpit.projectsRail.updateFromParent' => 'Actualizar desde el padre',
 			'cockpit.projectsRail.forkWorktree' => 'Crear worktree derivada',
-			'cockpit.projectsRail.copyBranch' => 'Copiar branch',
+			'cockpit.projectsRail.copyBranch' => 'Nombre de la rama',
+			'cockpit.projectsRail.copyPath' => 'Ruta',
+			'cockpit.projectsRail.publishBranch' => ({required Object branch, required Object remote}) => '¿Publicar ${branch} en ${remote} y configurar el seguimiento de la rama remota?',
+			'cockpit.projectsRail.chooseRemote' => 'Elige un remoto',
+			'cockpit.projectsRail.noRemote' => 'Este repositorio no tiene remotos.',
+			'cockpit.projectsRail.branchChanged' => 'La worktree ya no está en esta rama. Actualiza e inténtalo de nuevo.',
+			'cockpit.projectsRail.noUpstream' => 'Esta rama no tiene upstream. Haz push primero o configura el seguimiento en Git.',
+			'cockpit.projectsRail.openFailed' => ({required Object path}) => 'No se pudo abrir ${path}.',
 			'cockpit.projectsRail.remove' => 'Quitar',
 			'cockpit.projectsRail.moveToRealm' => 'Mover a realm',
-			'cockpit.projectsRail.copyWorkspaceId' => 'Copiar id del workspace',
+			'cockpit.projectsRail.copyWorkspaceId' => 'ID del workspace',
 			'cockpit.projectsRail.rename' => 'Renombrar',
 			'cockpit.projectsRail.close' => 'Cerrar',
 			'cockpit.projectsRail.newRealm' => 'Nuevo realm…',
@@ -3437,13 +3447,13 @@ extension on TranslationsEs {
 			'settings.page.general.sectionUpdates' => 'Actualizaciones',
 			'settings.page.general.checkUpdatesTitle' => 'Buscar actualizaciones',
 			'settings.page.general.checkUpdatesDesc' => 'Con qué frecuencia Cockpit debe buscar nuevas versiones.',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.general.updateFrequency.daily' => 'Diariamente',
 			'settings.page.general.updateFrequency.weekly' => 'Semanalmente',
 			'settings.page.general.updateFrequency.monthly' => 'Mensualmente',
 			'settings.page.general.updateFrequency.never' => 'Nunca',
 			'settings.page.general.developerModeTitle' => 'Modo desarrollador',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.general.developerModeDesc' => 'Registra los errores y avisos del propio Cockpit en una base aparte de la Telemetría (chip “Cockpit”) y activa las métricas de rendimiento. Solo sirve a quien mantiene la app.',
 			'settings.page.diagnostics.sectionTitle' => 'Diagnóstico',
 			'settings.page.diagnostics.logFileTitle' => 'Archivo de registro',

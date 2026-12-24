@@ -810,12 +810,11 @@ class _Translations$cockpit$fileTreePanel$pt_BR extends Translations$cockpit$fil
 	@override String get openInExplorer => 'Abrir no Explorer';
 	@override String get openInFileManager => 'Abrir no gerenciador de arquivos';
 	@override String get open => 'Abrir';
-	@override String get openWith => 'Abrir com';
-	@override String get openInNewWindow => 'Abrir em nova janela';
-	@override String get openLayout => 'Abrir layout';
-	@override String get openAsMarkdown => 'Abrir como markdown';
+	@override String get openWith => 'Aplicativo padrão';
+	@override String get openInNewWindow => 'Nova janela';
+	@override String get openLayout => 'Layout';
 	@override String get showGitDiff => 'Mostrar diff do git';
-	@override String get createTerminal => 'Abrir no terminal';
+	@override String get createTerminal => 'Terminal';
 	@override String get rename => 'Renomear';
 	@override String get copy => 'Copiar';
 	@override String get cut => 'Recortar';
@@ -865,12 +864,11 @@ class _Translations$cockpit$fileTreePanel$pt_BR extends Translations$cockpit$fil
 	@override String diffError({required Object detail}) => 'Não foi possível ler o diff: ${detail}';
 	@override String get galleryTooltip => 'Galeria';
 	@override String get sectionGallery => 'GALERIA';
-	@override String get openAsHtml => 'Abrir como HTML';
 	@override String get importQuestionTitle => 'Copiar aqui?';
 	@override String importMessage({required Object count, required Object dest}) => 'Copiar ${count} itens para “${dest}”?';
 	@override String get importAction => 'Copiar';
 	@override String get couldNotImportTitle => 'Não foi possível copiar';
-	@override String openInAgent({required Object harness}) => 'Abrir no ${harness}';
+	@override String get fileManager => 'Gerenciador de arquivos';
 	@override String get solutionTooltip => 'Solução';
 	@override String get explorerTooltip => 'Explorer';
 	@override String get switchSolution => 'Trocar solução';
@@ -1289,10 +1287,17 @@ class _Translations$cockpit$projectsRail$pt_BR extends Translations$cockpit$proj
 	@override String get mergeToParent => 'Mesclar no pai';
 	@override String get updateFromParent => 'Atualizar a partir do pai';
 	@override String get forkWorktree => 'Criar worktree derivada';
-	@override String get copyBranch => 'Copiar branch';
+	@override String get copyBranch => 'Nome da branch';
+	@override String get copyPath => 'Caminho';
+	@override String publishBranch({required Object branch, required Object remote}) => 'Publicar ${branch} em ${remote} e configurar o rastreamento da branch remota?';
+	@override String get chooseRemote => 'Escolha um remoto';
+	@override String get noRemote => 'Este repositório não tem remotos.';
+	@override String get branchChanged => 'A worktree não está mais nesta branch. Atualize e tente novamente.';
+	@override String get noUpstream => 'Esta branch não tem upstream. Faça push primeiro ou configure o rastreamento no Git.';
+	@override String openFailed({required Object path}) => 'Não foi possível abrir ${path}.';
 	@override String get remove => 'Remover';
 	@override String get moveToRealm => 'Mover para realm';
-	@override String get copyWorkspaceId => 'Copiar id do workspace';
+	@override String get copyWorkspaceId => 'ID do workspace';
 	@override String get rename => 'Renomear';
 	@override String get close => 'Fechar';
 	@override String get newRealm => 'Novo realm…';
@@ -2710,12 +2715,11 @@ extension on TranslationsPtBr {
 			'cockpit.fileTreePanel.openInExplorer' => 'Abrir no Explorer',
 			'cockpit.fileTreePanel.openInFileManager' => 'Abrir no gerenciador de arquivos',
 			'cockpit.fileTreePanel.open' => 'Abrir',
-			'cockpit.fileTreePanel.openWith' => 'Abrir com',
-			'cockpit.fileTreePanel.openInNewWindow' => 'Abrir em nova janela',
-			'cockpit.fileTreePanel.openLayout' => 'Abrir layout',
-			'cockpit.fileTreePanel.openAsMarkdown' => 'Abrir como markdown',
+			'cockpit.fileTreePanel.openWith' => 'Aplicativo padrão',
+			'cockpit.fileTreePanel.openInNewWindow' => 'Nova janela',
+			'cockpit.fileTreePanel.openLayout' => 'Layout',
 			'cockpit.fileTreePanel.showGitDiff' => 'Mostrar diff do git',
-			'cockpit.fileTreePanel.createTerminal' => 'Abrir no terminal',
+			'cockpit.fileTreePanel.createTerminal' => 'Terminal',
 			'cockpit.fileTreePanel.rename' => 'Renomear',
 			'cockpit.fileTreePanel.copy' => 'Copiar',
 			'cockpit.fileTreePanel.cut' => 'Recortar',
@@ -2765,12 +2769,11 @@ extension on TranslationsPtBr {
 			'cockpit.fileTreePanel.diffError' => ({required Object detail}) => 'Não foi possível ler o diff: ${detail}',
 			'cockpit.fileTreePanel.galleryTooltip' => 'Galeria',
 			'cockpit.fileTreePanel.sectionGallery' => 'GALERIA',
-			'cockpit.fileTreePanel.openAsHtml' => 'Abrir como HTML',
 			'cockpit.fileTreePanel.importQuestionTitle' => 'Copiar aqui?',
 			'cockpit.fileTreePanel.importMessage' => ({required Object count, required Object dest}) => 'Copiar ${count} itens para “${dest}”?',
 			'cockpit.fileTreePanel.importAction' => 'Copiar',
 			'cockpit.fileTreePanel.couldNotImportTitle' => 'Não foi possível copiar',
-			'cockpit.fileTreePanel.openInAgent' => ({required Object harness}) => 'Abrir no ${harness}',
+			'cockpit.fileTreePanel.fileManager' => 'Gerenciador de arquivos',
 			'cockpit.fileTreePanel.solutionTooltip' => 'Solução',
 			'cockpit.fileTreePanel.explorerTooltip' => 'Explorer',
 			'cockpit.fileTreePanel.switchSolution' => 'Trocar solução',
@@ -2932,10 +2935,10 @@ extension on TranslationsPtBr {
 			'cockpit.kanbanView.emptyColumn' => 'Sem cards',
 			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n, one: '1 card', other: '${n} cards', ), 
 			'cockpit.kanbanView.notes' => 'Nota',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.notesPlaceholder' => 'Escreva uma nota',
 			'cockpit.kanbanView.comments' => 'Comentários',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.addComment' => 'Adicionar comentário',
 			'cockpit.kanbanView.commentPlaceholder' => 'Escreva um comentário',
 			'cockpit.kanbanView.noComments' => 'Nenhum comentário ainda',
@@ -3054,10 +3057,17 @@ extension on TranslationsPtBr {
 			'cockpit.projectsRail.mergeToParent' => 'Mesclar no pai',
 			'cockpit.projectsRail.updateFromParent' => 'Atualizar a partir do pai',
 			'cockpit.projectsRail.forkWorktree' => 'Criar worktree derivada',
-			'cockpit.projectsRail.copyBranch' => 'Copiar branch',
+			'cockpit.projectsRail.copyBranch' => 'Nome da branch',
+			'cockpit.projectsRail.copyPath' => 'Caminho',
+			'cockpit.projectsRail.publishBranch' => ({required Object branch, required Object remote}) => 'Publicar ${branch} em ${remote} e configurar o rastreamento da branch remota?',
+			'cockpit.projectsRail.chooseRemote' => 'Escolha um remoto',
+			'cockpit.projectsRail.noRemote' => 'Este repositório não tem remotos.',
+			'cockpit.projectsRail.branchChanged' => 'A worktree não está mais nesta branch. Atualize e tente novamente.',
+			'cockpit.projectsRail.noUpstream' => 'Esta branch não tem upstream. Faça push primeiro ou configure o rastreamento no Git.',
+			'cockpit.projectsRail.openFailed' => ({required Object path}) => 'Não foi possível abrir ${path}.',
 			'cockpit.projectsRail.remove' => 'Remover',
 			'cockpit.projectsRail.moveToRealm' => 'Mover para realm',
-			'cockpit.projectsRail.copyWorkspaceId' => 'Copiar id do workspace',
+			'cockpit.projectsRail.copyWorkspaceId' => 'ID do workspace',
 			'cockpit.projectsRail.rename' => 'Renomear',
 			'cockpit.projectsRail.close' => 'Fechar',
 			'cockpit.projectsRail.newRealm' => 'Novo realm…',
@@ -3441,13 +3451,13 @@ extension on TranslationsPtBr {
 			'settings.page.general.showCockpitTitle' => 'Mostrar terminal do Cockpit',
 			'settings.page.general.showCockpitDesc' => 'Mantém um workspace sem pasta, só de terminal, fixado no topo da barra lateral. Desligar fecha seus terminais.',
 			'settings.page.general.launchAtStartupTitle' => 'Iniciar ao ligar',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.general.launchAtStartupDesc' => 'Inicia o Cockpit automaticamente quando você faz login no computador.',
 			'settings.page.general.sectionUpdates' => 'Atualizações',
 			'settings.page.general.checkUpdatesTitle' => 'Verificar atualizações',
 			'settings.page.general.checkUpdatesDesc' => 'Com que frequência o Cockpit deve procurar novas versões.',
 			'settings.page.general.updateFrequency.daily' => 'Diariamente',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.general.updateFrequency.weekly' => 'Semanalmente',
 			'settings.page.general.updateFrequency.monthly' => 'Mensalmente',
 			'settings.page.general.updateFrequency.never' => 'Nunca',

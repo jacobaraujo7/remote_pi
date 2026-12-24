@@ -4573,8 +4573,11 @@ class CockpitViewModel extends ChangeNotifier
   Future<void> openProjectInApp(LaunchableApp app) async {
     final project = selectedProject;
     if (project == null) return;
-    await _launcher.launch(app, project.path);
+    await openDirectoryInApp(app, project.path);
   }
+
+  Future<void> openDirectoryInApp(LaunchableApp app, String path) =>
+      _launcher.launch(app, path);
 
   /// Abre [path] no app padrão do SO ("Open with" do menu do file tree).
   Future<void> openWithDefaultApp(String path) =>
@@ -5781,6 +5784,9 @@ class CockpitViewModel extends ChangeNotifier
 
   /// `git push` no repo em [repoPath].
   GitRun gitPush(String repoPath) => git.push(repoPath);
+
+  GitRun runWorktreeGit(String path, List<String> args) =>
+      _gitRunner.run(path, args);
 
   /// `git checkout` da branch [branch] na root [repoPath] de um workspace
   /// local. [trackRemote] cria a branch local acompanhando a remota.

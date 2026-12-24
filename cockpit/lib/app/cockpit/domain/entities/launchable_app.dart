@@ -7,6 +7,8 @@ class LaunchableApp {
   /// `'finder'`.
   final String id;
 
+  bool get isFileManager => id == 'finder' || id == 'explorer' || id == 'files';
+
   /// Nome legível exibido no dropdown.
   final String name;
 
