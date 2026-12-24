@@ -72,6 +72,32 @@ jobs:
           if [ "${{ runner.os }}" = "macOS" ]; then
             rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu
           fi
+      - name: Checkout AnakiORM for Grafeo
+        uses: actions/checkout@v4
+        with:
+          repository: Flutterando/anakiORM
+          ref: b27ba39bfbdda9189123b6335291a343da2206fa
+          path: cockpit/.deps/anakiORM
+          persist-credentials: false
+      - name: Build Grafeo for the runner
+        shell: bash
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --no-self-update
+          case "$(rustc +1.100.1 -vV | awk '/^host:/ { print $2 }')" in
+            aarch64-apple-darwin) asset=libanaki_grafeo-darwin-arm64.dylib ;;
+            x86_64-apple-darwin) asset=libanaki_grafeo-darwin-x64.dylib ;;
+            x86_64-pc-windows-msvc) asset=anaki_grafeo-windows-x64.dll ;;
+            *) echo "Unsupported Grafeo runner"; exit 1 ;;
+          esac
+          cargo +1.100.1 build --locked --release --manifest-path .deps/anakiORM/rust/Cargo.toml --target-dir .dart_tool/grafeo --features grafeo
+          case "$asset" in
+            *.dll) output=anaki_native.dll ;;
+            *) output=libanaki_native.dylib ;;
+          esac
+          mkdir -p .deps/anakiORM/packages/anaki_grafeo/native_libs
+          cp ".dart_tool/grafeo/release/$output" ".deps/anakiORM/packages/anaki_grafeo/native_libs/$asset"
+          sed 's|path: /Users/jacob/Projects/anakiORM/packages/anaki_grafeo|path: .deps/anakiORM/packages/anaki_grafeo|' pubspec.yaml > pubspec.ci.yaml
+          mv pubspec.ci.yaml pubspec.yaml
       - name: Resolve versioned dependencies
         run: flutter pub get
       - name: Analyze HTTP response scrolling
