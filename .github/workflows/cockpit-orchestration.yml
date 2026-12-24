@@ -83,19 +83,25 @@ jobs:
         shell: bash
         run: |
           rustup toolchain install 1.100.1 --profile minimal --no-self-update
-          case "$(rustc +1.100.1 -vV | awk '/^host:/ { print $2 }')" in
-            aarch64-apple-darwin) asset=libanaki_grafeo-darwin-arm64.dylib ;;
-            x86_64-apple-darwin) asset=libanaki_grafeo-darwin-x64.dylib ;;
-            x86_64-pc-windows-msvc) asset=anaki_grafeo-windows-x64.dll ;;
+          package=.deps/anakiORM/packages/anaki_grafeo
+          mkdir -p "$package/native_libs"
+          case "${{ runner.os }}" in
+            macOS)
+              rustup target add --toolchain 1.100.1 aarch64-apple-darwin x86_64-apple-darwin
+              targets=(aarch64-apple-darwin x86_64-apple-darwin)
+              ;;
+            Windows) targets=(x86_64-pc-windows-msvc) ;;
             *) echo "Unsupported Grafeo runner"; exit 1 ;;
           esac
-          cargo +1.100.1 build --locked --release --manifest-path .deps/anakiORM/rust/Cargo.toml --target-dir .dart_tool/grafeo --features grafeo
-          case "$asset" in
-            *.dll) output=anaki_native.dll ;;
-            *) output=libanaki_native.dylib ;;
-          esac
-          mkdir -p .deps/anakiORM/packages/anaki_grafeo/native_libs
-          cp ".dart_tool/grafeo/release/$output" ".deps/anakiORM/packages/anaki_grafeo/native_libs/$asset"
+          for target in "${targets[@]}"; do
+            cargo +1.100.1 build --locked --release --manifest-path .deps/anakiORM/rust/Cargo.toml --target-dir .dart_tool/grafeo --target "$target" --features grafeo
+            case "$target" in
+              aarch64-apple-darwin) output=libanaki_native.dylib; asset=libanaki_grafeo-darwin-arm64.dylib ;;
+              x86_64-apple-darwin) output=libanaki_native.dylib; asset=libanaki_grafeo-darwin-x64.dylib ;;
+              x86_64-pc-windows-msvc) output=anaki_native.dll; asset=anaki_grafeo-windows-x64.dll ;;
+            esac
+            cp ".dart_tool/grafeo/$target/release/$output" "$package/native_libs/$asset"
+          done
           sed 's|path: /Users/jacob/Projects/anakiORM/packages/anaki_grafeo|path: .deps/anakiORM/packages/anaki_grafeo|' pubspec.yaml > pubspec.ci.yaml
           mv pubspec.ci.yaml pubspec.yaml
       - name: Resolve versioned dependencies
@@ -327,6 +333,8 @@ jobs:
           test/domain/workspace_graph_test.dart
           test/domain/graph_subagent_wire_test.dart
           test/ui/stable_pane_host_test.dart
+          test/ui/pane_window_host_test.dart
+          test/ui/query_editor_split_test.dart
           test/ui/stable_terminal_views_test.dart
           test/ui/terminal_dock_lifecycle_test.dart
           test/ui/workspace_box_list_test.dart
