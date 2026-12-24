@@ -292,6 +292,11 @@ jobs:
           test/domain/orchestration_document_test.dart
           test/ui/orchestration_controller_test.dart
           test/ui/file_tree_panel_test.dart
+          test/ui/projects_rail_context_menu_test.dart
+          test/ui/projects_rail_copy_branch_test.dart
+          test/ui/projects_rail_perf_test.dart
+          test/ui/app_launcher_probe_test.dart
+          test/ui/worktree_sync_test.dart
           test/ui/sidebar_panel_persistence_test.dart
           test/ui/content_search_controller_test.dart
           test/ui/content_search_panel_test.dart
