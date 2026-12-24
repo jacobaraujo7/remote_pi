@@ -1,6 +1,7 @@
 import 'package:cockpit/app/cockpit/domain/contracts/file_reader.dart';
 import 'package:cockpit/app/core/utils/text_clipboard.dart';
 import 'stable_tab_stack.dart';
+import 'pane_window_host.dart';
 import 'orchestration_view.dart';
 import '../../domain/entities/orchestration_document.dart';
 import '../session/orchestration_session.dart';
@@ -179,6 +180,7 @@ Widget buildPaneTabBody({
   required bool focused,
   required bool active,
   required VoidCallback onFillEmpty,
+  bool detached = false,
 }) {
   final session = vm.session(tabId);
   if (session == null) return SizedBox.shrink(key: ValueKey('body-$tabId'));
@@ -188,7 +190,8 @@ Widget buildPaneTabBody({
     paneId: paneId,
     focused: focused,
     active: active,
-    focusGen: vm.tabFocusGen,
+    focusGen: detached ? -1 : vm.tabFocusGen,
+    detached: detached,
     onFillEmpty: onFillEmpty,
   );
 }
@@ -795,10 +798,17 @@ class _TabState extends State<_Tab> {
     final canReveal = revealTarget != null && canOpenWindow;
 
     final tr = context.t.cockpit.paneView;
+    final windows = PaneWindowHost.maybeOf(context);
     final value = await showAppMenu<String>(
       menuCtx,
       minWidth: 150,
       items: [
+        if (windows != null && isDesktopPlatform)
+          AppMenuItem(
+            value: 'detach',
+            label: windows.isDetached(s.id) ? tr.dock : tr.detach,
+            icon: Icons.open_in_new,
+          ),
         if (viewer != null && isPreview)
           AppMenuItem(
             value: 'pin',
@@ -959,6 +969,14 @@ class _TabState extends State<_Tab> {
     );
     if (!mounted) return;
     switch (value) {
+      case 'detach':
+        if (windows != null && windows.mounted) {
+          if (windows.isDetached(s.id)) {
+            windows.dock(s.id);
+          } else {
+            windows.detach(s.id);
+          }
+        }
       case 'reveal':
         if (revealTarget != null) {
           unawaited(
@@ -1108,7 +1126,9 @@ class _TabState extends State<_Tab> {
               // Ícone pelo NOME DO ARQUIVO, não pelo título: `.panel`/`.ckp`
               // trocam o título da aba pelo `title:` do front-matter, e sem a
               // extensão o ícone caía no genérico.
-              if (s is FileViewerSession)
+              if (PaneWindowHost.maybeOf(context)?.isDetached(s.id) ?? false)
+                Icon(Icons.open_in_new, size: 14, color: colors.accentText)
+              else if (s is FileViewerSession)
                 FileTypeIcon.file(
                   s.scratch ? s.title : s.path.split('/').last,
                   size: 15,
@@ -1203,9 +1223,8 @@ class _TabState extends State<_Tab> {
             child: interactive,
           );
         }
-        return Draggable<TabDragData>(
+        return DesktopTabDrag(
           data: data,
-          dragAnchorStrategy: pointerDragAnchorStrategy,
           feedback: feedback,
           childWhenDragging: childWhenDragging,
           child: interactive,
@@ -1599,6 +1618,7 @@ class _PaneBody extends StatefulWidget {
     required this.focused,
     required this.active,
     required this.focusGen,
+    required this.detached,
     required this.onFillEmpty,
   });
   final PaneItem item;
@@ -1616,6 +1636,7 @@ class _PaneBody extends StatefulWidget {
   /// Muda a cada seleção de aba/pane, inclusive quando a aba já era a ativa —
   /// é o único gatilho de foco quando não há transição de [focused].
   final int focusGen;
+  final bool detached;
 
   /// `(terminal)` — qual tipo criar ao preencher a pane vazia.
   final VoidCallback onFillEmpty;
@@ -1704,6 +1725,18 @@ class _PaneBodyState extends State<_PaneBody> {
   void dispose() {
     _terminalFocus.dispose();
     super.dispose();
+  }
+
+  Future<void> _openTerminalPath(
+    String path, {
+    required String cwd,
+    int? line,
+  }) {
+    final vm = context.read<CockpitViewModel>();
+    // Only explicit navigation changes the main workspace. Typing and
+    // focusing a detached terminal must not change another workspace's pane.
+    if (widget.detached) vm.selectProject(widget.item.projectId);
+    return vm.openTerminalPath(path, cwd: cwd, line: line);
   }
 
   @override
@@ -1979,12 +2012,11 @@ class _PaneBodyState extends State<_PaneBody> {
               // `lib/x.dart:12:3`. Sem isto, clicar num erro aqui não fazia
               // nada. A task não tem shell (logo, não tem OSC 7), então o cwd é
               // sempre o de execução dela.
-              onOpenFile: (path, {line}) =>
-                  context.read<CockpitViewModel>().openTerminalPath(
-                    path,
-                    cwd: item.workingDirectory,
-                    line: line,
-                  ),
+              onOpenFile: (path, {line}) => _openTerminalPath(
+                path,
+                cwd: item.workingDirectory,
+                line: line,
+              ),
               theme: context.terminalTheme,
               textStyle: termStyle,
             ),
@@ -2000,13 +2032,16 @@ class _PaneBodyState extends State<_PaneBody> {
         active: widget.active,
         focused: widget.focused,
         focusRevision: widget.focusGen,
-        onFocus: () => context.read<CockpitViewModel>().focus(widget.paneId),
-        onOpenFile: (path, {line}) =>
-            context.read<CockpitViewModel>().openTerminalPath(
-              path,
-              cwd: item.currentDirectory ?? item.workingDirectory,
-              line: line,
-            ),
+        onFocus: () {
+          if (!widget.detached) {
+            context.read<CockpitViewModel>().focus(widget.paneId);
+          }
+        },
+        onOpenFile: (path, {line}) => _openTerminalPath(
+          path,
+          cwd: item.currentDirectory ?? item.workingDirectory,
+          line: line,
+        ),
       );
     }
 
@@ -2097,6 +2132,53 @@ class TabDragData {
   const TabDragData({required this.paneId, required this.tabId});
   final String paneId;
   final String tabId;
+}
+
+/// A cancelled drag can also end with wasAccepted == false. Require an
+/// actual release outside the source view, in unscaled window coordinates.
+class DesktopTabDrag extends StatefulWidget {
+  const DesktopTabDrag({
+    super.key,
+    required this.data,
+    required this.feedback,
+    required this.childWhenDragging,
+    required this.child,
+  });
+  final TabDragData data;
+  final Widget feedback;
+  final Widget childWhenDragging;
+  final Widget child;
+
+  @override
+  State<DesktopTabDrag> createState() => _DesktopTabDragState();
+}
+
+class _DesktopTabDragState extends State<DesktopTabDrag> {
+  Offset? _release;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerUp: (event) => _release = event.position,
+    child: Draggable<TabDragData>(
+      data: widget.data,
+      maxSimultaneousDrags: 1,
+      onDragStarted: () => _release = null,
+      onDragEnd: (details) {
+        final position = _release;
+        if (position == null || details.wasAccepted) return;
+        final view = View.of(context);
+        final bounds =
+            Offset.zero & (view.physicalSize / view.devicePixelRatio);
+        if (!bounds.contains(position)) {
+          PaneWindowHost.maybeOf(context)?.detach(widget.data.tabId);
+        }
+      },
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: widget.feedback,
+      childWhenDragging: widget.childWhenDragging,
+      child: widget.child,
+    ),
+  );
 }
 
 /// Onde a aba será solta dentro de um pane.

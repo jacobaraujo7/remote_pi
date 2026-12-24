@@ -651,6 +651,10 @@ class _Translations$cockpit$paneView$zh extends Translations$cockpit$paneView$en
 	@override String closeTabsMessage({required Object count}) => '这将关闭 ${count} 个标签页，并终止其中的智能体/终端。';
 	@override String get allTabs => '全部标签页';
 	@override String get pinTab => '固定标签页';
+	@override String get detach => '分离标签页';
+	@override String get dock => '移回 Cockpit';
+	@override String get showWindow => '显示窗口';
+	@override String get detachFailed => '无法创建窗口。标签页仍在此处。';
 	@override String get openInNewWindow => '在新窗口中打开';
 	@override String get rename => '重命名';
 	@override String get openAsMarkdown => '以 Markdown 打开';
@@ -2553,6 +2557,10 @@ extension on TranslationsZh {
 			'cockpit.paneView.closeTabsMessage' => ({required Object count}) => '这将关闭 ${count} 个标签页，并终止其中的智能体/终端。',
 			'cockpit.paneView.allTabs' => '全部标签页',
 			'cockpit.paneView.pinTab' => '固定标签页',
+			'cockpit.paneView.detach' => '分离标签页',
+			'cockpit.paneView.dock' => '移回 Cockpit',
+			'cockpit.paneView.showWindow' => '显示窗口',
+			'cockpit.paneView.detachFailed' => '无法创建窗口。标签页仍在此处。',
 			'cockpit.paneView.openInNewWindow' => '在新窗口中打开',
 			'cockpit.paneView.rename' => '重命名',
 			'cockpit.paneView.openAsMarkdown' => '以 Markdown 打开',
@@ -2843,12 +2851,12 @@ extension on TranslationsZh {
 			'cockpit.kanbanView.notesPlaceholder' => '写个备注',
 			'cockpit.kanbanView.comments' => '评论',
 			'cockpit.kanbanView.addComment' => '添加评论',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.commentPlaceholder' => '写条评论',
 			'cockpit.kanbanView.noComments' => '暂无评论',
 			'cockpit.kanbanView.closeDetail' => '关闭',
 			'cockpit.kanbanView.notABoard' => '此文件还没有 ## 列——将以 Markdown 打开。',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.startBoard' => '创建看板',
 			'cockpit.kanbanView.couldNotSave' => '无法保存看板',
 			'cockpit.kanbanView.unrecognizedBlock' => '解析器无法识别——只能整体拖动，不支持内联编辑。',
@@ -3357,12 +3365,12 @@ extension on TranslationsZh {
 			'settings.page.general.wordWrapTitle' => '自动换行',
 			'settings.page.general.wordWrapDesc' => '按面板宽度折行显示长行。在编辑器中按 Alt+Z（macOS 为 ⌥Z）切换。',
 			'settings.page.general.wordWrap.byLanguage' => 'Markdown 和纯文本',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.general.wordWrap.always' => '所有文件',
 			'settings.page.general.wordWrap.off' => '关闭',
 			'settings.page.diagnostics.sectionTitle' => '诊断',
 			'settings.page.diagnostics.logFileTitle' => '日志文件',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.diagnostics.logFileDesc' => ({required Object days, required Object path}) => '错误和启动事件记录在这里，保留 ${days} 天。\n${path}',
 			'settings.page.diagnostics.unavailable' => '不可用',
 			'settings.page.diagnostics.reveal' => '显示',

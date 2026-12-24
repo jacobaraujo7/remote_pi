@@ -1454,6 +1454,18 @@ class Translations$cockpit$paneView$en {
 	/// en: 'Pin tab'
 	String get pinTab => 'Pin tab';
 
+	/// en: 'Detach tab'
+	String get detach => 'Detach tab';
+
+	/// en: 'Return to Cockpit'
+	String get dock => 'Return to Cockpit';
+
+	/// en: 'Show window'
+	String get showWindow => 'Show window';
+
+	/// en: 'Could not create a window. The tab is still here.'
+	String get detachFailed => 'Could not create a window. The tab is still here.';
+
 	/// en: 'Open in new window'
 	String get openInNewWindow => 'Open in new window';
 
@@ -5424,6 +5436,10 @@ extension on Translations {
 			'cockpit.paneView.closeTabsMessage' => ({required Object count}) => 'This closes ${count} tab(s) and ends the agents/terminals in them.',
 			'cockpit.paneView.allTabs' => 'All tabs',
 			'cockpit.paneView.pinTab' => 'Pin tab',
+			'cockpit.paneView.detach' => 'Detach tab',
+			'cockpit.paneView.dock' => 'Return to Cockpit',
+			'cockpit.paneView.showWindow' => 'Show window',
+			'cockpit.paneView.detachFailed' => 'Could not create a window. The tab is still here.',
 			'cockpit.paneView.openInNewWindow' => 'Open in new window',
 			'cockpit.paneView.rename' => 'Rename',
 			'cockpit.paneView.openAsMarkdown' => 'Open as markdown',
@@ -5714,12 +5730,12 @@ extension on Translations {
 			'cockpit.kanbanView.deleteCard' => 'Delete card',
 			'cockpit.kanbanView.advance' => 'Move to next column',
 			'cockpit.kanbanView.advanceHold' => 'Move to next column (hold: move to last column)',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.advanceBack' => 'Move back a column',
 			'cockpit.kanbanView.emptyColumn' => 'No cards',
 			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 card', other: '${n} cards', ), 
 			'cockpit.kanbanView.notes' => 'Note',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.notesPlaceholder' => 'Write a note',
 			'cockpit.kanbanView.comments' => 'Comments',
 			'cockpit.kanbanView.addComment' => 'Add comment',
@@ -6228,12 +6244,12 @@ extension on Translations {
 			'settings.page.general.showCockpitDesc' => 'Keep a pathless, terminal-only workspace pinned at the top of the rail. Turning it off closes its terminals.',
 			'settings.page.general.launchAtStartupTitle' => 'Launch at login',
 			'settings.page.general.launchAtStartupDesc' => 'Start Cockpit automatically when you sign in to your computer.',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.general.sectionUpdates' => 'Updates',
 			'settings.page.general.checkUpdatesTitle' => 'Check for updates',
 			'settings.page.general.checkUpdatesDesc' => 'How often Cockpit should look for new versions.',
 			'settings.page.general.updateFrequency.daily' => 'Daily',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.general.updateFrequency.weekly' => 'Weekly',
 			'settings.page.general.updateFrequency.monthly' => 'Monthly',
 			'settings.page.general.updateFrequency.never' => 'Never',

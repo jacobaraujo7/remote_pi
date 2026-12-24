@@ -729,6 +729,10 @@ class _Translations$cockpit$paneView$es extends Translations$cockpit$paneView$en
 	@override String closeTabsMessage({required Object count}) => 'Esto cierra ${count} pestaña(s) y finaliza los agentes/terminales en ellas.';
 	@override String get allTabs => 'Todas las pestañas';
 	@override String get pinTab => 'Fijar pestaña';
+	@override String get detach => 'Separar pestaña';
+	@override String get dock => 'Volver a Cockpit';
+	@override String get showWindow => 'Mostrar ventana';
+	@override String get detachFailed => 'No se pudo crear la ventana. La pestaña sigue aquí.';
 	@override String get openInNewWindow => 'Abrir en ventana nueva';
 	@override String get rename => 'Renombrar';
 	@override String get openAsMarkdown => 'Abrir como markdown';
@@ -2634,6 +2638,10 @@ extension on TranslationsEs {
 			'cockpit.paneView.closeTabsMessage' => ({required Object count}) => 'Esto cierra ${count} pestaña(s) y finaliza los agentes/terminales en ellas.',
 			'cockpit.paneView.allTabs' => 'Todas las pestañas',
 			'cockpit.paneView.pinTab' => 'Fijar pestaña',
+			'cockpit.paneView.detach' => 'Separar pestaña',
+			'cockpit.paneView.dock' => 'Volver a Cockpit',
+			'cockpit.paneView.showWindow' => 'Mostrar ventana',
+			'cockpit.paneView.detachFailed' => 'No se pudo crear la ventana. La pestaña sigue aquí.',
 			'cockpit.paneView.openInNewWindow' => 'Abrir en ventana nueva',
 			'cockpit.paneView.rename' => 'Renombrar',
 			'cockpit.paneView.openAsMarkdown' => 'Abrir como markdown',
@@ -2924,12 +2932,12 @@ extension on TranslationsEs {
 			'cockpit.kanbanView.emptyColumn' => 'Sin tarjetas',
 			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('es'))(n, one: '1 tarjeta', other: '${n} tarjetas', ), 
 			'cockpit.kanbanView.notes' => 'Nota',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.notesPlaceholder' => 'Escribe una nota',
 			'cockpit.kanbanView.comments' => 'Comentarios',
 			'cockpit.kanbanView.addComment' => 'Añadir comentario',
 			'cockpit.kanbanView.commentPlaceholder' => 'Escribe un comentario',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.noComments' => 'Aún no hay comentarios',
 			'cockpit.kanbanView.closeDetail' => 'Cerrar',
 			'cockpit.kanbanView.notABoard' => 'Este archivo aún no tiene columnas ## — se abre como markdown.',
@@ -3438,12 +3446,12 @@ extension on TranslationsEs {
 			'settings.page.general.checkUpdatesTitle' => 'Buscar actualizaciones',
 			'settings.page.general.checkUpdatesDesc' => 'Con qué frecuencia Cockpit debe buscar nuevas versiones.',
 			'settings.page.general.updateFrequency.daily' => 'Diariamente',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.general.updateFrequency.weekly' => 'Semanalmente',
 			'settings.page.general.updateFrequency.monthly' => 'Mensualmente',
 			'settings.page.general.updateFrequency.never' => 'Nunca',
 			'settings.page.general.developerModeTitle' => 'Modo desarrollador',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.general.developerModeDesc' => 'Registra los errores y avisos del propio Cockpit en una base aparte de la Telemetría (chip “Cockpit”) y activa las métricas de rendimiento. Solo sirve a quien mantiene la app.',
 			'settings.page.diagnostics.sectionTitle' => 'Diagnóstico',
 			'settings.page.diagnostics.logFileTitle' => 'Archivo de registro',

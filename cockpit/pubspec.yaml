@@ -20,7 +20,7 @@ version: 2.1.30+128
 
 environment:
   sdk: ^3.12.0
-  flutter: ">=3.44.0"
+  flutter: ">=3.50.0-0.1.pre"
 
 # Build hook do libghostty. Sem este bloco o hook cai no modo padrão `prebuilt`
 # e baixa a dylib da release v0.0.11 (source 91f66da), que NÃO exporta
