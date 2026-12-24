@@ -72,6 +72,42 @@ jobs:
           if [ "${{ runner.os }}" = "macOS" ]; then
             rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu
           fi
+      # Temporary while the Grafeo driver is a local path dependency.
+      - name: Check out the Grafeo driver
+        uses: actions/checkout@v4
+        with:
+          repository: Flutterando/anakiORM
+          ref: b27ba39bfbdda9189123b6335291a343da2206fa
+          path: cockpit/.deps/anakiORM
+          persist-credentials: false
+      - name: Prepare Grafeo for native validation
+        shell: bash
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+        run: |
+          set -euo pipefail
+          if ! grep -q 'path: .*packages/anaki_grafeo' pubspec.yaml; then exit 0; fi
+          driver=.deps/anakiORM/packages/anaki_grafeo
+          crate=.deps/anakiORM/rust
+          mkdir -p "$driver/native_libs"
+          build_driver() {
+            cargo build --locked --release --manifest-path "$crate/Cargo.toml" \
+              --features grafeo --target "$1"
+            cp "$crate/target/$1/release/$2" "$driver/native_libs/$3"
+          }
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            build_driver x86_64-pc-windows-msvc anaki_native.dll anaki_grafeo-windows-x64.dll
+          else
+            # The macOS build needs both slices, including on Intel runners.
+            build_driver aarch64-apple-darwin libanaki_native.dylib libanaki_grafeo-darwin-arm64.dylib
+            build_driver x86_64-apple-darwin libanaki_native.dylib libanaki_grafeo-darwin-x64.dylib
+          fi
+          # Pub replaces the whole override map, so retain the existing Git pins.
+          awk '/^dependency_overrides:/ {copy=1; print; next} copy && /^[^[:space:]#]/ {exit} copy' \
+            pubspec.yaml > pubspec_overrides.yaml
+          printf '\n  anaki_grafeo:\n    path: %s\n' "$driver" >> pubspec_overrides.yaml
       - name: Resolve versioned dependencies
         run: flutter pub get
       - name: Analyze HTTP response scrolling
