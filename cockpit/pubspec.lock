@@ -12,9 +12,10 @@ packages:
   anaki_grafeo:
     dependency: "direct main"
     description:
-      path: "/Users/jacob/Projects/anakiORM/packages/anaki_grafeo"
-      relative: false
-    source: path
+      name: anaki_grafeo
+      sha256: "7ca9bf81973ba6dea20f093cb5f92708f578758cd60c31f8f95229572835718b"
+      url: "https://pub.dev"
+    source: hosted
     version: "0.1.0"
   anaki_ladybug:
     dependency: "direct main"

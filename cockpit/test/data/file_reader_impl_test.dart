@@ -14,7 +14,7 @@ void main() {
       final dir = await Directory.systemTemp.createTemp('canvas_size');
       addTearDown(() => dir.delete(recursive: true));
       final path = '${dir.path}/large.BOARD';
-      final source = '# Canvas Board\n' + 'á' * (1024 * 1024);
+      final source = '# Canvas Board\n${'á' * (1024 * 1024)}';
       expect(await reader.write(path, source), isTrue);
       final view = await reader.read(path) as FileViewText;
       expect(view.language, 'markdown');
