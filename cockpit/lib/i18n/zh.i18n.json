@@ -626,7 +626,7 @@
       "runHint": "运行 (⌘↵ / Ctrl+Enter)",
       "queryHint": "MATCH (n) RETURN n LIMIT 25",
       "saveQueryAs": "另存为",
-      "noConnections": "没有 Neo4j 连接",
+      "noConnections": "没有 Neo4j 或 Grafeo 连接",
       "selectConnection": "选择连接",
       "unsaved": "未保存",
       "saved": "已保存",
@@ -706,8 +706,8 @@
       "keyPassphrase": "密钥口令",
       "savePassphrase": "保存口令",
       "passwordOnHost": "密码保存在主机上，而不是这台机器上。",
-      "chooseGraphFileTitle": "选择 LadybugDB 数据库",
-      "chooseGraphFilePlaceholder": "选择 LadybugDB 文件…"
+      "chooseGraphFileTitle": "选择 Grafeo 数据库",
+      "chooseGraphFilePlaceholder": "选择 Grafeo 文件…"
     },
     "sshPrompts": {
       "unknownSshHostTitle": "未知的 SSH 主机",
@@ -945,7 +945,7 @@
       },
       "cypherQuery": {
         "title": "Cypher 查询",
-        "description": "使用已注册的 Neo4j 连接的 Cypher 编辑器和结果表格。"
+        "description": "使用Neo4j 或 Grafeo 连接的 Cypher 编辑器和结果表格。"
       },
       "kanban": {
         "title": "看板",

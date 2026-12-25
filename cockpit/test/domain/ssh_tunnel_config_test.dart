@@ -135,7 +135,7 @@ void main() {
     });
 
     test('apenas bancos de rede aceitam túnel SSH', () {
-      const local = {DbEngine.sqlite, DbEngine.ladybug, DbEngine.grafeo};
+      const local = {DbEngine.sqlite, DbEngine.grafeo};
       for (final e in DbEngine.values) {
         expect(e.supportsSshTunnel, !local.contains(e), reason: e.name);
       }

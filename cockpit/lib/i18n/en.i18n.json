@@ -633,7 +633,7 @@
       "runHint": "Run (⌘↵ / Ctrl+Enter)",
       "queryHint": "MATCH (n) RETURN n LIMIT 25",
       "saveQueryAs": "Save as",
-      "noConnections": "No Neo4j connections",
+      "noConnections": "No Neo4j or Grafeo connections",
       "selectConnection": "Select connection",
       "unsaved": "Unsaved",
       "saved": "Saved",
@@ -713,8 +713,8 @@
       "keyPassphrase": "Key passphrase",
       "savePassphrase": "Save passphrase",
       "passwordOnHost": "The password is stored on the host, not on this machine.",
-      "chooseGraphFileTitle": "Choose LadybugDB database",
-      "chooseGraphFilePlaceholder": "Choose a LadybugDB file…"
+      "chooseGraphFileTitle": "Choose Grafeo database",
+      "chooseGraphFilePlaceholder": "Choose a Grafeo file…"
     },
     "sshPrompts": {
       "unknownSshHostTitle": "Unknown SSH host",
@@ -952,7 +952,7 @@
       },
       "cypherQuery": {
         "title": "Cypher query",
-        "description": "Cypher editor with a result grid, using a registered Neo4j connection."
+        "description": "Cypher editor with a result grid, using a Neo4j or Grafeo connection."
       },
       "kanban": {
         "title": "Kanban board",

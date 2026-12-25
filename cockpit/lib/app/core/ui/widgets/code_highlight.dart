@@ -79,7 +79,7 @@ void _ensureCustomLanguages() {
   hl.highlight.registerLanguage('cypher', _cypherMode());
 }
 
-/// Gramática do Cypher (Neo4j / openCypher / LadybugDB), para a tab `.cyq`.
+/// Gramática do Cypher (Neo4j / openCypher / Grafeo), para a tab `.cyq`.
 ///
 /// O catálogo do package não tem `cypher`. Cobre: comentários `//` e `/* */`
 /// (o frontmatter `// db:` do `.cyq` cai aqui), strings com escape, números,

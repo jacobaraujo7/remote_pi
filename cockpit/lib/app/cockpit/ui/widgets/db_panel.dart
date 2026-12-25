@@ -1,5 +1,3 @@
-import 'dart:io' show Platform;
-
 import 'package:cockpit/app/core/utils/text_clipboard.dart';
 import 'package:cockpit/app/cockpit/domain/entities/db_connection.dart';
 import 'package:cockpit/app/cockpit/domain/services/neo4j_browse_service.dart';
@@ -70,13 +68,11 @@ class _DbPanelState extends State<DbPanel> {
       anchor,
       items: [
         for (final e in DbEngine.values)
-          // LadybugDB não tem binário Windows na 0.1.0.
-          if (e != DbEngine.ladybug || !Platform.isWindows)
-            AppMenuItem(
-              value: e,
-              label: e.label,
-              leading: DbEngineIcon(e, size: 15),
-            ),
+          AppMenuItem(
+            value: e,
+            label: e.label,
+            leading: DbEngineIcon(e, size: 15),
+          ),
       ],
     );
     if (engine == null || !mounted) return;

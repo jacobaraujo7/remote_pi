@@ -236,9 +236,6 @@ dependencies:
   # como linhas-mapa (`typedCodec: false` → nós/relacionamentos como mapas
   # marcados `{"$type":"node",…}`, JSON-friendly pro grid e pra CLI).
   anaki_neo4j: ^0.1.0
-  # LadybugDB (fork do Kuzu): grafo EMBARCADO em arquivo, Cypher. macOS/Linux;
-  # sem binário Windows na 0.1.0 (open() lança "Unsupported platform").
-  anaki_ladybug: ^0.1.0
   # Grafeo: grafo EMBARCADO em arquivo (Rust puro, sem schema, Cypher), mesma
   # tab `.cyq`/CLI. macOS/Linux/Windows.
   anaki_grafeo: ^0.1.0

@@ -17,14 +17,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.0"
-  anaki_ladybug:
-    dependency: "direct main"
-    description:
-      name: anaki_ladybug
-      sha256: "393b329dba2661a94ad78877b068089e8ed396211370ac37ba59ea3bf1f029fa"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.1.0"
   anaki_mongodb:
     dependency: "direct main"
     description:

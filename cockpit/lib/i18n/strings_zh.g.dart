@@ -1072,7 +1072,7 @@ class _Translations$cockpit$dbNeo4jView$zh extends Translations$cockpit$dbNeo4jV
 	@override String get runHint => '运行 (⌘↵ / Ctrl+Enter)';
 	@override String get queryHint => 'MATCH (n) RETURN n LIMIT 25';
 	@override String get saveQueryAs => '另存为';
-	@override String get noConnections => '没有 Neo4j 连接';
+	@override String get noConnections => '没有 Neo4j 或 Grafeo 连接';
 	@override String get selectConnection => '选择连接';
 	@override String get unsaved => '未保存';
 	@override String get saved => '已保存';
@@ -1166,8 +1166,8 @@ class _Translations$cockpit$dbConnectionDialog$zh extends Translations$cockpit$d
 	@override String get keyPassphrase => '密钥口令';
 	@override String get savePassphrase => '保存口令';
 	@override String get passwordOnHost => '密码保存在主机上，而不是这台机器上。';
-	@override String get chooseGraphFileTitle => '选择 LadybugDB 数据库';
-	@override String get chooseGraphFilePlaceholder => '选择 LadybugDB 文件…';
+	@override String get chooseGraphFileTitle => '选择 Grafeo 数据库';
+	@override String get chooseGraphFilePlaceholder => '选择 Grafeo 文件…';
 }
 
 // Path: cockpit.sshPrompts
@@ -1875,7 +1875,7 @@ class _Translations$cockpit$gallery$cypherQuery$zh extends Translations$cockpit$
 
 	// Translations
 	@override String get title => 'Cypher 查询';
-	@override String get description => '使用已注册的 Neo4j 连接的 Cypher 编辑器和结果表格。';
+	@override String get description => '使用Neo4j 或 Grafeo 连接的 Cypher 编辑器和结果表格。';
 }
 
 // Path: cockpit.gallery.kanban
@@ -2878,7 +2878,7 @@ extension on TranslationsZh {
 			'cockpit.dbNeo4jView.runHint' => '运行 (⌘↵ / Ctrl+Enter)',
 			'cockpit.dbNeo4jView.queryHint' => 'MATCH (n) RETURN n LIMIT 25',
 			'cockpit.dbNeo4jView.saveQueryAs' => '另存为',
-			'cockpit.dbNeo4jView.noConnections' => '没有 Neo4j 连接',
+			'cockpit.dbNeo4jView.noConnections' => '没有 Neo4j 或 Grafeo 连接',
 			'cockpit.dbNeo4jView.selectConnection' => '选择连接',
 			'cockpit.dbNeo4jView.unsaved' => '未保存',
 			'cockpit.dbNeo4jView.saved' => '已保存',
@@ -2942,8 +2942,8 @@ extension on TranslationsZh {
 			'cockpit.dbConnectionDialog.keyPassphrase' => '密钥口令',
 			'cockpit.dbConnectionDialog.savePassphrase' => '保存口令',
 			'cockpit.dbConnectionDialog.passwordOnHost' => '密码保存在主机上，而不是这台机器上。',
-			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => '选择 LadybugDB 数据库',
-			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => '选择 LadybugDB 文件…',
+			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => '选择 Grafeo 数据库',
+			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => '选择 Grafeo 文件…',
 			'cockpit.sshPrompts.unknownSshHostTitle' => '未知的 SSH 主机',
 			'cockpit.sshPrompts.neverConnected' => ({required Object endpoint}) => 'Cockpit 从未连接过 ${endpoint}。',
 			'cockpit.sshPrompts.trustHint' => '仅当此指纹与服务器匹配时才信任。你可以在服务器上用以下命令核对：',
@@ -3144,7 +3144,7 @@ extension on TranslationsZh {
 			'cockpit.gallery.dbQuery.title' => '数据库查询',
 			'cockpit.gallery.dbQuery.description' => 'SQL 编辑器，带结果表格，使用已注册的连接之一。',
 			'cockpit.gallery.cypherQuery.title' => 'Cypher 查询',
-			'cockpit.gallery.cypherQuery.description' => '使用已注册的 Neo4j 连接的 Cypher 编辑器和结果表格。',
+			'cockpit.gallery.cypherQuery.description' => '使用Neo4j 或 Grafeo 连接的 Cypher 编辑器和结果表格。',
 			'cockpit.gallery.kanban.title' => '看板',
 			'cockpit.gallery.kanban.description' => '以纯 Markdown 存储的列和卡片。可拖动、编辑和评论。',
 			'cockpit.gallery.layout.title' => '窗格布局',

@@ -251,24 +251,17 @@ void main() {
     );
   });
 
-  group('LadybugDB (arquivo)', () {
-    test('URL ladybug:<path> resolve engine, path e alvo', () {
-      final c = DbConnection.fromJson({
-        'name': 'graph',
-        'url': 'ladybug:./data/graph.lbug',
-      });
-      expect(c.engine, DbEngine.ladybug);
-      expect(c.engine.isFile, isTrue);
-      expect(c.engine.isCypher, isTrue);
-      expect(c.engine.supportsSshTunnel, isFalse);
-      expect(c.filePath, './data/graph.lbug');
-      expect(c.displayTarget, './data/graph.lbug');
-      expect(c.useTls, isFalse);
+  group('Arquivos', () {
+    test('reconhece somente as extensões de banco local', () {
+      expect(DbEngine.forLocalFile('x.SQLITE'), DbEngine.sqlite);
+      expect(DbEngine.forLocalFile('x.grafeo'), DbEngine.grafeo);
+      expect(DbEngine.forLocalFile('x.sqlite-wal'), isNull);
+      expect(DbEngine.forLocalFile('x.db'), isNull);
     });
 
     test('factory file monta a URL com o scheme do engine', () {
-      final c = DbConnection.file(DbEngine.ladybug, 'g', '/abs/g.lbug');
-      expect(c.url, 'ladybug:/abs/g.lbug');
+      final c = DbConnection.file(DbEngine.grafeo, 'g', '/abs/g.grafeo');
+      expect(c.url, 'grafeo:/abs/g.grafeo');
       expect(DbConnection.sqlite('s', 'a.db').url, 'sqlite:a.db');
       expect(DbConnection.sqlite('s', 'a.db').filePath, 'a.db');
     });

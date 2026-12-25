@@ -20,7 +20,6 @@ class DbDriverRegistryImpl implements DbDriverRegistry {
     DbEngine.redis ||
     DbEngine.mongo ||
     DbEngine.neo4j ||
-    DbEngine.ladybug ||
     DbEngine.grafeo => null,
   };
 }

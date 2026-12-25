@@ -1153,7 +1153,7 @@ class _Translations$cockpit$dbNeo4jView$es extends Translations$cockpit$dbNeo4jV
 	@override String get runHint => 'Ejecutar (⌘↵ / Ctrl+Enter)';
 	@override String get queryHint => 'MATCH (n) RETURN n LIMIT 25';
 	@override String get saveQueryAs => 'Guardar como';
-	@override String get noConnections => 'Sin conexiones Neo4j';
+	@override String get noConnections => 'Sin conexiones Neo4j o Grafeo';
 	@override String get selectConnection => 'Seleccionar conexión';
 	@override String get unsaved => 'Sin guardar';
 	@override String get saved => 'Guardado';
@@ -1247,8 +1247,8 @@ class _Translations$cockpit$dbConnectionDialog$es extends Translations$cockpit$d
 	@override String get keyPassphrase => 'Frase de contraseña de la clave';
 	@override String get savePassphrase => 'Guardar frase de contraseña';
 	@override String get passwordOnHost => 'La contraseña se guarda en el host, no en esta máquina.';
-	@override String get chooseGraphFileTitle => 'Elegir base LadybugDB';
-	@override String get chooseGraphFilePlaceholder => 'Elige un archivo LadybugDB…';
+	@override String get chooseGraphFileTitle => 'Elegir base Grafeo';
+	@override String get chooseGraphFilePlaceholder => 'Elige un archivo Grafeo…';
 }
 
 // Path: cockpit.sshPrompts
@@ -1956,7 +1956,7 @@ class _Translations$cockpit$gallery$cypherQuery$es extends Translations$cockpit$
 
 	// Translations
 	@override String get title => 'Consulta Cypher';
-	@override String get description => 'Editor Cypher con grilla de resultados, usando una conexión Neo4j registrada.';
+	@override String get description => 'Editor Cypher con grilla de resultados, usando una conexión Neo4j o Grafeo.';
 }
 
 // Path: cockpit.gallery.kanban
@@ -2962,7 +2962,7 @@ extension on TranslationsEs {
 			'cockpit.dbNeo4jView.runHint' => 'Ejecutar (⌘↵ / Ctrl+Enter)',
 			'cockpit.dbNeo4jView.queryHint' => 'MATCH (n) RETURN n LIMIT 25',
 			'cockpit.dbNeo4jView.saveQueryAs' => 'Guardar como',
-			'cockpit.dbNeo4jView.noConnections' => 'Sin conexiones Neo4j',
+			'cockpit.dbNeo4jView.noConnections' => 'Sin conexiones Neo4j o Grafeo',
 			'cockpit.dbNeo4jView.selectConnection' => 'Seleccionar conexión',
 			'cockpit.dbNeo4jView.unsaved' => 'Sin guardar',
 			'cockpit.dbNeo4jView.saved' => 'Guardado',
@@ -3026,8 +3026,8 @@ extension on TranslationsEs {
 			'cockpit.dbConnectionDialog.keyPassphrase' => 'Frase de contraseña de la clave',
 			'cockpit.dbConnectionDialog.savePassphrase' => 'Guardar frase de contraseña',
 			'cockpit.dbConnectionDialog.passwordOnHost' => 'La contraseña se guarda en el host, no en esta máquina.',
-			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => 'Elegir base LadybugDB',
-			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => 'Elige un archivo LadybugDB…',
+			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => 'Elegir base Grafeo',
+			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => 'Elige un archivo Grafeo…',
 			'cockpit.sshPrompts.unknownSshHostTitle' => 'Host SSH desconocido',
 			'cockpit.sshPrompts.neverConnected' => ({required Object endpoint}) => 'Cockpit nunca se ha conectado a ${endpoint} antes.',
 			'cockpit.sshPrompts.trustHint' => 'Confía solo si esta fingerprint coincide con el servidor. Puedes verificarla en el servidor con:',
@@ -3228,7 +3228,7 @@ extension on TranslationsEs {
 			'cockpit.gallery.dbQuery.title' => 'Consulta de base de datos',
 			'cockpit.gallery.dbQuery.description' => 'Editor SQL con grilla de resultados, usando una de las conexiones registradas.',
 			'cockpit.gallery.cypherQuery.title' => 'Consulta Cypher',
-			'cockpit.gallery.cypherQuery.description' => 'Editor Cypher con grilla de resultados, usando una conexión Neo4j registrada.',
+			'cockpit.gallery.cypherQuery.description' => 'Editor Cypher con grilla de resultados, usando una conexión Neo4j o Grafeo.',
 			'cockpit.gallery.kanban.title' => 'Tablero kanban',
 			'cockpit.gallery.kanban.description' => 'Columnas y tarjetas guardadas como markdown puro. Arrastra, edita y comenta.',
 			'cockpit.gallery.layout.title' => 'Layout de paneles',

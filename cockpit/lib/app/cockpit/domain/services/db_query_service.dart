@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:path/path.dart' as p;
+
 import 'package:cockpit_core/cockpit_core.dart';
 
 import 'package:cockpit/app/cockpit/domain/contracts/db_connection_store.dart';
@@ -202,13 +204,12 @@ class DbQueryService {
     final conn = await _resolve(workspaceRoot, workspaceId, connName);
     final driver = _driverFor(conn);
     final password = await _passwordFor(conn, workspaceRoot, workspaceId);
-    final resolved = _resolvePaths(workspaceRoot, conn);
     return _serialized(conn.engine, () async {
       if (dml) {
-        return driver.execute(resolved, sql, password: password);
+        return driver.execute(conn, sql, password: password);
       }
       return driver.query(
-        resolved,
+        conn,
         sql,
         limit: limit ?? defaultLimit,
         password: password,
@@ -244,15 +245,10 @@ class DbQueryService {
     final conn = await _resolve(workspaceRoot, workspaceId, connName);
     final driver = _driverFor(conn);
     final password = await _passwordFor(conn, workspaceRoot, workspaceId);
-    final resolved = _resolvePaths(workspaceRoot, conn);
     return _serialized(
       conn.engine,
-      () => driver.schema(
-        resolved,
-        table: table,
-        schema: schema,
-        password: password,
-      ),
+      () =>
+          driver.schema(conn, table: table, schema: schema, password: password),
     );
   }
 
@@ -295,7 +291,6 @@ class DbQueryService {
     final conn = await _resolve(workspaceRoot, workspaceId, connName);
     final driver = _driverFor(conn);
     final password = await _passwordFor(conn, workspaceRoot, workspaceId);
-    final resolved = _resolvePaths(workspaceRoot, conn);
     return _serialized(
       conn.engine,
       cap: _scriptCap(statements.length),
@@ -303,7 +298,7 @@ class DbQueryService {
         DbResult? last;
         for (final sql in statements) {
           last = await driver.query(
-            resolved,
+            conn,
             sql,
             limit: limit ?? defaultLimit,
             password: password,
@@ -479,7 +474,7 @@ class DbQueryService {
   ) => _mongoDatabases.select(workspaceId, connName, database);
 
   /// Recusa cedo quando a conexão nomeada é de outro engine.
-  /// Neo4j, LadybugDB ou Grafeo: todos falam Cypher pelo mesmo runner.
+  /// Neo4j e Grafeo usam o mesmo runner Cypher.
   void _requireCypherEngine(DbConnection conn, String connName) {
     if (conn.engine.isCypher) return;
     throw DbQueryException(
@@ -563,9 +558,9 @@ class DbQueryService {
     String workspaceId,
     String name,
   ) async {
-    final all = await _store.load(root);
+    final all = await localConnections(root);
     for (final c in all) {
-      if (c.name == name) return _tunneled(c, root, workspaceId);
+      if (c.name == name) return _executionTarget(c, root, workspaceId);
     }
     final available = all.map((c) => c.name).join(', ');
     throw DbQueryException(
@@ -589,7 +584,7 @@ class DbQueryService {
     String? password,
     String? sshPassphrase,
   }) async {
-    final target = await _tunneled(
+    final target = await _executionTarget(
       conn,
       workspaceRoot,
       workspaceId,
@@ -602,7 +597,6 @@ class DbQueryService {
         case DbEngine.mongo:
           await _nosql.mongo(target, const {'ping': 1}, password: password);
         case DbEngine.neo4j:
-        case DbEngine.ladybug:
         case DbEngine.grafeo:
           await _nosql.neo4j(target, 'RETURN 1', const {}, password: password);
         case DbEngine.sqlite:
@@ -616,12 +610,13 @@ class DbQueryService {
     });
   }
 
-  Future<DbConnection> _tunneled(
+  Future<DbConnection> _executionTarget(
     DbConnection conn,
     String workspaceRoot,
     String workspaceId, {
     String? override,
   }) async {
+    if (conn.engine.isFile) return _resolvePaths(workspaceRoot, conn);
     final ssh = conn.ssh;
     if (ssh == null) return conn;
     if (!conn.engine.supportsSshTunnel) return conn;
@@ -791,15 +786,59 @@ class DbQueryService {
     return conn.urlPassword;
   }
 
-  /// Sqlite com path relativo é relativo à raiz do workspace.
   DbConnection _resolvePaths(String root, DbConnection conn) {
-    if (!conn.engine.isFile) return conn;
     final path = conn.filePath;
-    final absolute =
-        path.startsWith('/') || RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path);
-    return absolute
-        ? conn
-        : conn.copyWith(url: '${conn.engine.scheme}:$root/$path');
+    if (p.isAbsolute(path) || p.windows.isAbsolute(path)) return conn;
+    return conn.copyWith(
+      url: '${conn.engine.scheme}:${p.normalize(p.join(root, path))}',
+    );
+  }
+
+  // Somente arquivos abertos explicitamente na UI. A CLI lista só o store.
+  final _openedFiles = <String, Map<String, DbConnection>>{};
+
+  Map<String, DbConnection> _byName(String root, List<DbConnection> saved) => {
+    ...?_openedFiles[root],
+    for (final c in saved) c.name: c,
+  };
+
+  Future<List<DbConnection>> localConnections(String root) async {
+    final saved = await _store.load(root);
+    if (!_openedFiles.containsKey(root)) return saved;
+    return _byName(root, saved).values.toList()
+      ..sort(DbConnection.compareByName);
+  }
+
+  Future<DbConnection> openLocalFile(
+    String root,
+    String file,
+    DbEngine engine,
+  ) async {
+    final path = p.normalize(p.join(root, file));
+    final saved = await _store.load(root);
+    final all = _byName(root, saved);
+    for (final c in all.values) {
+      if (c.engine == engine &&
+          p.equals(_resolvePaths(root, c).filePath, path)) {
+        return c;
+      }
+    }
+    final base = p
+        .relative(path, from: root)
+        .replaceAll(RegExp(r'[\r\n]'), '_');
+    var name = base;
+    for (var n = 2; all.containsKey(name); n++) {
+      name = '$base ($n)';
+    }
+    final conn = DbConnection.file(
+      engine,
+      name,
+      path,
+      origin: DbConnectionOrigin.local,
+      agents: false,
+    );
+    (_openedFiles[root] ??= {})[name] = conn;
+    return conn;
   }
 
   /// Quanto uma execução espera **na fila** antes de desistir. Menor que o

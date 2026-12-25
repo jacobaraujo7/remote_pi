@@ -1157,7 +1157,7 @@ class _Translations$cockpit$dbNeo4jView$pt_BR extends Translations$cockpit$dbNeo
 	@override String get runHint => 'Executar (⌘↵ / Ctrl+Enter)';
 	@override String get queryHint => 'MATCH (n) RETURN n LIMIT 25';
 	@override String get saveQueryAs => 'Salvar como';
-	@override String get noConnections => 'Nenhuma conexão Neo4j';
+	@override String get noConnections => 'Nenhuma conexão Neo4j ou Grafeo';
 	@override String get selectConnection => 'Selecionar conexão';
 	@override String get unsaved => 'Não salvo';
 	@override String get saved => 'Salvo';
@@ -1251,8 +1251,8 @@ class _Translations$cockpit$dbConnectionDialog$pt_BR extends Translations$cockpi
 	@override String get keyPassphrase => 'Senha da chave';
 	@override String get savePassphrase => 'Salvar senha da chave';
 	@override String get passwordOnHost => 'A senha fica salva no host, não nesta máquina.';
-	@override String get chooseGraphFileTitle => 'Escolher banco LadybugDB';
-	@override String get chooseGraphFilePlaceholder => 'Escolha um arquivo LadybugDB…';
+	@override String get chooseGraphFileTitle => 'Escolher banco Grafeo';
+	@override String get chooseGraphFilePlaceholder => 'Escolha um arquivo Grafeo…';
 }
 
 // Path: cockpit.sshPrompts
@@ -1960,7 +1960,7 @@ class _Translations$cockpit$gallery$cypherQuery$pt_BR extends Translations$cockp
 
 	// Translations
 	@override String get title => 'Consulta Cypher';
-	@override String get description => 'Editor Cypher com grid de resultado, usando uma conexão Neo4j registrada.';
+	@override String get description => 'Editor Cypher com grid de resultado, usando uma conexão Neo4j ou Grafeo.';
 }
 
 // Path: cockpit.gallery.kanban
@@ -2970,7 +2970,7 @@ extension on TranslationsPtBr {
 			'cockpit.dbNeo4jView.runHint' => 'Executar (⌘↵ / Ctrl+Enter)',
 			'cockpit.dbNeo4jView.queryHint' => 'MATCH (n) RETURN n LIMIT 25',
 			'cockpit.dbNeo4jView.saveQueryAs' => 'Salvar como',
-			'cockpit.dbNeo4jView.noConnections' => 'Nenhuma conexão Neo4j',
+			'cockpit.dbNeo4jView.noConnections' => 'Nenhuma conexão Neo4j ou Grafeo',
 			'cockpit.dbNeo4jView.selectConnection' => 'Selecionar conexão',
 			'cockpit.dbNeo4jView.unsaved' => 'Não salvo',
 			'cockpit.dbNeo4jView.saved' => 'Salvo',
@@ -3034,8 +3034,8 @@ extension on TranslationsPtBr {
 			'cockpit.dbConnectionDialog.keyPassphrase' => 'Senha da chave',
 			'cockpit.dbConnectionDialog.savePassphrase' => 'Salvar senha da chave',
 			'cockpit.dbConnectionDialog.passwordOnHost' => 'A senha fica salva no host, não nesta máquina.',
-			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => 'Escolher banco LadybugDB',
-			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => 'Escolha um arquivo LadybugDB…',
+			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => 'Escolher banco Grafeo',
+			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => 'Escolha um arquivo Grafeo…',
 			'cockpit.sshPrompts.unknownSshHostTitle' => 'Host SSH desconhecido',
 			'cockpit.sshPrompts.neverConnected' => ({required Object endpoint}) => 'O Cockpit nunca se conectou a ${endpoint} antes.',
 			'cockpit.sshPrompts.trustHint' => 'Confie apenas se esta fingerprint corresponder ao servidor. Você pode verificar no servidor com:',
@@ -3236,7 +3236,7 @@ extension on TranslationsPtBr {
 			'cockpit.gallery.dbQuery.title' => 'Consulta de banco',
 			'cockpit.gallery.dbQuery.description' => 'Editor SQL com grid de resultado, usando uma das conexões registradas.',
 			'cockpit.gallery.cypherQuery.title' => 'Consulta Cypher',
-			'cockpit.gallery.cypherQuery.description' => 'Editor Cypher com grid de resultado, usando uma conexão Neo4j registrada.',
+			'cockpit.gallery.cypherQuery.description' => 'Editor Cypher com grid de resultado, usando uma conexão Neo4j ou Grafeo.',
 			'cockpit.gallery.kanban.title' => 'Quadro kanban',
 			'cockpit.gallery.kanban.description' => 'Colunas e cards gravados como markdown puro. Arraste, edite e comente.',
 			'cockpit.gallery.layout.title' => 'Layout de panes',

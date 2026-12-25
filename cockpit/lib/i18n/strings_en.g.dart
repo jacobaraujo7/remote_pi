@@ -2514,8 +2514,8 @@ class Translations$cockpit$dbNeo4jView$en {
 	/// en: 'Save as'
 	String get saveQueryAs => 'Save as';
 
-	/// en: 'No Neo4j connections'
-	String get noConnections => 'No Neo4j connections';
+	/// en: 'No Neo4j or Grafeo connections'
+	String get noConnections => 'No Neo4j or Grafeo connections';
 
 	/// en: 'Select connection'
 	String get selectConnection => 'Select connection';
@@ -2736,11 +2736,11 @@ class Translations$cockpit$dbConnectionDialog$en {
 	/// en: 'The password is stored on the host, not on this machine.'
 	String get passwordOnHost => 'The password is stored on the host, not on this machine.';
 
-	/// en: 'Choose LadybugDB database'
-	String get chooseGraphFileTitle => 'Choose LadybugDB database';
+	/// en: 'Choose Grafeo database'
+	String get chooseGraphFileTitle => 'Choose Grafeo database';
 
-	/// en: 'Choose a LadybugDB file…'
-	String get chooseGraphFilePlaceholder => 'Choose a LadybugDB file…';
+	/// en: 'Choose a Grafeo file…'
+	String get chooseGraphFilePlaceholder => 'Choose a Grafeo file…';
 }
 
 // Path: cockpit.sshPrompts
@@ -4281,8 +4281,8 @@ class Translations$cockpit$gallery$cypherQuery$en {
 	/// en: 'Cypher query'
 	String get title => 'Cypher query';
 
-	/// en: 'Cypher editor with a result grid, using a registered Neo4j connection.'
-	String get description => 'Cypher editor with a result grid, using a registered Neo4j connection.';
+	/// en: 'Cypher editor with a result grid, using a Neo4j or Grafeo connection.'
+	String get description => 'Cypher editor with a result grid, using a Neo4j or Grafeo connection.';
 }
 
 // Path: cockpit.gallery.kanban
@@ -5756,7 +5756,7 @@ extension on Translations {
 			'cockpit.dbNeo4jView.runHint' => 'Run (⌘↵ / Ctrl+Enter)',
 			'cockpit.dbNeo4jView.queryHint' => 'MATCH (n) RETURN n LIMIT 25',
 			'cockpit.dbNeo4jView.saveQueryAs' => 'Save as',
-			'cockpit.dbNeo4jView.noConnections' => 'No Neo4j connections',
+			'cockpit.dbNeo4jView.noConnections' => 'No Neo4j or Grafeo connections',
 			'cockpit.dbNeo4jView.selectConnection' => 'Select connection',
 			'cockpit.dbNeo4jView.unsaved' => 'Unsaved',
 			'cockpit.dbNeo4jView.saved' => 'Saved',
@@ -5820,8 +5820,8 @@ extension on Translations {
 			'cockpit.dbConnectionDialog.keyPassphrase' => 'Key passphrase',
 			'cockpit.dbConnectionDialog.savePassphrase' => 'Save passphrase',
 			'cockpit.dbConnectionDialog.passwordOnHost' => 'The password is stored on the host, not on this machine.',
-			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => 'Choose LadybugDB database',
-			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => 'Choose a LadybugDB file…',
+			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => 'Choose Grafeo database',
+			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => 'Choose a Grafeo file…',
 			'cockpit.sshPrompts.unknownSshHostTitle' => 'Unknown SSH host',
 			'cockpit.sshPrompts.neverConnected' => ({required Object endpoint}) => 'Cockpit has never connected to ${endpoint} before.',
 			'cockpit.sshPrompts.trustHint' => 'Trust it only if this fingerprint matches the server. You can check it on the server with:',
@@ -6022,7 +6022,7 @@ extension on Translations {
 			'cockpit.gallery.dbQuery.title' => 'Database query',
 			'cockpit.gallery.dbQuery.description' => 'SQL editor with a result grid, using one of the registered connections.',
 			'cockpit.gallery.cypherQuery.title' => 'Cypher query',
-			'cockpit.gallery.cypherQuery.description' => 'Cypher editor with a result grid, using a registered Neo4j connection.',
+			'cockpit.gallery.cypherQuery.description' => 'Cypher editor with a result grid, using a Neo4j or Grafeo connection.',
 			'cockpit.gallery.kanban.title' => 'Kanban board',
 			'cockpit.gallery.kanban.description' => 'Columns and cards stored as plain markdown. Drag, edit and comment.',
 			'cockpit.gallery.layout.title' => 'Pane layout',

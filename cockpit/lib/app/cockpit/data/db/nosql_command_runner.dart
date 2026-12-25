@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 import 'dart:isolate';
 
 import 'package:anaki_mongodb/anaki_mongodb.dart';
 import 'package:anaki_grafeo/anaki_grafeo.dart';
-import 'package:anaki_ladybug/anaki_ladybug.dart';
 import 'package:anaki_neo4j/anaki_neo4j.dart';
 import 'package:anaki_redis/anaki_redis.dart';
 import 'package:cockpit/app/cockpit/domain/contracts/nosql_runner.dart';
@@ -146,53 +144,7 @@ class NoSqlRunnerImpl implements NoSqlRunner {
     );
   }
 
-  /// Neo4j: roda [cypher] (parâmetros nomeados em [params]) e devolve as
-  /// linhas como mapas JSON-puros. Conecta por campos (host/porta/user/db/TLS)
-  /// e não pela URI: é o que deixa o túnel SSH redirecionar host/porta
-  /// (`withEndpoint`) sem o driver perceber — mesmo caminho do Redis.
-  /// LadybugDB: motor embarcado, abre o arquivo a cada statement (um banco por
-  /// processo no motor; abrir e fechar por chamada é o que deixa duas tabs em
-  /// arquivos diferentes coexistirem). Abre read-only a menos que a conexão
-  /// seja `readwrite`: só um processo pode ter o arquivo em escrita, e
-  /// read-only deixa inspecionar enquanto a aplicação dona está rodando.
-  Future<List<Object?>> _ladybug(
-    DbConnection conn,
-    String cypher,
-    Map<String, dynamic> params,
-  ) async {
-    if (Platform.isWindows) {
-      throw const DbQueryException(
-        'connection_failed',
-        'LadybugDB has no Windows build yet (anaki_ladybug 0.1.0).',
-      );
-    }
-    final path = conn.filePath;
-    final readOnly = conn.access != DbAccess.readwrite;
-    final result = await _guard(
-      () => Isolate.run(() async {
-        final client = AnakiLadybug(
-          LadybugDriver(
-            path: path,
-            readOnly: readOnly,
-            // Sem isto o motor reserva uma fração grande da RAM da máquina.
-            bufferPoolSize: 256 * 1024 * 1024,
-            queryTimeout: const Duration(seconds: 30),
-          ),
-          typedCodec: false,
-        );
-        await client.open();
-        try {
-          final rows = await client.query(cypher, params);
-          return [for (final r in rows) _jsonable(r)];
-        } finally {
-          await client.close();
-        }
-      }),
-    );
-    return (result as List).cast<Object?>();
-  }
-
-  /// Grafeo: motor embarcado em Rust, sem schema. Mesmo molde do LadybugDB
+  /// Grafeo: motor embarcado em Rust, sem schema.
   /// (um banco por processo no motor, abre e fecha por statement; read-only
   /// salvo conexão `readwrite`). Entre processos o motor trava o arquivo:
   /// um escritor OU leitores, então um app dono do arquivo em escrita
@@ -228,7 +180,7 @@ class NoSqlRunnerImpl implements NoSqlRunner {
           throw DbQueryException(
             'connection_failed',
             'The Grafeo file is held by another process (an app has it open '
-            'for writing). Close it there and try again. ($path)',
+                'for writing). Close it there and try again. ($path)',
           );
         }
         rethrow;
@@ -248,7 +200,6 @@ class NoSqlRunnerImpl implements NoSqlRunner {
     if (cypher.trim().isEmpty) {
       throw const DbQueryException('query_failed', 'Empty Cypher statement.');
     }
-    if (conn.engine == DbEngine.ladybug) return _ladybug(conn, cypher, params);
     if (conn.engine == DbEngine.grafeo) return _grafeo(conn, cypher, params);
     final host = conn.host;
     final port = conn.port;

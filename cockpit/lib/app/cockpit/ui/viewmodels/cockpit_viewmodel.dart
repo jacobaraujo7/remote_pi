@@ -105,6 +105,8 @@ import 'package:cockpit/app/cockpit/domain/entities/worktree.dart';
 import 'package:cockpit/app/cockpit/domain/entities/workspace_graph.dart';
 import 'package:cockpit/app/cockpit/ui/services/claude_graph_identity_resolver.dart';
 import 'package:cockpit/app/cockpit/domain/services/worktree_reconciler.dart';
+import 'package:cockpit/app/cockpit/domain/db_schema_sql.dart';
+import 'package:cockpit/app/cockpit/domain/entities/db_connection.dart';
 import 'package:cockpit/app/cockpit/domain/services/file_editor_facade.dart';
 import 'package:cockpit/app/cockpit/ui/session/scm_line_decoration_coordinator.dart';
 import 'package:cockpit/app/core/data/lsp/lsp_server_pool.dart';
@@ -2194,6 +2196,9 @@ class CockpitViewModel extends ChangeNotifier
     );
   }
 
+  Future<String> Function(String id, String root, String file, DbEngine engine)?
+  openLocalDatabase;
+
   Future<FileOpenResult?> _dispatchFileOpen(
     String path, {
     String? inPane,
@@ -2210,6 +2215,27 @@ class CockpitViewModel extends ChangeNotifier
     final tree = _activeTree;
     final paneId = inPane ?? (projectId == null ? null : _focused[projectId]);
     if (projectId == null || tree == null || paneId == null) return null;
+    final openDatabase = openLocalDatabase;
+    final engine = DbEngine.forLocalFile(path);
+    if (!asSource &&
+        engine != null &&
+        openDatabase != null &&
+        !_isRemoteWorkspace(projectId)) {
+      final root = projectRootOf(projectId);
+      if (root == null) return null;
+      final name = await openDatabase(projectId, root, path, engine);
+      if (_selectedProjectId != projectId ||
+          findLeaf(_activeTree ?? tree, paneId) == null) {
+        return null;
+      }
+      _focused[projectId] = paneId;
+      if (engine == DbEngine.sqlite) {
+        openScratchDbq(connName: name, sql: '${dbSchemaSql(engine)};');
+      } else {
+        openScratchCyq(connName: name);
+      }
+      return null;
+    }
     return _fileEditorFacade.open(
       FileOpenRequest(
         path: path,
@@ -2809,7 +2835,7 @@ class CockpitViewModel extends ChangeNotifier
     );
   }
 
-  /// Abre uma tab `.cyq` **untitled** (scratch) pra uma conexão Neo4j, no
+  /// Abre uma tab `.cyq` **untitled** (scratch) pra uma conexão Cypher, no
   /// mesmo molde do [openScratchDbq]. [cypher] preenche o corpo.
   void openScratchCyq({String? connName, String? cypher}) {
     final body = cypher ?? 'MATCH (n) RETURN n LIMIT 25;';

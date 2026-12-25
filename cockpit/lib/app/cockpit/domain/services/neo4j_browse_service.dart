@@ -43,7 +43,7 @@ class Neo4jBrowseService {
   ({String root, String id, String conn})? _target;
   DbEngine _engine = DbEngine.neo4j;
 
-  /// Engine da conexão alvo (Neo4j, LadybugDB, Grafeo): muda o schema, a ordem das
+  /// Engine da conexão alvo (Neo4j, Grafeo): muda o schema, a ordem das
   /// colunas e o formato dos ids.
   DbEngine get engine => _engine;
 
@@ -91,56 +91,22 @@ class Neo4jBrowseService {
   /// tab é [GraphResult.withRelationships].
   Future<List<GraphRelationship>> relationshipsBetween(List<Object> ids) async {
     if (ids.length < 2) return const [];
-    // LadybugDB: `id(n)` é um internalId; o parâmetro vai no mesmo formato
-    // marcado que o conector devolve.
-    final param = _engine == DbEngine.ladybug
-        ? [
-            for (final id in ids) {r'$type': 'internalId', 'value': '$id'},
-          ]
-        : ids;
     final rows = await _rows(
       'MATCH (a)-[r]->(b) WHERE id(a) IN \$ids AND id(b) IN \$ids RETURN r',
-      {'ids': param},
+      {'ids': ids},
     );
     final g = GraphResult.extract(rows);
     return [...g.relationships, ...g.danglingRelationships];
   }
 
-  /// Labels de nó do database, ordenados. No LadybugDB são as node tables.
-  Future<List<String>> labels() async => _engine == DbEngine.ladybug
-      ? _tables('NODE')
-      : _names(await _rows('CALL db.labels()'), 'label');
+  Future<List<String>> labels() async =>
+      _names(await _rows('CALL db.labels()'), 'label');
 
-  /// Tipos de relacionamento, ordenados. No LadybugDB são as rel tables.
-  Future<List<String>> relationshipTypes() async => _engine == DbEngine.ladybug
-      ? _tables('REL')
-      : _names(await _rows('CALL db.relationshipTypes()'), 'relationshipType');
+  Future<List<String>> relationshipTypes() async =>
+      _names(await _rows('CALL db.relationshipTypes()'), 'relationshipType');
 
-  /// Chaves de propriedade usadas no database, ordenadas (Neo4j; no
-  /// LadybugDB, a união das colunas de todas as tabelas).
-  Future<List<String>> propertyKeys() async {
-    if (_engine != DbEngine.ladybug) {
-      return _names(await _rows('CALL db.propertyKeys()'), 'propertyKey');
-    }
-    final keys = <String>{};
-    for (final t in [...await _tables('NODE'), ...await _tables('REL')]) {
-      final quoted = t.replaceAll("'", "''");
-      keys.addAll(
-        _names(await _rows("CALL table_info('$quoted') RETURN *"), 'name'),
-      );
-    }
-    return keys.toList()..sort();
-  }
-
-  /// `CALL show_tables()` do LadybugDB filtrado por [type] (`NODE`/`REL`).
-  Future<List<String>> _tables(String type) async {
-    final rows = await _rows('CALL show_tables() RETURN *');
-    return [
-      for (final r in rows)
-        if (r is Map && r['type'] == type && r['name'] is String)
-          r['name'] as String,
-    ]..sort();
-  }
+  Future<List<String>> propertyKeys() async =>
+      _names(await _rows('CALL db.propertyKeys()'), 'propertyKey');
 
   static List<String> _names(List<Object?> rows, String column) => [
     for (final r in rows)
@@ -181,7 +147,7 @@ class Neo4jBrowseService {
         }
       }
     }
-    // LadybugDB e Grafeo preservam a ordem do RETURN nas chaves; só o Neo4j
+    // Grafeo preserva a ordem do RETURN nas chaves; só o Neo4j
     // precisa da recuperação pelo texto.
     final columns = engine == DbEngine.neo4j
         ? orderColumns(cypher, seen.toList()..sort())
