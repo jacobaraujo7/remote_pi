@@ -1,0 +1,188 @@
+---
+title: Diagnóstico de hover
+---
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<link rel="stylesheet" href="/__cockpit__/cockpit.css">
+<meta charset="utf-8">
+<title>Diagnóstico de hover</title>
+<style>
+body { overflow-y:scroll; font-variant-numeric:tabular-nums }
+.toolbar { flex-wrap:wrap }
+.toolbar h1 { min-width:155px }
+.kpis { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.targets { display:grid; grid-template-columns:repeat(3,1fr); gap:10px }
+.target { display:grid; place-content:center; gap:6px; min-height:128px; text-align:center;
+  border:1px solid var(--ckp-border-strong); border-radius:7px; background:var(--ckp-bg); user-select:none }
+.target > * { pointer-events:none }
+.target small { font-size:12px }
+#css:hover, #link:hover, #dom.inside { background:var(--ckp-accent-soft); border-color:var(--ckp-accent); color:var(--ckp-accent) }
+#link { cursor:pointer }
+#link:hover strong { text-decoration:underline }
+#dom.inside { box-shadow:inset 0 -4px var(--ckp-ok) }
+.count { display:flex; align-items:center; gap:8px }
+.count span { font-size:11px; font-weight:500; color:var(--ckp-text-muted) }
+.warnText { color:var(--ckp-warn) }
+.log { height:205px; overflow:auto }
+table { white-space:nowrap; font-variant-numeric:tabular-nums }
+th { position:sticky; top:0; background:var(--ckp-bg-raised) }
+@media(min-width:780px){ .kpis { grid-template-columns:repeat(4,1fr) } }
+@media(max-width:480px){ .targets { grid-template-columns:1fr } .target { min-height:78px } }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="toolbar">
+    <h1>Teste de hover</h1>
+    <span class="status" id="status">Preparando…</span>
+    <button id="mode" disabled>Bloquear repasse</button>
+    <button id="reset">Zerar</button>
+  </header>
+  <section class="card">
+    <p>Mova o mouse devagar no centro de cada área. Pare alguns segundos sem cruzar as bordas.</p>
+    <div class="targets">
+      <div class="target" id="css" data-name="CSS"><strong>CSS puro</strong><small>:hover</small></div>
+      <div class="target" id="link" data-name="Link"><strong>Cursor de link</strong><small>:hover + pointer</small></div>
+      <div class="target" id="dom" data-name="DOM"><strong>Eventos DOM</strong><small>mouseenter / leave</small></div>
+    </div>
+  </section>
+  <div class="kpis" id="stats"></div>
+  <section class="card">
+    <div class="between wrap"><h2>Últimos eventos</h2><span class="secondary" id="live"></span></div>
+    <div class="log">
+      <div class="empty" id="empty">Passe o mouse sobre uma área para iniciar.</div>
+      <table hidden id="events"><thead><tr><th>Tempo (ms)</th><th>Modo</th><th>Área</th><th>Evento</th><th>X, Y</th><th>Δ ms</th></tr></thead><tbody id="rows"></tbody></table>
+    </div>
+    <button id="pause">Pausar registro</button>
+  </section>
+  <section class="card">
+    <h3>Como comparar</h3>
+    <p><b>A</b> mantém o repasse de movimento ao Flutter. <b>B</b> bloqueia apenas esse repasse nesta aba. Repita o mesmo gesto nos dois modos. Os totais são independentes.</p>
+    <p class="secondary">Uma saída interna ocorre quando o navegador informa uma saída com o ponteiro ainda dentro da área, a mais de 4 px da borda. Uma perda de CSS ocorre quando o <code>:hover</code> some entre quadros sem saída do mouse. Se o destaque piscar sem registro, investigue a pintura da tela.</p>
+  </section>
+  <pre class="error" id="error" hidden></pre>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const targets = [...document.querySelectorAll('.target')];
+const labels = ['Entradas', 'Saídas internas', 'Perdas de CSS', 'Repasses interceptados'];
+let mode = 0, paused = false, counts, start, previous, hooked = false;
+const state = new Map(targets.map(el => [el, {inside:false, hover:false, x:0, y:0}]));
+const cells = labels.map(label => {
+  const card = document.createElement('div');
+  card.className = 'card stat';
+  card.innerHTML = '<div class="label">'+label+'</div><div class="value count"><span>A</span><b>0</b><span>B</span><b>0</b></div>';
+  $('stats').append(card);
+  return card.querySelectorAll('b');
+});
+function count(index) {
+  if (paused) return;
+  const cell = cells[index][mode];
+  cell.textContent = ++counts[mode][index];
+  if (index === 1 || index === 2) cell.className = 'warnText';
+}
+function reset() {
+  counts = [labels.map(()=>0), labels.map(()=>0)];
+  cells.flatMap(pair => [...pair]).forEach(c => { c.textContent = '0'; c.className = ''; });
+  start = performance.now();
+  previous = null;
+  $('rows').replaceChildren();
+  $('events').hidden = true;
+  $('empty').hidden = false;
+}
+function log(el, event, warning = false) {
+  if (paused) return;
+  const now = performance.now(), s = state.get(el);
+  const row = $('rows').insertRow(0);
+  if (warning) row.className = 'warnText';
+  const values = [(now-start).toFixed(1), mode ? 'B' : 'A', el.dataset.name, event,
+    Math.round(s.x)+', '+Math.round(s.y), previous === null ? '·' : (now-previous).toFixed(1)];
+  for (const value of values) row.insertCell().textContent = value;
+  previous = now;
+  if ($('rows').rows.length > 100) $('rows').deleteRow(-1);
+  $('events').hidden = false;
+  $('empty').hidden = true;
+}
+function internal(el,s) {
+  const r = el.getBoundingClientRect();
+  return s.x > r.left+4 && s.x < r.right-4 && s.y > r.top+4 && s.y < r.bottom-4;
+}
+for (const el of targets) {
+  const s = state.get(el);
+  function position(e) { s.x = e.clientX; s.y = e.clientY; }
+  el.addEventListener('mousemove', position);
+  el.addEventListener('mouseenter', e => {
+    position(e);
+    s.inside = true;
+    s.hover = el.matches(':hover');
+    if (el.id === 'dom') el.classList.add('inside');
+    count(0);
+    log(el,'mouseenter');
+  });
+  el.addEventListener('mouseleave', e => {
+    position(e);
+    s.inside = s.hover = false;
+    if (el.id === 'dom') el.classList.remove('inside');
+    const bad = internal(el,s);
+    if (bad) count(1);
+    log(el, bad ? 'mouseleave interno' : 'mouseleave', bad);
+  });
+}
+function sample() {
+  let live = 'Fora das áreas';
+  for (const [el,s] of state) {
+    if (!s.inside) continue;
+    const hover = el.matches(':hover');
+    if (s.hover && !hover && internal(el,s)) {
+      count(2);
+      log(el, 'Perda de :hover', true);
+    }
+    s.hover = hover;
+    live = el.dataset.name+' · CSS '+(hover ? 'ativo' : 'inativo');
+  }
+  if ($('live').textContent !== live) $('live').textContent = live;
+  requestAnimationFrame(sample);
+}
+function install() {
+  const bridge = window.flutter_inappwebview;
+  if (hooked || !bridge || typeof bridge.callHandler !== 'function') return;
+  const original = bridge.callHandler;
+  function intercept(name, ...args) {
+    if (name === '__cockpitPointer') {
+      count(3);
+      if (mode) return Promise.resolve(null);
+    }
+    return original.call(this, name, ...args);
+  }
+  bridge.callHandler = intercept;
+  hooked = bridge.callHandler === intercept;
+  if (hooked) {
+    $('mode').disabled = false;
+    $('status').textContent = 'A · Repasse ativo';
+  }
+}
+$('mode').onclick = () => {
+  mode = 1-mode;
+  $('mode').textContent = mode ? 'Ativar repasse' : 'Bloquear repasse';
+  $('status').textContent = mode ? 'B · Repasse bloqueado' : 'A · Repasse ativo';
+  previous = null;
+};
+$('pause').onclick = () => {
+  paused = !paused;
+  $('pause').textContent = paused ? 'Retomar registro' : 'Pausar registro';
+  previous = null;
+};
+$('reset').onclick = reset;
+window.addEventListener('error', e => {
+  $('error').hidden = false;
+  $('error').textContent = e.message;
+});
+reset();
+$('status').textContent = 'Sem repasse disponível';
+window.addEventListener('flutterInAppWebViewPlatformReady', install);
+install();
+sample();
+</script>
+</body>
+</html>
