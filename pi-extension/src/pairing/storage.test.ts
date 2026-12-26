@@ -365,6 +365,18 @@ describe("getOrCreateEd25519Keypair — paired devices block identity minting", 
     }));
   }
 
+  test("empty keyring reads cannot replace a paired identity", async () => {
+    seedPairedDevice();
+    const backend = new InMemoryBackend();
+    _setKeyStoreBackendForTest(backend);
+    _setKeyringExpectedForTest(false);
+
+    await expect(getOrCreateEd25519Keypair())
+      .rejects.toBeInstanceOf(storage.PairedIdentityMissingError);
+    expect(backend.writes).toHaveLength(0);
+    expect(existsSync(_IDENTITY_FILE_FOR_TEST)).toBe(false);
+  });
+
   test("unreadable keyring + existing pairings → throws instead of minting (daemon case)", async () => {
     // systemd --user resolves a different secret-service store than the desktop
     // session that paired; minting here makes SelfRevoke wipe peers.json.
