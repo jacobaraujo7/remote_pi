@@ -29,10 +29,12 @@ void main() {
   test('bursts coalesce and callbacks queued before disposal are harmless', () {
     final parent = ChangeNotifier(), terminal = ChangeNotifier();
     final callbacks = <VoidCallback>[];
+    var scans = 0;
     final live = OrchestrationLiveSessions(
       sources: [parent],
       sessions: () => [terminal],
       schedule: callbacks.add,
+      sessionState: () => [++scans],
     );
     var updates = 0;
     live.addListener(() => updates++);
@@ -43,6 +45,7 @@ void main() {
     expect(callbacks.length, 1);
     callbacks.removeAt(0)();
     expect(updates, 1);
+    expect(scans, 2);
     parent.notifyListeners();
     live.dispose();
     callbacks.removeAt(0)();

@@ -304,9 +304,7 @@ class OrchestrationCliHandler {
             );
           }
           if (target.transportDisconnected) {
-            return const CockpitCommandResult.fail(
-              'Terminal is disconnected',
-            );
+            return const CockpitCommandResult.fail('Terminal is disconnected');
           }
           target.insertText(text);
           if (caller != null) owner.context.recordTraffic(caller.id, target.id);
@@ -338,7 +336,7 @@ class OrchestrationCliHandler {
       final exact = owner.terminals.session(named);
       if (exact != null) return exact;
       final matches = owner.terminals.sessions.values
-          .where((s) => s.manualLabel?.toLowerCase() == named.toLowerCase())
+          .where((s) => s.displayTitle.toLowerCase() == named.toLowerCase())
           .toList();
       return matches.length == 1 ? matches.single : null;
     }

@@ -33,7 +33,9 @@ class OrchestrationLiveSessions extends ChangeNotifier {
     _queued = true;
     defer(() {
       _queued = false;
-      if (!_disposed) notifyListeners();
+      if (_disposed) return;
+      _rebind();
+      notifyListeners();
     });
   }
 
@@ -50,11 +52,12 @@ class OrchestrationLiveSessions extends ChangeNotifier {
   }
 
   void _sourceChanged() {
-    _rebind();
+    if (schedule == null) _rebind();
     _notify();
   }
 
   void _sessionChanged() {
+    if (_queued) return;
     final next = sessionState?.call();
     if (next != null && listEquals(next, _lastSessionState)) return;
     _lastSessionState = next;

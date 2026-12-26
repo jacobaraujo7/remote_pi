@@ -197,6 +197,8 @@ class _Translations$workspaceView$zh extends Translations$workspaceView$en {
 	final TranslationsZh _root; // ignore: unused_field
 
 	// Translations
+	@override String get horizontal => '水平';
+	@override String get vertical => '垂直';
 	@override String get terminals => '终端';
 	@override String get boxes => '列表';
 	@override String get graph => '关系图';
@@ -299,7 +301,7 @@ class _Translations$orchestration$zh extends Translations$orchestration$en {
 	@override String get importHelp => 'Existing box configuration was found. Include its roles, tools, order, positions and connections in the new document? Current terminals are included either way.';
 	@override String get createWithoutImport => 'Create without importing';
 	@override String get importLegacy => 'Import configuration';
-	@override String get noBoxSelected => '在列表或图中选择一个终端以在其中工作。';
+	@override String get noBoxSelected => '在列表中选择终端。';
 }
 
 // Path: core.clipboard
@@ -1974,7 +1976,7 @@ class _Translations$cockpit$gallery$orchestration$zh extends Translations$cockpi
 
 	// Translations
 	@override String get title => 'Agent Orchestration';
-	@override String get description => '通过可移植的工作树文档管理终端和连接。';
+	@override String get description => '在列表中管理终端、按需分配角色，并在同一标签页中切换会话。';
 }
 
 // Path: cockpit.notebook.format
@@ -3162,7 +3164,7 @@ extension on TranslationsZh {
 			'cockpit.gallery.panel.title' => '面板',
 			'cockpit.gallery.panel.description' => '带应用桥接的 HTML 页面：它的按钮可在这台机器上运行 Cockpit CLI 和 shell 命令。快速做仪表盘的游乐场。',
 			'cockpit.gallery.orchestration.title' => 'Agent Orchestration',
-			'cockpit.gallery.orchestration.description' => '通过可移植的工作树文档管理终端和连接。',
+			'cockpit.gallery.orchestration.description' => '在列表中管理终端、按需分配角色，并在同一标签页中切换会话。',
 			'cockpit.notebook.notes' => '笔记',
 			'cockpit.notebook.newNote' => '新建笔记',
 			'cockpit.notebook.searchPlaceholder' => '搜索笔记',
@@ -3578,6 +3580,8 @@ extension on TranslationsZh {
 			'theme.error.badColor' => ({required Object field, required Object value}) => '「${field}」处的「${value}」不是颜色。请使用 #RGB、#RRGGBB 或 #RRGGBBAA。',
 			'theme.error.unknownBase' => ({required Object value}) => '「extends」中的基础主题「${value}」未知。',
 			'theme.error.noVariants' => '主题未声明任何变体。请在「variants」下添加「dark」「light」或两者。',
+			'workspaceView.horizontal' => '水平',
+			'workspaceView.vertical' => '垂直',
 			'workspaceView.terminals' => '终端',
 			'workspaceView.boxes' => '列表',
 			'workspaceView.graph' => '关系图',
@@ -3662,7 +3666,7 @@ extension on TranslationsZh {
 			'orchestration.importHelp' => 'Existing box configuration was found. Include its roles, tools, order, positions and connections in the new document? Current terminals are included either way.',
 			'orchestration.createWithoutImport' => 'Create without importing',
 			'orchestration.importLegacy' => 'Import configuration',
-			'orchestration.noBoxSelected' => '在列表或图中选择一个终端以在其中工作。',
+			'orchestration.noBoxSelected' => '在列表中选择终端。',
 			_ => null,
 		};
 	}

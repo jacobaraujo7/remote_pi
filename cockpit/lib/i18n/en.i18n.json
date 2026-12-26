@@ -988,7 +988,7 @@
       },
       "orchestration": {
         "title": "Agent Orchestration",
-        "description": "Manage terminal boxes and their connections in a portable worktree document."
+        "description": "Organize terminals in a list, assign optional roles and switch between sessions in one tab."
       }
     },
     "notebook": {
@@ -1513,6 +1513,8 @@
     }
   },
   "workspaceView": {
+    "horizontal": "Horizontal",
+    "vertical": "Vertical",
     "terminals": "Terminals",
     "boxes": "List",
     "graph": "Graph",
@@ -1605,17 +1607,6 @@
     "connectedCli": "Connected CLI",
     "needsInput": "Needs your input",
     "newActivity": "New result",
-    "roleMissing": "No role defined. Ask the connected agent for a suggestion.",
-    "askRole": "Ask agent for role",
-    "askingRole": "Waiting for agent…",
-    "roleSuggestion": "Suggested role — review before saving",
-    "useSuggestion": "Use suggestion",
-    "discardSuggestion": "Discard",
-    "roleNoAgent": "No CLI detected in this terminal.",
-    "roleBusy": "Wait until the agent is idle before asking.",
-    "roleChanged": "The terminal or document changed. Ask again.",
-    "roleTimeout": "The agent did not return a suggestion in time. You can try again or fill the role manually.",
-    "roleInvalid": "The agent returned an invalid role suggestion.",
-    "noBoxSelected": "Select a terminal in the list or graph to work in it."
+    "noBoxSelected": "Select a terminal in the list."
   }
 }
