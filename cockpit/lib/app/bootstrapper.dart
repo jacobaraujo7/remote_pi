@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cockpit/app/cockpit/ui/widgets/pane_window.dart';
 import 'package:cockpit/app/cockpit/ui/services/orchestration_controller.dart';
 import 'dart:io' show Platform;
 import 'dart:ui' show AppExitResponse;
@@ -668,6 +669,10 @@ class WindowStateKeeperState extends State<WindowStateKeeper>
         'close',
         'até destroy: ${closeClock.elapsedMilliseconds}ms',
       );
+      await _closeStep(
+        'pane windows',
+        () async => NativePaneWindow.destroyAll(),
+      );
       await windowManager.destroy();
     }
   }
@@ -713,6 +718,13 @@ class WindowStateKeeperState extends State<WindowStateKeeper>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      WindowActivityBoundary(activity: widget.activity, child: widget.child);
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: NativePaneWindow.hasWindows,
+    child: widget.child,
+    builder: (_, hasWindows, child) => WindowActivityBoundary(
+      activity: widget.activity,
+      keepTicking: hasWindows,
+      child: child!,
+    ),
+  );
 }

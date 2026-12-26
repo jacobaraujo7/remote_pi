@@ -94,7 +94,11 @@ class _TerminalSessionViewState extends State<TerminalSessionView> {
   }
 
   void _onFileDropped() {
-    if (!isMobilePlatform) unawaited(windowManager.focus());
+    if (!isMobilePlatform &&
+        View.of(context) ==
+            WidgetsBinding.instance.platformDispatcher.implicitView) {
+      unawaited(windowManager.focus());
+    }
     widget.onFocus();
     _requestFocusSoon();
   }

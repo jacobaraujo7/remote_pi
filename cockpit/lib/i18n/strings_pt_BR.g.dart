@@ -729,6 +729,10 @@ class _Translations$cockpit$paneView$pt_BR extends Translations$cockpit$paneView
 	@override String closeTabsMessage({required Object count}) => 'Isso fecha ${count} aba(s) e encerra os agentes/terminais nelas.';
 	@override String get allTabs => 'Todas as abas';
 	@override String get pinTab => 'Fixar aba';
+	@override String get detach => 'Desacoplar aba';
+	@override String get dock => 'Reintegrar ao Cockpit';
+	@override String get showWindow => 'Mostrar janela';
+	@override String get detachFailed => 'Não foi possível criar a janela. A aba continua aqui.';
 	@override String get openInNewWindow => 'Abrir em nova janela';
 	@override String get rename => 'Renomear';
 	@override String get openAsMarkdown => 'Abrir como markdown';
@@ -2638,6 +2642,10 @@ extension on TranslationsPtBr {
 			'cockpit.paneView.closeTabsMessage' => ({required Object count}) => 'Isso fecha ${count} aba(s) e encerra os agentes/terminais nelas.',
 			'cockpit.paneView.allTabs' => 'Todas as abas',
 			'cockpit.paneView.pinTab' => 'Fixar aba',
+			'cockpit.paneView.detach' => 'Desacoplar aba',
+			'cockpit.paneView.dock' => 'Reintegrar ao Cockpit',
+			'cockpit.paneView.showWindow' => 'Mostrar janela',
+			'cockpit.paneView.detachFailed' => 'Não foi possível criar a janela. A aba continua aqui.',
 			'cockpit.paneView.openInNewWindow' => 'Abrir em nova janela',
 			'cockpit.paneView.rename' => 'Renomear',
 			'cockpit.paneView.openAsMarkdown' => 'Abrir como markdown',
@@ -2928,12 +2936,12 @@ extension on TranslationsPtBr {
 			'cockpit.kanbanView.deleteCard' => 'Apagar card',
 			'cockpit.kanbanView.advance' => 'Passar pra próxima coluna',
 			'cockpit.kanbanView.advanceHold' => 'Mover para a próxima coluna (segurar: mover para a última)',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.advanceBack' => 'Voltar uma coluna',
 			'cockpit.kanbanView.emptyColumn' => 'Sem cards',
 			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n, one: '1 card', other: '${n} cards', ), 
 			'cockpit.kanbanView.notes' => 'Nota',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.notesPlaceholder' => 'Escreva uma nota',
 			'cockpit.kanbanView.comments' => 'Comentários',
 			'cockpit.kanbanView.addComment' => 'Adicionar comentário',
@@ -3442,12 +3450,12 @@ extension on TranslationsPtBr {
 			'settings.page.general.showCockpitDesc' => 'Mantém um workspace sem pasta, só de terminal, fixado no topo da barra lateral. Desligar fecha seus terminais.',
 			'settings.page.general.launchAtStartupTitle' => 'Iniciar ao ligar',
 			'settings.page.general.launchAtStartupDesc' => 'Inicia o Cockpit automaticamente quando você faz login no computador.',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.general.sectionUpdates' => 'Atualizações',
 			'settings.page.general.checkUpdatesTitle' => 'Verificar atualizações',
 			'settings.page.general.checkUpdatesDesc' => 'Com que frequência o Cockpit deve procurar novas versões.',
 			'settings.page.general.updateFrequency.daily' => 'Diariamente',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.general.updateFrequency.weekly' => 'Semanalmente',
 			'settings.page.general.updateFrequency.monthly' => 'Mensalmente',
 			'settings.page.general.updateFrequency.never' => 'Nunca',

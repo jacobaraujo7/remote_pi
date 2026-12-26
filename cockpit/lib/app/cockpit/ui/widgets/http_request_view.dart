@@ -14,6 +14,7 @@ import 'package:cockpit/app/cockpit/ui/session/file_viewer_session.dart';
 import 'package:cockpit/app/cockpit/ui/viewmodels/cockpit_viewmodel.dart';
 import 'package:cockpit/app/cockpit/ui/viewmodels/http_viewmodel.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/code_editor.dart';
+import 'package:cockpit/app/cockpit/ui/widgets/query_editor_split.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/http_request_folds.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/http_response_code_view.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/http_response_folds.dart';
@@ -1003,120 +1004,82 @@ class _HttpRequestViewState extends State<HttpRequestView> {
           children: [
             _topBar(context),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final editorH = (box.maxHeight * _view.split).clamp(
-                    90.0,
-                    box.maxHeight - 110,
-                  );
-                  return Column(
-                    children: [
-                      SizedBox(
-                        height: editorH,
-                        child: CodeEditor(
-                          controller: _foldedStarts.isEmpty
-                              ? _text
-                              : _foldedText,
-                          compactGutter: true,
-                          focusNode: _focus,
-                          scrollAnchor: _foldScrollAnchor,
-                          readOnly: _foldedStarts.isNotEmpty,
-                          linkRangeAt: (offset) {
-                            final link = _codeLinkAt(offset);
-                            return link == null
-                                ? null
-                                : (start: link.start, end: link.end);
-                          },
-                          onLinkTap: _openCodeLink,
-                          variableNameAt: _variableNameAt,
-                          variablePopoverBuilder: _variablePopover,
-                          autoCloseHttpVariables: _foldedStarts.isEmpty,
-                          autoEditHttpScripts: _foldedStarts.isEmpty,
-                          autoEditHttpBody: _foldedStarts.isEmpty,
-                          completionVisible:
-                              _foldedStarts.isEmpty && _completionVisible,
-                          completionItems: _completionOptions,
-                          completionIndex: _completionIndex,
-                          completionEmptyLabel: _scriptSlot == null
-                              ? context.t.cockpit.httpView.noMatchingVariables
-                              : context.t.cockpit.httpView.noScriptSuggestions,
-                          completionDetails: {
-                            for (final item in _scriptOptions)
-                              item.name: item.detail,
-                          },
-                          completionMethods: {
-                            for (final item in _scriptOptions)
-                              if (item.method) item.name,
-                          },
-                          onCompletionSelected: _completeCompletion,
-                          onCompletionKey: _completionKey,
-                          lineNumbers: _foldedStarts.isEmpty
-                              ? null
-                              : _foldProjection.lineNumbers,
-                          lineActions: _view.isRunning || _starting
-                              ? const {}
-                              : {
-                                  for (var i = 0; i < doc.requests.length; i++)
-                                    if (_foldedStarts.isEmpty ||
-                                        _foldProjection.visibleBySource
-                                            .containsKey(
-                                              doc.requests[i].requestLine,
-                                            ))
-                                      (_foldedStarts.isEmpty
-                                          ? doc.requests[i].requestLine
-                                          : _foldProjection.visibleBySource[doc
-                                                .requests[i]
-                                                .requestLine]!): () =>
-                                          _run(i),
-                                },
-                          foldActions: {
-                            for (final sourceLine in foldEnds.keys)
-                              if (_foldedStarts.isEmpty ||
-                                  _foldProjection.visibleBySource.containsKey(
-                                    sourceLine,
-                                  ))
-                                (_foldedStarts.isEmpty
-                                    ? sourceLine
-                                    : _foldProjection
-                                          .visibleBySource[sourceLine]!): () =>
-                                    _toggleFold(sourceLine),
-                          },
-                          foldedLines: {
-                            for (final sourceLine in _foldedStarts)
-                              if (_foldProjection.visibleBySource.containsKey(
-                                sourceLine,
-                              ))
-                                _foldProjection.visibleBySource[sourceLine]!,
-                          },
-                          lineActionTooltip: context.t.cockpit.httpView.run,
-                        ),
-                      ),
-                      MouseRegion(
-                        cursor: SystemMouseCursors.resizeUpDown,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onVerticalDragUpdate: (d) => setState(() {
-                            _view.split =
-                                ((editorH + d.delta.dy) / box.maxHeight).clamp(
-                                  0.12,
-                                  0.85,
-                                );
-                          }),
-                          child: SizedBox(
-                            height: 7,
-                            child: Center(
-                              child: Container(
-                                height: 1,
-                                color: colors.border2,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(child: _responseArea(context)),
-                    ],
-                  );
-                },
+              child: QueryEditorSplit(
+                split: _view.split,
+                onChanged: (value) => setState(() => _view.split = value),
+                editor: CodeEditor(
+                  controller: _foldedStarts.isEmpty ? _text : _foldedText,
+                  compactGutter: true,
+                  focusNode: _focus,
+                  scrollAnchor: _foldScrollAnchor,
+                  readOnly: _foldedStarts.isNotEmpty,
+                  linkRangeAt: (offset) {
+                    final link = _codeLinkAt(offset);
+                    return link == null
+                        ? null
+                        : (start: link.start, end: link.end);
+                  },
+                  onLinkTap: _openCodeLink,
+                  variableNameAt: _variableNameAt,
+                  variablePopoverBuilder: _variablePopover,
+                  autoCloseHttpVariables: _foldedStarts.isEmpty,
+                  autoEditHttpScripts: _foldedStarts.isEmpty,
+                  autoEditHttpBody: _foldedStarts.isEmpty,
+                  completionVisible:
+                      _foldedStarts.isEmpty && _completionVisible,
+                  completionItems: _completionOptions,
+                  completionIndex: _completionIndex,
+                  completionEmptyLabel: _scriptSlot == null
+                      ? context.t.cockpit.httpView.noMatchingVariables
+                      : context.t.cockpit.httpView.noScriptSuggestions,
+                  completionDetails: {
+                    for (final item in _scriptOptions) item.name: item.detail,
+                  },
+                  completionMethods: {
+                    for (final item in _scriptOptions)
+                      if (item.method) item.name,
+                  },
+                  onCompletionSelected: _completeCompletion,
+                  onCompletionKey: _completionKey,
+                  lineNumbers: _foldedStarts.isEmpty
+                      ? null
+                      : _foldProjection.lineNumbers,
+                  lineActions: _view.isRunning || _starting
+                      ? const {}
+                      : {
+                          for (var i = 0; i < doc.requests.length; i++)
+                            if (_foldedStarts.isEmpty ||
+                                _foldProjection.visibleBySource.containsKey(
+                                  doc.requests[i].requestLine,
+                                ))
+                              (_foldedStarts.isEmpty
+                                  ? doc.requests[i].requestLine
+                                  : _foldProjection.visibleBySource[doc
+                                        .requests[i]
+                                        .requestLine]!): () =>
+                                  _run(i),
+                        },
+                  foldActions: {
+                    for (final sourceLine in foldEnds.keys)
+                      if (_foldedStarts.isEmpty ||
+                          _foldProjection.visibleBySource.containsKey(
+                            sourceLine,
+                          ))
+                        (_foldedStarts.isEmpty
+                                ? sourceLine
+                                : _foldProjection.visibleBySource[sourceLine]!):
+                            () => _toggleFold(sourceLine),
+                  },
+                  foldedLines: {
+                    for (final sourceLine in _foldedStarts)
+                      if (_foldProjection.visibleBySource.containsKey(
+                        sourceLine,
+                      ))
+                        _foldProjection.visibleBySource[sourceLine]!,
+                  },
+                  lineActionTooltip: context.t.cockpit.httpView.run,
+                ),
+                result: _responseArea(context),
               ),
             ),
             _footer(context),
@@ -1438,8 +1401,8 @@ class _HttpRequestViewState extends State<HttpRequestView> {
     }
     final error = outcome?.error;
     if (error != null) {
-      return Container(
-        alignment: Alignment.topLeft,
+      return SingleChildScrollView(
+        primary: false,
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
