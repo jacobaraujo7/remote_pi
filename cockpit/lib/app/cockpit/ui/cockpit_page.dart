@@ -928,6 +928,19 @@ class _RailPanel extends StatelessWidget {
     return Stack(
       children: [
         ProjectsRail(
+          availableApps: vm.availableApps,
+          onOpenDirectory: (app, path) async {
+            try {
+              await vm.openDirectoryInApp(app, path);
+            } on Object catch (error) {
+              if (!context.mounted) return;
+              await showInfoDialog(
+                context,
+                title: context.t.cockpit.projectsRail.openFailed(path: path),
+                message: error.toString(),
+              );
+            }
+          },
           width: width,
           projects: vm.rootProjects,
           worktreesOf: vm.worktreesOf,
@@ -965,10 +978,12 @@ class _RailPanel extends StatelessWidget {
           onMergeWorktree: (fork) => mergeWorktree(context, fork),
           onSync: (project, rootPath) =>
               syncProject(context, project, rootPath),
-          onPull: (project, rootPath) =>
-              pullProject(context, project, rootPath),
-          onPush: (project, rootPath) =>
-              pushProject(context, project, rootPath),
+          onPull: (project, rootPath) => project.isWorktree
+              ? syncWorktree(context, project, rootPath, push: false)
+              : pullProject(context, project, rootPath),
+          onPush: (project, rootPath) => project.isWorktree
+              ? syncWorktree(context, project, rootPath, push: true)
+              : pushProject(context, project, rootPath),
           onSwitchBranch: (project, rootPath) =>
               switchBranch(context, project, rootPath),
           onReorder: (moved, target, before) =>

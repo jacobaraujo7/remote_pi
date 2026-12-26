@@ -206,10 +206,11 @@ class RemoteWorkspaceController extends ChangeNotifier {
 
   /// Recarrega o `git status` remoto do workspace ativo (se remoto) e notifica.
   /// Chamado ao selecionar e após cada mutação.
-  Future<void> refreshActive() async {
-    final id = selectedId?.call();
+  Future<void> refreshActive() => refreshWorkspace(selectedId?.call());
+
+  Future<void> refreshWorkspace(String? id) async {
     final p = _project(id);
-    final host = activeHost;
+    final host = hostForWorkspace(id);
     final path = p?.remotePath;
     if (p == null || host == null || path == null || path.isEmpty) return;
     await _readGit(p, host);

@@ -311,6 +311,7 @@ flutter:
     - assets/file_icons/
     - assets/db_icons/
     - assets/harness_icons/
+    - assets/editor_icons/
     - assets/sounds/
     - assets/branding/
     # Plano 58 — pipeline local do preview de markdown (markdown-it +

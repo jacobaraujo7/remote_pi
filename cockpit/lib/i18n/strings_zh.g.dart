@@ -732,12 +732,11 @@ class _Translations$cockpit$fileTreePanel$zh extends Translations$cockpit$fileTr
 	@override String get openInExplorer => '在资源管理器中打开';
 	@override String get openInFileManager => '在文件管理器中打开';
 	@override String get open => '打开';
-	@override String get openWith => '打开方式';
-	@override String get openInNewWindow => '在新窗口中打开';
-	@override String get openLayout => '打开布局';
-	@override String get openAsMarkdown => '以 Markdown 打开';
+	@override String get openWith => '默认应用';
+	@override String get openInNewWindow => '新窗口';
+	@override String get openLayout => '布局';
 	@override String get showGitDiff => '显示 git 差异';
-	@override String get createTerminal => '打开终端';
+	@override String get createTerminal => '终端';
 	@override String get rename => '重命名';
 	@override String get copy => '复制';
 	@override String get cut => '剪切';
@@ -787,12 +786,11 @@ class _Translations$cockpit$fileTreePanel$zh extends Translations$cockpit$fileTr
 	@override String diffError({required Object detail}) => '无法读取差异：${detail}';
 	@override String get galleryTooltip => '画廊';
 	@override String get sectionGallery => '画廊';
-	@override String get openAsHtml => '以 HTML 打开';
 	@override String get importQuestionTitle => '复制到此处？';
 	@override String importMessage({required Object count, required Object dest}) => '将 ${count} 项复制到「${dest}」？';
 	@override String get importAction => '复制';
 	@override String get couldNotImportTitle => '无法复制';
-	@override String openInAgent({required Object harness}) => '在 ${harness} 中打开';
+	@override String get fileManager => '文件管理器';
 	@override String get solutionTooltip => '解决方案';
 	@override String get explorerTooltip => '资源管理器';
 	@override String get switchSolution => '切换解决方案';
@@ -1204,10 +1202,17 @@ class _Translations$cockpit$projectsRail$zh extends Translations$cockpit$project
 	@override String get mergeToParent => '合并到父级';
 	@override String get updateFromParent => '从父级更新';
 	@override String get forkWorktree => '派生 worktree';
-	@override String get copyBranch => '复制分支';
+	@override String get copyBranch => '分支名称';
+	@override String get copyPath => '路径';
+	@override String publishBranch({required Object branch, required Object remote}) => '将 ${branch} 发布到 ${remote} 并设置为上游分支？';
+	@override String get chooseRemote => '选择远程仓库';
+	@override String get noRemote => '此仓库没有远程仓库。';
+	@override String get branchChanged => '工作树已不在此分支上。请刷新后重试。';
+	@override String get noUpstream => '此分支没有上游分支。请先推送或在 Git 中设置跟踪。';
+	@override String openFailed({required Object path}) => '无法打开 ${path}。';
 	@override String get remove => '移除';
 	@override String get moveToRealm => '移动到领域';
-	@override String get copyWorkspaceId => '复制工作区 ID';
+	@override String get copyWorkspaceId => '工作区 ID';
 	@override String get rename => '重命名';
 	@override String get close => '关闭';
 	@override String get newRealm => '新建领域…';
@@ -2625,12 +2630,11 @@ extension on TranslationsZh {
 			'cockpit.fileTreePanel.openInExplorer' => '在资源管理器中打开',
 			'cockpit.fileTreePanel.openInFileManager' => '在文件管理器中打开',
 			'cockpit.fileTreePanel.open' => '打开',
-			'cockpit.fileTreePanel.openWith' => '打开方式',
-			'cockpit.fileTreePanel.openInNewWindow' => '在新窗口中打开',
-			'cockpit.fileTreePanel.openLayout' => '打开布局',
-			'cockpit.fileTreePanel.openAsMarkdown' => '以 Markdown 打开',
+			'cockpit.fileTreePanel.openWith' => '默认应用',
+			'cockpit.fileTreePanel.openInNewWindow' => '新窗口',
+			'cockpit.fileTreePanel.openLayout' => '布局',
 			'cockpit.fileTreePanel.showGitDiff' => '显示 git 差异',
-			'cockpit.fileTreePanel.createTerminal' => '打开终端',
+			'cockpit.fileTreePanel.createTerminal' => '终端',
 			'cockpit.fileTreePanel.rename' => '重命名',
 			'cockpit.fileTreePanel.copy' => '复制',
 			'cockpit.fileTreePanel.cut' => '剪切',
@@ -2680,12 +2684,11 @@ extension on TranslationsZh {
 			'cockpit.fileTreePanel.diffError' => ({required Object detail}) => '无法读取差异：${detail}',
 			'cockpit.fileTreePanel.galleryTooltip' => '画廊',
 			'cockpit.fileTreePanel.sectionGallery' => '画廊',
-			'cockpit.fileTreePanel.openAsHtml' => '以 HTML 打开',
 			'cockpit.fileTreePanel.importQuestionTitle' => '复制到此处？',
 			'cockpit.fileTreePanel.importMessage' => ({required Object count, required Object dest}) => '将 ${count} 项复制到「${dest}」？',
 			'cockpit.fileTreePanel.importAction' => '复制',
 			'cockpit.fileTreePanel.couldNotImportTitle' => '无法复制',
-			'cockpit.fileTreePanel.openInAgent' => ({required Object harness}) => '在 ${harness} 中打开',
+			'cockpit.fileTreePanel.fileManager' => '文件管理器',
 			'cockpit.fileTreePanel.solutionTooltip' => '解决方案',
 			'cockpit.fileTreePanel.explorerTooltip' => '资源管理器',
 			'cockpit.fileTreePanel.switchSolution' => '切换解决方案',
@@ -2847,10 +2850,10 @@ extension on TranslationsZh {
 			'cockpit.kanbanView.noComments' => '暂无评论',
 			'cockpit.kanbanView.closeDetail' => '关闭',
 			'cockpit.kanbanView.notABoard' => '此文件还没有 ## 列——将以 Markdown 打开。',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.startBoard' => '创建看板',
 			'cockpit.kanbanView.couldNotSave' => '无法保存看板',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.unrecognizedBlock' => '解析器无法识别——只能整体拖动，不支持内联编辑。',
 			'cockpit.kanbanView.deleteColumnDialog.title' => ({required Object name}) => '删除「${name}」？',
 			'cockpit.kanbanView.deleteColumnDialog.message' => ({required Object count}) => '此列有 ${count}。请选择它们的去向。',
@@ -2962,10 +2965,17 @@ extension on TranslationsZh {
 			'cockpit.projectsRail.mergeToParent' => '合并到父级',
 			'cockpit.projectsRail.updateFromParent' => '从父级更新',
 			'cockpit.projectsRail.forkWorktree' => '派生 worktree',
-			'cockpit.projectsRail.copyBranch' => '复制分支',
+			'cockpit.projectsRail.copyBranch' => '分支名称',
+			'cockpit.projectsRail.copyPath' => '路径',
+			'cockpit.projectsRail.publishBranch' => ({required Object branch, required Object remote}) => '将 ${branch} 发布到 ${remote} 并设置为上游分支？',
+			'cockpit.projectsRail.chooseRemote' => '选择远程仓库',
+			'cockpit.projectsRail.noRemote' => '此仓库没有远程仓库。',
+			'cockpit.projectsRail.branchChanged' => '工作树已不在此分支上。请刷新后重试。',
+			'cockpit.projectsRail.noUpstream' => '此分支没有上游分支。请先推送或在 Git 中设置跟踪。',
+			'cockpit.projectsRail.openFailed' => ({required Object path}) => '无法打开 ${path}。',
 			'cockpit.projectsRail.remove' => '移除',
 			'cockpit.projectsRail.moveToRealm' => '移动到领域',
-			'cockpit.projectsRail.copyWorkspaceId' => '复制工作区 ID',
+			'cockpit.projectsRail.copyWorkspaceId' => '工作区 ID',
 			'cockpit.projectsRail.rename' => '重命名',
 			'cockpit.projectsRail.close' => '关闭',
 			'cockpit.projectsRail.newRealm' => '新建领域…',
@@ -3356,13 +3366,13 @@ extension on TranslationsZh {
 			'settings.page.general.developerModeDesc' => '将 Cockpit 自身的错误和警告记录到单独的遥测存储（「Cockpit」标签）中，并启用性能指标。只对维护此应用的人有用。',
 			'settings.page.general.wordWrapTitle' => '自动换行',
 			'settings.page.general.wordWrapDesc' => '按面板宽度折行显示长行。在编辑器中按 Alt+Z（macOS 为 ⌥Z）切换。',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.general.wordWrap.byLanguage' => 'Markdown 和纯文本',
 			'settings.page.general.wordWrap.always' => '所有文件',
 			'settings.page.general.wordWrap.off' => '关闭',
 			'settings.page.diagnostics.sectionTitle' => '诊断',
 			'settings.page.diagnostics.logFileTitle' => '日志文件',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.diagnostics.logFileDesc' => ({required Object days, required Object path}) => '错误和启动事件记录在这里，保留 ${days} 天。\n${path}',
 			'settings.page.diagnostics.unavailable' => '不可用',
 			'settings.page.diagnostics.reveal' => '显示',

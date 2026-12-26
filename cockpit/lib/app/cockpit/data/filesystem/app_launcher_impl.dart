@@ -17,6 +17,8 @@ const _kCandidates = [
   _Candidate('windsurf', 'Windsurf', 'Windsurf.app'),
   _Candidate('antigravity', 'Antigravity', 'Antigravity.app'),
   _Candidate('vscode', 'Visual Studio Code', 'Visual Studio Code.app'),
+  _Candidate('zed', 'Zed', 'Zed.app'),
+  _Candidate('sublime', 'Sublime Text', 'Sublime Text.app'),
 ];
 
 class _WinCandidate {
@@ -42,6 +44,15 @@ const _kWinCandidates = [
     ('LOCALAPPDATA', r'Programs\Microsoft VS Code\Code.exe'),
     ('ProgramFiles', r'Microsoft VS Code\Code.exe'),
   ]),
+  _WinCandidate('zed', 'Zed', [
+    ('LOCALAPPDATA', r'Programs\Zed\Zed.exe'),
+    ('ProgramFiles', r'Zed\Zed.exe'),
+  ]),
+  _WinCandidate('sublime', 'Sublime Text', [
+    ('ProgramFiles', r'Sublime Text\sublime_text.exe'),
+    ('ProgramFiles', r'Sublime Text 3\sublime_text.exe'),
+    ('LOCALAPPDATA', r'Programs\Sublime Text\sublime_text.exe'),
+  ]),
 ];
 
 class _LinuxCandidate {
@@ -59,6 +70,8 @@ const _kLinuxCandidates = [
   _LinuxCandidate('cursor', 'Cursor', 'cursor'),
   _LinuxCandidate('windsurf', 'Windsurf', 'windsurf'),
   _LinuxCandidate('vscode', 'Visual Studio Code', 'code'),
+  _LinuxCandidate('zed', 'Zed', 'zed'),
+  _LinuxCandidate('sublime', 'Sublime Text', 'subl'),
 ];
 
 /// Lança apps externos pra abrir uma pasta. **macOS**: sonda `/Applications` e
@@ -68,32 +81,44 @@ const _kLinuxCandidates = [
 /// equivalente do Finder (gerenciador de arquivos padrão). Sem ícone fora do
 /// macOS — a UI cai no fallback Material.
 class AppLauncherImpl implements AppLauncherGateway {
-  const AppLauncherImpl();
+  const AppLauncherImpl({
+    this.operatingSystem,
+    this.environment,
+    this.exists,
+    this.which = unixWhich,
+  });
+
+  final String? operatingSystem;
+  final Map<String, String>? environment;
+  final Future<bool> Function(String path)? exists;
+  final Future<String?> Function(String command) which;
+
+  String get _os => operatingSystem ?? Platform.operatingSystem;
 
   @override
   Future<List<LaunchableApp>> probe() async {
-    if (Platform.isMacOS) return _probeMacOS();
-    if (Platform.isWindows) return _probeWindows();
-    if (Platform.isLinux) return _probeLinux();
+    if (_os == 'macos') return _probeMacOS();
+    if (_os == 'windows') return _probeWindows();
+    if (_os == 'linux') return _probeLinux();
     return const <LaunchableApp>[];
   }
 
   @override
   Future<void> launch(LaunchableApp app, String path) async {
-    if (Platform.isWindows) return _launchWindows(app, path);
-    if (Platform.isMacOS) return _launchMacOS(app, path);
-    if (Platform.isLinux) return _launchLinux(app, path);
+    if (_os == 'windows') return _launchWindows(app, path);
+    if (_os == 'macos') return _launchMacOS(app, path);
+    if (_os == 'linux') return _launchLinux(app, path);
   }
 
   @override
   Future<void> openWithDefaultApp(String path) async {
-    if (Platform.isMacOS) {
+    if (_os == 'macos') {
       // `open <path>` abre com o app padrão do tipo (arquivo) ou Finder (pasta).
       await Process.run('open', [path]);
-    } else if (Platform.isLinux) {
-      final xdg = await unixWhich('xdg-open') ?? 'xdg-open';
+    } else if (_os == 'linux') {
+      final xdg = await which('xdg-open') ?? 'xdg-open';
       await Process.run(xdg, [path]);
-    } else if (Platform.isWindows) {
+    } else if (_os == 'windows') {
       // `start` (builtin do cmd) abre com o app padrão via ShellExecute. O `""`
       // é o título da janela — obrigatório quando o alvo pode vir entre aspas.
       await Process.run('cmd', ['/c', 'start', '', path]);
@@ -102,14 +127,14 @@ class AppLauncherImpl implements AppLauncherGateway {
 
   @override
   Future<void> revealInFileManager(String path) async {
-    if (Platform.isMacOS) {
+    if (_os == 'macos') {
       final isDir = await Directory(path).exists();
       if (isDir) {
         await Process.run('open', [path]);
       } else {
         await Process.run('open', ['-R', path]);
       }
-    } else if (Platform.isWindows) {
+    } else if (_os == 'windows') {
       final isDir = await Directory(path).exists();
       final isFile = !isDir && await File(path).exists();
       final winPath = path.replaceAll('/', '\\');
@@ -123,10 +148,10 @@ class AppLauncherImpl implements AppLauncherGateway {
           await Process.run('explorer', [parent.replaceAll('/', '\\')]);
         }
       }
-    } else if (Platform.isLinux) {
+    } else if (_os == 'linux') {
       final isDir = await Directory(path).exists();
       final target = isDir ? path : File(path).parent.path;
-      final xdg = await unixWhich('xdg-open') ?? 'xdg-open';
+      final xdg = await which('xdg-open') ?? 'xdg-open';
       await Process.run(xdg, [target]);
     }
   }
@@ -152,21 +177,33 @@ class AppLauncherImpl implements AppLauncherGateway {
     return found;
   }
 
+  Future<void> _runLauncher(String executable, List<String> args) async {
+    final result = await Process.run(executable, args);
+    if (result.exitCode != 0) {
+      throw ProcessException(
+        executable,
+        args,
+        result.stderr.toString(),
+        result.exitCode,
+      );
+    }
+  }
+
   Future<void> _launchMacOS(LaunchableApp app, String path) async {
     if (app.id == 'finder') {
-      await Process.run('open', [path]);
+      await _runLauncher('open', [path]);
       return;
     }
     final c = _kCandidates.where((x) => x.id == app.id).firstOrNull;
     if (c == null) return;
-    await Process.run('open', ['-a', c.name, path]);
+    await _runLauncher('open', ['-a', c.name, path]);
   }
 
   Future<String?> _findBundle(String bundle) async {
-    final home = Platform.environment['HOME'] ?? '';
+    final home = (environment ?? Platform.environment)['HOME'] ?? '';
     for (final base in ['/Applications', '$home/Applications']) {
       final path = '$base/$bundle';
-      if (await Directory(path).exists()) return path;
+      if (await (exists?.call(path) ?? Directory(path).exists())) return path;
     }
     return null;
   }
@@ -234,7 +271,7 @@ class AppLauncherImpl implements AppLauncherGateway {
     final c = _kWinCandidates.where((x) => x.id == app.id).firstOrNull;
     if (c == null) return;
     final exe = await _findWindowsExe(c);
-    if (exe == null) return;
+    if (exe == null) throw ProcessException(app.name, [path]);
     // IDE abre a pasta como workspace; detached pra não prender o app.
     await Process.start(exe, [path], mode: ProcessStartMode.detached);
   }
@@ -242,26 +279,33 @@ class AppLauncherImpl implements AppLauncherGateway {
   /// Primeiro `.exe` candidato que existir no disco, ou `null`.
   Future<String?> _findWindowsExe(_WinCandidate c) async {
     for (final (envVar, sub) in c.exeCandidates) {
-      final base = Platform.environment[envVar];
+      final base = (environment ?? Platform.environment)[envVar];
       if (base == null || base.isEmpty) continue;
       final exe = '$base\\$sub';
-      if (await File(exe).exists()) return exe;
+      if (await (exists?.call(exe) ?? File(exe).exists())) return exe;
     }
     return null;
   }
 
   // ---- Linux ----------------------------------------------------------------
 
+  Future<String?> _linuxCommand(_LinuxCandidate candidate) async {
+    final path = await which(candidate.command);
+    // Algumas distribuições usam zeditor para evitar conflito com o ZFS.
+    if (path == null && candidate.id == 'zed') return which('zeditor');
+    return path;
+  }
+
   Future<List<LaunchableApp>> _probeLinux() async {
     final found = <LaunchableApp>[];
     for (final c in _kLinuxCandidates) {
-      if (await unixWhich(c.command) != null) {
+      if (await _linuxCommand(c) != null) {
         found.add(LaunchableApp(id: c.id, name: c.name));
       }
     }
     // Gerenciador de arquivos via `xdg-open` — equivalente do Finder/Explorer,
     // presente em praticamente todo desktop Linux (xdg-utils).
-    if (await unixWhich('xdg-open') != null) {
+    if (await which('xdg-open') != null) {
       found.add(const LaunchableApp(id: 'files', name: 'Arquivos'));
     }
     return found;
@@ -270,13 +314,13 @@ class AppLauncherImpl implements AppLauncherGateway {
   Future<void> _launchLinux(LaunchableApp app, String path) async {
     if (app.id == 'files') {
       // Abre a pasta no gerenciador de arquivos padrão.
-      final xdg = await unixWhich('xdg-open') ?? 'xdg-open';
-      await Process.run(xdg, [path]);
+      final xdg = await which('xdg-open') ?? 'xdg-open';
+      await _runLauncher(xdg, [path]);
       return;
     }
     final c = _kLinuxCandidates.where((x) => x.id == app.id).firstOrNull;
     if (c == null) return;
-    final exe = await unixWhich(c.command) ?? c.command;
+    final exe = await _linuxCommand(c) ?? c.command;
     // IDE abre a pasta como workspace; detached pra não prender o app.
     await Process.start(exe, [path], mode: ProcessStartMode.detached);
   }

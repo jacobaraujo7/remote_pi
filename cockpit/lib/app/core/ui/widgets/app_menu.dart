@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyEvent, KeyDownEvent, LogicalKeyboardKey;
 import 'package:cockpit/app/core/ui/themes/themes.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -93,76 +95,19 @@ Future<T?> showAppMenu<T>(
   // do submenu processar o clique).
   final groupId = Object();
 
-  // Submenu aberto (no máximo um) — abrimos nós mesmos pra controlar o
-  // TapRegion group e o fechamento junto com o menu raiz.
-  OverlayCompleter<void>? subMenu;
-  void closeSubMenu() {
-    if (subMenu?.isCompleted == false) subMenu!.remove();
-    subMenu = null;
-  }
-
-  // Ponto do clique em coordenadas de janela — o handler do app converte pro
-  // espaço do overlay (ver [AppPopoverOverlayHandler]).
-  final Offset? position = globalPosition;
-
-  /// Abre os filhos de [item] ao lado do próprio item ([itemContext]).
-  /// A escolha de um filho resolve o future do MENU raiz ([menuContext]).
-  void openSubMenu(
-    BuildContext menuContext,
-    BuildContext itemContext,
-    AppMenuItem<T> item,
-  ) {
-    closeSubMenu();
-    final box = itemContext.findRenderObject();
-    if (box is! RenderBox) return;
-    // Top-right do item + respiro.
-    final anchor = box.localToGlobal(Offset(box.size.width, 0));
-    subMenu = showPopover<void>(
-      context: itemContext,
-      position: anchor + const Offset(4, -6),
-      follow: false,
-      alignment: Alignment.topLeft,
-      modal: false,
-      consumeOutsideTaps: false,
-      dismissBackdropFocus: false,
-      regionGroupId: groupId,
-      builder: (subContext) => ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 180, maxWidth: 320),
-        child: DropdownMenu(
-          children: [
-            for (final child in item.children!)
-              MenuButton(
-                enabled: child.enabled,
-                leading: child.icon != null
-                    ? Icon(
-                        child.icon,
-                        size: 15,
-                        color: !child.enabled ? colors.text4 : colors.text3,
-                      )
-                    : null,
-                onPressed: (_) {
-                  closeSubMenu();
-                  closeOverlay<T>(menuContext, child.value);
-                },
-                child: Text(
-                  child.label,
-                  overflow: TextOverflow.ellipsis,
-                  style: subContext.typo.body.copyWith(
-                    fontSize: 13,
-                    color: !child.enabled ? colors.text4 : colors.text,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+  // Um overlay por nível. Ao trocar de grupo, preserve os ancestrais.
+  final levels = <OverlayCompleter<void>>[];
+  void closeFrom(int depth) {
+    while (levels.length > depth) {
+      final level = levels.removeLast();
+      if (!level.isCompleted) level.remove();
+    }
   }
 
   final overlay = showPopover<T>(
     context: context,
     // Ponto do clique (menu de contexto) ou âncora no trigger (dropdown).
-    position: position,
+    position: globalPosition,
     // Com posição explícita, `follow` precisa ser false: o default (true)
     // liga um ticker que recalcula a posição A PARTIR DO WIDGET âncora a cada
     // frame, sobrescrevendo o ponto do clique — o menu "grudava" no top-left
@@ -173,8 +118,12 @@ Future<T?> showAppMenu<T>(
     offset: anchored ? const Offset(0, 4) : null,
     regionGroupId: groupId,
     builder: (menuContext) {
+      late final void Function(BuildContext, AppMenuItem<T>, int) openSubMenu;
       // DropdownMenu embrulha os MenuButton num MenuGroup (exigido) + MenuPopup.
-      Widget buildMenu(List<AppMenuItem<T>> visible) => DropdownMenu(
+      Widget buildMenu(
+        List<AppMenuItem<T>> visible, [
+        int depth = 0,
+      ]) => DropdownMenu(
         children: [
           for (final item in visible)
             if (item.isDivider)
@@ -187,9 +136,11 @@ Future<T?> showAppMenu<T>(
               _AppMenuEntry(
                 hasLeading: item.leading != null || item.icon != null,
                 onEnter: (itemContext) => item.children != null && item.enabled
-                    ? openSubMenu(menuContext, itemContext, item)
-                    : closeSubMenu(),
+                    ? openSubMenu(itemContext, item, depth)
+                    : closeFrom(depth),
                 child: MenuButton(
+                  // O fechamento é explícito e sempre resolve o menu raiz.
+                  autoClose: false,
                   enabled: item.enabled,
                   leading:
                       item.leading ??
@@ -214,9 +165,10 @@ Future<T?> showAppMenu<T>(
                   // Com filhos, o clique no pai não escolhe nada — só abre o
                   // submenu (redundante com o hover, cobre toque/teclado).
                   onPressed: item.children != null
-                      ? (ctx) => openSubMenu(menuContext, ctx, item)
+                      ? (ctx) => openSubMenu(ctx, item, depth)
                       : (ctx) {
-                          closeOverlay<T>(ctx, item.value);
+                          closeFrom(0);
+                          closeOverlay<T>(menuContext, item.value);
                         },
                   child:
                       item.labelWidget ??
@@ -234,6 +186,34 @@ Future<T?> showAppMenu<T>(
               ),
         ],
       );
+
+      openSubMenu = (itemContext, item, depth) {
+        if (!menuContext.mounted || levels.length < depth) return;
+        final box = itemContext.findRenderObject();
+        if (box is! RenderBox) return;
+        closeFrom(depth);
+        levels.add(
+          showPopover<void>(
+            context: itemContext,
+            alignment: Alignment.topLeft,
+            anchorAlignment: Alignment.topRight,
+            offset: const Offset(4, -6),
+            follow: false,
+            modal: false,
+            consumeOutsideTaps: false,
+            dismissBackdropFocus: false,
+            regionGroupId: groupId,
+            builder: (subContext) => ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: 180,
+                maxWidth: 320,
+                maxHeight: MediaQuery.sizeOf(subContext).height * 0.78,
+              ),
+              child: buildMenu(item.children!, depth + 1),
+            ),
+          ),
+        );
+      };
 
       // Lista longa (catálogo de modelos de um harness, por exemplo) ganha um
       // campo de filtro no topo: sem ele o usuário rola dezenas de itens.
@@ -261,7 +241,23 @@ Future<T?> showAppMenu<T>(
   );
   // Fechar o menu raiz (escolha, ESC, clique fora ou outro menu abrindo via
   // trackMenuOverlay) derruba o submenu junto.
-  overlay.future.whenComplete(closeSubMenu);
+  bool dismissOnEscape(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        overlay.isCompleted ||
+        _activeMenu != overlay) {
+      return false;
+    }
+    closeFrom(0);
+    overlay.remove();
+    return true;
+  }
+
+  HardwareKeyboard.instance.addHandler(dismissOnEscape);
+  overlay.future.whenComplete(() {
+    HardwareKeyboard.instance.removeHandler(dismissOnEscape);
+    closeFrom(0);
+  });
   trackMenuOverlay(overlay);
   return overlay.future;
 }

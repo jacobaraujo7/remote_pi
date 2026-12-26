@@ -1679,23 +1679,20 @@ class Translations$cockpit$fileTreePanel$en {
 	/// en: 'Open'
 	String get open => 'Open';
 
-	/// en: 'Open with'
-	String get openWith => 'Open with';
+	/// en: 'Default App'
+	String get openWith => 'Default App';
 
-	/// en: 'Open in new window'
-	String get openInNewWindow => 'Open in new window';
+	/// en: 'New Window'
+	String get openInNewWindow => 'New Window';
 
-	/// en: 'Open layout'
-	String get openLayout => 'Open layout';
-
-	/// en: 'Open as markdown'
-	String get openAsMarkdown => 'Open as markdown';
+	/// en: 'Layout'
+	String get openLayout => 'Layout';
 
 	/// en: 'Show git diff'
 	String get showGitDiff => 'Show git diff';
 
-	/// en: 'Open terminal'
-	String get createTerminal => 'Open terminal';
+	/// en: 'Terminal'
+	String get createTerminal => 'Terminal';
 
 	/// en: 'Rename'
 	String get rename => 'Rename';
@@ -1844,9 +1841,6 @@ class Translations$cockpit$fileTreePanel$en {
 	/// en: 'GALLERY'
 	String get sectionGallery => 'GALLERY';
 
-	/// en: 'Open as HTML'
-	String get openAsHtml => 'Open as HTML';
-
 	/// en: 'Copy here?'
 	String get importQuestionTitle => 'Copy here?';
 
@@ -1859,8 +1853,8 @@ class Translations$cockpit$fileTreePanel$en {
 	/// en: 'Could not copy'
 	String get couldNotImportTitle => 'Could not copy';
 
-	/// en: 'Open in ${harness}'
-	String openInAgent({required Object harness}) => 'Open in ${harness}';
+	/// en: 'File Manager'
+	String get fileManager => 'File Manager';
 
 	/// en: 'Solution'
 	String get solutionTooltip => 'Solution';
@@ -2814,8 +2808,29 @@ class Translations$cockpit$projectsRail$en {
 	/// en: 'Fork Worktree'
 	String get forkWorktree => 'Fork Worktree';
 
-	/// en: 'Copy branch'
-	String get copyBranch => 'Copy branch';
+	/// en: 'Branch Name'
+	String get copyBranch => 'Branch Name';
+
+	/// en: 'Path'
+	String get copyPath => 'Path';
+
+	/// en: 'Publish ${branch} to ${remote} and set it as the upstream?'
+	String publishBranch({required Object branch, required Object remote}) => 'Publish ${branch} to ${remote} and set it as the upstream?';
+
+	/// en: 'Choose a remote'
+	String get chooseRemote => 'Choose a remote';
+
+	/// en: 'This repository has no remotes.'
+	String get noRemote => 'This repository has no remotes.';
+
+	/// en: 'The worktree is no longer on this branch. Refresh and try again.'
+	String get branchChanged => 'The worktree is no longer on this branch. Refresh and try again.';
+
+	/// en: 'This branch has no upstream. Push it first or configure tracking in Git.'
+	String get noUpstream => 'This branch has no upstream. Push it first or configure tracking in Git.';
+
+	/// en: 'Could not open ${path}.'
+	String openFailed({required Object path}) => 'Could not open ${path}.';
 
 	/// en: 'Remove'
 	String get remove => 'Remove';
@@ -2823,8 +2838,8 @@ class Translations$cockpit$projectsRail$en {
 	/// en: 'Move to realm'
 	String get moveToRealm => 'Move to realm';
 
-	/// en: 'Copy workspace id'
-	String get copyWorkspaceId => 'Copy workspace id';
+	/// en: 'Workspace ID'
+	String get copyWorkspaceId => 'Workspace ID';
 
 	/// en: 'Rename'
 	String get rename => 'Rename';
@@ -5496,12 +5511,11 @@ extension on Translations {
 			'cockpit.fileTreePanel.openInExplorer' => 'Open in Explorer',
 			'cockpit.fileTreePanel.openInFileManager' => 'Open in file manager',
 			'cockpit.fileTreePanel.open' => 'Open',
-			'cockpit.fileTreePanel.openWith' => 'Open with',
-			'cockpit.fileTreePanel.openInNewWindow' => 'Open in new window',
-			'cockpit.fileTreePanel.openLayout' => 'Open layout',
-			'cockpit.fileTreePanel.openAsMarkdown' => 'Open as markdown',
+			'cockpit.fileTreePanel.openWith' => 'Default App',
+			'cockpit.fileTreePanel.openInNewWindow' => 'New Window',
+			'cockpit.fileTreePanel.openLayout' => 'Layout',
 			'cockpit.fileTreePanel.showGitDiff' => 'Show git diff',
-			'cockpit.fileTreePanel.createTerminal' => 'Open terminal',
+			'cockpit.fileTreePanel.createTerminal' => 'Terminal',
 			'cockpit.fileTreePanel.rename' => 'Rename',
 			'cockpit.fileTreePanel.copy' => 'Copy',
 			'cockpit.fileTreePanel.cut' => 'Cut',
@@ -5551,12 +5565,11 @@ extension on Translations {
 			'cockpit.fileTreePanel.diffError' => ({required Object detail}) => 'Could not read the diff: ${detail}',
 			'cockpit.fileTreePanel.galleryTooltip' => 'Gallery',
 			'cockpit.fileTreePanel.sectionGallery' => 'GALLERY',
-			'cockpit.fileTreePanel.openAsHtml' => 'Open as HTML',
 			'cockpit.fileTreePanel.importQuestionTitle' => 'Copy here?',
 			'cockpit.fileTreePanel.importMessage' => ({required Object count, required Object dest}) => 'Copy ${count} items into “${dest}”?',
 			'cockpit.fileTreePanel.importAction' => 'Copy',
 			'cockpit.fileTreePanel.couldNotImportTitle' => 'Could not copy',
-			'cockpit.fileTreePanel.openInAgent' => ({required Object harness}) => 'Open in ${harness}',
+			'cockpit.fileTreePanel.fileManager' => 'File Manager',
 			'cockpit.fileTreePanel.solutionTooltip' => 'Solution',
 			'cockpit.fileTreePanel.explorerTooltip' => 'Explorer',
 			'cockpit.fileTreePanel.switchSolution' => 'Switch solution',
@@ -5718,10 +5731,10 @@ extension on Translations {
 			'cockpit.kanbanView.emptyColumn' => 'No cards',
 			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 card', other: '${n} cards', ), 
 			'cockpit.kanbanView.notes' => 'Note',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.notesPlaceholder' => 'Write a note',
 			'cockpit.kanbanView.comments' => 'Comments',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.addComment' => 'Add comment',
 			'cockpit.kanbanView.commentPlaceholder' => 'Write a comment',
 			'cockpit.kanbanView.noComments' => 'No comments yet',
@@ -5840,10 +5853,17 @@ extension on Translations {
 			'cockpit.projectsRail.mergeToParent' => 'Merge to Parent',
 			'cockpit.projectsRail.updateFromParent' => 'Update from Parent',
 			'cockpit.projectsRail.forkWorktree' => 'Fork Worktree',
-			'cockpit.projectsRail.copyBranch' => 'Copy branch',
+			'cockpit.projectsRail.copyBranch' => 'Branch Name',
+			'cockpit.projectsRail.copyPath' => 'Path',
+			'cockpit.projectsRail.publishBranch' => ({required Object branch, required Object remote}) => 'Publish ${branch} to ${remote} and set it as the upstream?',
+			'cockpit.projectsRail.chooseRemote' => 'Choose a remote',
+			'cockpit.projectsRail.noRemote' => 'This repository has no remotes.',
+			'cockpit.projectsRail.branchChanged' => 'The worktree is no longer on this branch. Refresh and try again.',
+			'cockpit.projectsRail.noUpstream' => 'This branch has no upstream. Push it first or configure tracking in Git.',
+			'cockpit.projectsRail.openFailed' => ({required Object path}) => 'Could not open ${path}.',
 			'cockpit.projectsRail.remove' => 'Remove',
 			'cockpit.projectsRail.moveToRealm' => 'Move to realm',
-			'cockpit.projectsRail.copyWorkspaceId' => 'Copy workspace id',
+			'cockpit.projectsRail.copyWorkspaceId' => 'Workspace ID',
 			'cockpit.projectsRail.rename' => 'Rename',
 			'cockpit.projectsRail.close' => 'Close',
 			'cockpit.projectsRail.newRealm' => 'New realm…',
@@ -6227,13 +6247,13 @@ extension on Translations {
 			'settings.page.general.showCockpitTitle' => 'Show Cockpit terminal',
 			'settings.page.general.showCockpitDesc' => 'Keep a pathless, terminal-only workspace pinned at the top of the rail. Turning it off closes its terminals.',
 			'settings.page.general.launchAtStartupTitle' => 'Launch at login',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.general.launchAtStartupDesc' => 'Start Cockpit automatically when you sign in to your computer.',
 			'settings.page.general.sectionUpdates' => 'Updates',
 			'settings.page.general.checkUpdatesTitle' => 'Check for updates',
 			'settings.page.general.checkUpdatesDesc' => 'How often Cockpit should look for new versions.',
 			'settings.page.general.updateFrequency.daily' => 'Daily',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.general.updateFrequency.weekly' => 'Weekly',
 			'settings.page.general.updateFrequency.monthly' => 'Monthly',
 			'settings.page.general.updateFrequency.never' => 'Never',

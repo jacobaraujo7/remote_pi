@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:cockpit/app/cockpit/domain/worktree_sync.dart';
+import 'package:cockpit/app/cockpit/ui/actions/remote_workspace_actions.dart';
 import 'package:cockpit/app/cockpit/domain/contracts/git_command_runner.dart';
 import 'package:cockpit/app/cockpit/domain/entities/project.dart';
 import 'package:cockpit/app/cockpit/ui/actions/workspace_actions.dart';
@@ -172,4 +176,105 @@ Future<void> removeWorktree(BuildContext context, Project fork) async {
     title: context.t.cockpit.cockpitPage.failedToRemoveWorktreeTitle,
     message: err,
   );
+}
+
+/// Push e pull operam somente no checkout do fork, inclusive via SSH.
+Future<void> syncWorktree(
+  BuildContext context,
+  Project fork,
+  String path, {
+  required bool push,
+}) async {
+  final vm = _vm(context);
+  final tr = context.t.cockpit.projectsRail;
+  final page = context.t.cockpit.cockpitPage;
+  final title = push
+      ? page.pushTitle(label: fork.name)
+      : page.pullTitle(label: fork.name);
+
+  Future<String> read(List<String> args) async {
+    if (fork.isRemoteTerminal) {
+      final result = await vm.remoteGitRun(fork.id, args, root: path);
+      if (result.code != 0) throw Exception(result.stderr);
+      return result.stdout;
+    }
+    final (code, output) = await vm.git.output(path, args);
+    if (code != 0) throw Exception(output);
+    return output;
+  }
+
+  try {
+    final target = await WorktreeSyncTarget.read(fork.name, read);
+    if (!context.mounted) return;
+    if (target == null) {
+      await showInfoDialog(context, title: title, message: tr.branchChanged);
+      return;
+    }
+    String? publishTo;
+    if (target.remote == null) {
+      if (!push) {
+        await showInfoDialog(context, title: title, message: tr.noUpstream);
+        return;
+      }
+      final remotes = const LineSplitter().convert(await read(['remote']));
+      if (!context.mounted) return;
+      if (remotes.isEmpty) {
+        await showInfoDialog(context, title: title, message: tr.noRemote);
+        return;
+      }
+      publishTo = remotes.contains('origin')
+          ? 'origin'
+          : remotes.length == 1
+          ? remotes.single
+          : await showDialog<String>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: Text(tr.chooseRemote),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final remote in remotes)
+                        GhostButton(
+                          onPressed: () => Navigator.of(ctx).pop(remote),
+                          child: Text(remote),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+      if (!context.mounted || publishTo == null) return;
+      final confirmed = await showConfirmDialog(
+        context,
+        title: title,
+        message: tr.publishBranch(branch: fork.name, remote: publishTo),
+        confirmLabel: tr.push,
+      );
+      if (!confirmed || !context.mounted) return;
+    }
+    final args = push ? target.push(publishTo: publishTo) : target.pull();
+    if (fork.isRemoteTerminal) {
+      await runRemoteGitDialog(
+        context,
+        fork.id,
+        args,
+        title: title,
+        root: path,
+      );
+    } else {
+      final process = vm.runWorktreeGit(path, args);
+      await showGitProcessDialog(
+        context,
+        title: title,
+        output: process.output,
+        success: process.exitCode.then((code) => code == 0),
+      );
+      await vm.refreshGitProject(fork.id);
+    }
+  } on Object catch (error) {
+    if (context.mounted) {
+      await showInfoDialog(context, title: title, message: error.toString());
+    }
+  }
 }

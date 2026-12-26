@@ -132,6 +132,8 @@ Widget _rail({
       '/',
       child: (context, state) => Scaffold(
         child: ProjectsRail(
+          availableApps: const [],
+          onOpenDirectory: (_, _) {},
           projects: projects,
           worktreesOf: (id) => forksOf[id] ?? const [],
           worktreesExpanded: (_) => expanded,
