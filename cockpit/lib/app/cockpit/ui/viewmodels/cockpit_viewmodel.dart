@@ -535,16 +535,29 @@ class CockpitViewModel extends ChangeNotifier
   void _rememberSidebarPanel(String id, SidebarPanel panel) {
     if (sidebarPanelFor(id) == panel) return;
     _sidebarPanels[id] = panel;
+    _saveWorkspacePreferences(id);
+  }
+
+  void _rememberDiffViewMode(String id, DiffViewMode mode) {
+    if (_savedLayouts[id]?[kDiffViewModeKey] == mode.name) return;
+    _savedLayouts[id] = {
+      ...?_savedLayouts[id],
+      kDiffViewModeKey: mode.name,
+    };
+    _saveWorkspacePreferences(id);
+  }
+
+  void _saveWorkspacePreferences(String id) {
     final activation = _projectActivations[id];
     if (activation != null) {
       // A click during lazy restore must not overwrite an unread layout.
-      unawaited(activation.then((_) => _persistSidebarPanel(id)));
+      unawaited(activation.then((_) => _persistWorkspacePreferences(id)));
       return;
     }
-    _persistSidebarPanel(id);
+    _persistWorkspacePreferences(id);
   }
 
-  void _persistSidebarPanel(String id) {
+  void _persistWorkspacePreferences(String id) {
     if (_projectById(id) == null) return;
     // Enter the existing store immediately so window-close flushAll includes
     // this choice. Preserve other fields even without an initialized pane tree.
@@ -3372,6 +3385,7 @@ class CockpitViewModel extends ChangeNotifier
     // Reutiliza a aba de preview de diff, se houver.
     if (isPreview && previewCandidate != null) {
       previewCandidate
+        ..setViewMode(diffViewModeOf(_savedLayouts[projectId]), remember: false)
         ..replaceDiff(diff, path)
         ..commitHash = commitHash
         ..repoRoot = commitHash == null ? null : root
@@ -3391,6 +3405,8 @@ class CockpitViewModel extends ChangeNotifier
     }
 
     final viewer = DiffViewerSession(
+      viewMode: diffViewModeOf(_savedLayouts[projectId]),
+      onViewModeSelected: _rememberDiffViewMode,
       id: _nid('d'),
       projectId: projectId,
       path: path,
@@ -3441,6 +3457,67 @@ class CockpitViewModel extends ChangeNotifier
 
   /// Conteúdo integral da versão direita do diff. Carregado somente quando o
   /// usuário escolhe Modified content; os hunks não incluem o arquivo todo.
+  Future<RemoteGitService> diffGit(String id) async {
+    final host = remoteHostForWorkspace(id);
+    if (host == null) throw StateError('Disconnected');
+    return _remoteHosts.gitServiceFor(host);
+  }
+
+  bool diffRemote(String id) => _isRemoteWorkspace(id);
+
+  Future<void> saveDiffText(
+    DiffViewerSession s,
+    String original,
+    String next,
+  ) async {
+    final target = s.path;
+    if (s.commitHash != null ||
+        original.contains('\uFFFD') ||
+        original.contains('\x00')) {
+      throw StateError('Unsupported file');
+    }
+    if (_sessions.values.whereType<FileViewerSession>().any(
+      (f) => f.path == target && f.dirty,
+    )) {
+      throw StateError('Save pending editor changes first.');
+    }
+    final host = remoteHostForWorkspace(s.projectId);
+    if (host == null && _isRemoteWorkspace(s.projectId)) {
+      throw StateError('Disconnected');
+    }
+    final service = host == null
+        ? null
+        : await _remoteHosts.fileServiceFor(host);
+    final bytes = service == null
+        ? await File(target).readAsBytes()
+        : await service.read(target);
+    if (!identical(_sessions[s.id], s) ||
+        s.path != target ||
+        utf8.decode(bytes) != original) {
+      throw StateError('File changed. Reopen the diff.');
+    }
+    final encoded = utf8.encode(next);
+    final output =
+        bytes.length >= 3 &&
+            bytes[0] == 239 &&
+            bytes[1] == 187 &&
+            bytes[2] == 191
+        ? [239, 187, 191, ...encoded]
+        : encoded;
+    if (service == null) {
+      await File(target).writeAsBytes(output);
+    } else {
+      await service.write(target, Uint8List.fromList(output));
+    }
+    _lastEditAt[s.projectId] = DateTime.now();
+    await refreshGitProject(s.projectId);
+  }
+
+  Future<FileDiff> reloadDiff(DiffViewerSession s, String root) =>
+      _isRemoteWorkspace(s.projectId)
+      ? _remoteFileDiff(root, s.path)
+      : _gitDiff.read(root, s.path);
+
   Future<String> loadModifiedDiffContent(DiffViewerSession session) async {
     final path = session.path;
     final hash = session.commitHash;
@@ -7991,6 +8068,8 @@ class CockpitViewModel extends ChangeNotifier
                 previousRelativePath: previousRelativePath,
               );
         _sessions[id] = DiffViewerSession(
+          viewMode: diffViewModeOf(_savedLayouts[project.id]),
+          onViewModeSelected: _rememberDiffViewMode,
           id: id,
           projectId: project.id,
           path: path,
@@ -8185,6 +8264,7 @@ class CockpitViewModel extends ChangeNotifier
       // sobrevive à sessão sem inventar outro store.
       kWorktreesExpandedKey: worktreesExpanded(projectId),
       kSidebarPanelKey: sidebarPanelFor(projectId).name,
+      kDiffViewModeKey: diffViewModeOf(_savedLayouts[projectId]).name,
       'presentation': presentationFor(projectId).toJson(),
       'graph': {
         'boxes': [

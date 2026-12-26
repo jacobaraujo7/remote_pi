@@ -117,6 +117,14 @@ class RemoteGitService implements GitService {
   Future<void> commit(String repoPath, String message) =>
       _call('git.commit', {'repo': repoPath, 'message': message});
 
+  Future<void> applyPatch(String repo, String patch, String action) async {
+    await _call('git.applyPatch', {
+      'repo': repo,
+      'patch': patch,
+      'action': action,
+    });
+  }
+
   @override
   Future<GitRunResult> run(String repoPath, List<String> args) async {
     final data = await _call('git.run', {'repo': repoPath, 'args': args});

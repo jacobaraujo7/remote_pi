@@ -30,6 +30,7 @@ PATH). `ck` is the same binary under a shorter name.
 | `read-tab [<label\|id>] [--lines N]` | a tab's rendered output, tail by default |
 | `list-tasks` · `run-task` · `stop-task` · `restart-task` · `send-task-key` · `read-task` | drive and read the Tasks panel |
 | `list-tabs` · `list-workspaces` | what is open (ids change every boot) |
+| `review list` · `review show <id>` · `review resolve <id>` | inspect and resolve diff comments (cockpit-review) |
 | `new-workspace <path> [--host]` · `close-workspace` · `rename-workspace` | the rail |
 | `orchestrate <file.ckp> [--append]` | apply a pane layout (format: cockpit-design, `references/ckp.md`) |
 | `panel new --template <t> <file>` · `panel screenshot [<target>]` | scaffold a `.panel`, see it as a PNG (cockpit-design) |

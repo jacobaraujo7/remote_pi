@@ -1,3 +1,4 @@
+import 'diff_tools.dart';
 import 'package:cockpit/app/cockpit/domain/entities/file_diff.dart';
 import 'package:cockpit/app/cockpit/ui/session/diff_viewer_session.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/file_path_breadcrumb.dart';
@@ -54,11 +55,23 @@ class DiffViewer extends StatelessWidget {
               loadingModifiedContent: session.loadingModifiedContent,
             ),
           ),
-          _DiffFooter(
+          DiffFooter(
             path: displayPath ?? session.path,
             fileName: session.title,
             mode: session.viewMode,
-            onSelect: _selectMode,
+            onSelect: (mode) {
+              final tools = DiffToolsState.of(context);
+              if (tools?.mode == 'Staged' && mode != DiffViewMode.sideBySide) {
+                tools!.run(() async {
+                  await tools.refresh('HEAD');
+                  if (!tools.mounted) return;
+                  tools.document?.switchMode(mode);
+                  session.setViewMode(mode);
+                });
+              } else {
+                _selectMode(mode);
+              }
+            },
           ),
         ],
       ),
@@ -71,8 +84,9 @@ class DiffViewer extends StatelessWidget {
   }
 }
 
-class _DiffFooter extends StatelessWidget {
-  const _DiffFooter({
+class DiffFooter extends StatelessWidget {
+  const DiffFooter({
+    super.key,
     required this.path,
     required this.fileName,
     required this.mode,
@@ -217,10 +231,10 @@ double _diffLineHeight(BuildContext context) {
 }
 
 double _measuredSideWidth(BuildContext context, FileDiff diff) =>
-    _measuredTextWidth(context, [
-      for (final hunk in diff.hunks)
-        for (final line in hunk.lines) line.text,
-    ]);
+    _measuredTextWidth(
+      context,
+      diff.hunks.expand((h) => h.lines).map((l) => l.text),
+    );
 
 double _measuredTextWidth(BuildContext context, Iterable<String> lines) {
   var longest = '';
@@ -233,7 +247,7 @@ double _measuredTextWidth(BuildContext context, Iterable<String> lines) {
     textDirection: TextDirection.ltr,
     textScaler: MediaQuery.textScalerOf(context),
   )..layout();
-  final width = painter.width + 60;
+  final width = painter.width + 82;
   painter.dispose();
   return width.clamp(_minSideWidth, double.infinity);
 }
@@ -303,8 +317,9 @@ class _DiffBody extends StatefulWidget {
 class _DiffBodyState extends State<_DiffBody> {
   /// Lista plana de itens (hunk headers + rows). Recalculada só quando o diff
   /// muda, não a cada `build()`.
-  late List<_Item> _items;
-  late List<_Item> _inline;
+  List<_Item>? _splitCache, _inlineCache;
+  List<_Item> get _items => _splitCache ??= _buildDiffItems(widget.diff.hunks);
+  List<_Item> get _inline => _inlineCache ??= _inlineItems(widget.diff.hunks);
   double? _sideWidth;
   late double _lineHeight;
   double? _modifiedWidth;
@@ -344,8 +359,6 @@ class _DiffBodyState extends State<_DiffBody> {
     _rightVertical.addListener(
       () => _syncScroll(_rightVertical, _leftVertical),
     );
-    _items = _buildDiffItems(widget.diff.hunks);
-    _inline = _inlineItems(widget.diff.hunks);
   }
 
   void _syncScroll(ScrollController source, ScrollController target) {
@@ -377,8 +390,8 @@ class _DiffBodyState extends State<_DiffBody> {
     super.didUpdateWidget(old);
     if (!identical(old.diff, widget.diff)) {
       _sideWidth = null;
-      _items = _buildDiffItems(widget.diff.hunks);
-      _inline = _inlineItems(widget.diff.hunks);
+      _splitCache = null;
+      _inlineCache = null;
     }
   }
 
@@ -858,6 +871,7 @@ class _Side extends StatelessWidget {
     final colors = context.colors;
     final typo = context.typo;
 
+    final tools = DiffToolsState.of(context);
     Color bg = Colors.transparent;
     final l = line;
     if (l != null && l.kind != DiffLineKind.context) {
@@ -870,7 +884,7 @@ class _Side extends StatelessWidget {
     final text = l?.text ?? '';
     // Syntax highlight por linha (o highlight.js reseta estado a cada linha —
     // aceitável para diff). `null` → renderiza texto puro.
-    final span = text.isEmpty
+    final span = text.isEmpty || text.length > 4096
         ? null
         : buildCodeSpan(
             context,
@@ -911,6 +925,21 @@ class _Side extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (tools != null &&
+                tools.mode == 'Staged' &&
+                tools.s.viewMode == DiffViewMode.sideBySide)
+              SizedBox(
+                width: 18,
+                child: l != null && tools.stagedStarts.contains(l)
+                    ? tools.unstageControl(l)
+                    : null,
+              ),
+            if (tools != null && tools.s.viewMode == DiffViewMode.inline)
+              SelectionContainer.disabled(
+                child: l == null
+                    ? const SizedBox(width: 18)
+                    : tools.button(l, side == _SideKind.old),
+              ),
             // Números e marcador ficam fora da seleção para copiar só o código.
             if (inline) ...[
               gutter(l?.oldLine, column: 'old'),

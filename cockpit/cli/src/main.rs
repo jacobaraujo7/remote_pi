@@ -74,6 +74,7 @@ fn main() {
         "run-task" | "stop-task" | "restart-task" | "send-task-key" => commands::task(first, args),
         "db" => commands::db(args),
         "telemetry" => telemetry::telemetry(args),
+        "review" => telemetry::review(args),
         "http" => commands::http(args),
         "redis" => commands::redis(args),
         "mongo" => commands::mongo(args),

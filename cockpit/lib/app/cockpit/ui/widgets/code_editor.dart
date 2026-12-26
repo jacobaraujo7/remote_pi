@@ -89,6 +89,13 @@ class CodeEditor extends StatefulWidget {
     this.foldActions = const {},
     this.foldedLines = const {},
     this.lineNumbers,
+    this.diffScroll,
+    this.diffInitialLine,
+    this.diffGutter,
+    this.diffGutterWidth,
+    this.diffTint,
+    this.diffKey,
+
     this.readOnly = false,
     this.onCodeTap,
     this.compactGutter = false,
@@ -156,6 +163,13 @@ class CodeEditor extends StatefulWidget {
   final Map<int, VoidCallback> foldActions;
   final Set<int> foldedLines;
   final List<int>? lineNumbers;
+  final ScrollController? diffScroll;
+  final int? diffInitialLine;
+  final Widget Function(int)? diffGutter;
+  final double? diffGutterWidth;
+  final Color? Function(int)? diffTint;
+  final KeyEventResult Function(KeyEvent)? diffKey;
+
   final bool readOnly;
   final VoidCallback? onCodeTap;
 
@@ -203,7 +217,7 @@ class _CodeEditorState extends State<CodeEditor> {
   // auto-scroll e a âncora da seleção (recalculada de global→local a cada drag)
   // escorregaria junto. Com o scroll interno, o campo fica parado e só o
   // conteúdo rola → âncora estável. O gutter espelha `_vertical` via `_gutter`.
-  final _vertical = ScrollController();
+  late final _vertical = widget.diffScroll ?? ScrollController();
   final _horizontal = ScrollController();
   final _gutter = ScrollController();
   final _completionScroll = ScrollController();
@@ -308,6 +322,17 @@ class _CodeEditorState extends State<CodeEditor> {
     _vertical.addListener(_onVariableScroll);
     _horizontal.addListener(_onVariableScroll);
     if (widget.revealLine != null) _scheduleReveal(widget.revealLine!);
+    if (widget.diffInitialLine case final int line when line > 4) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_vertical.hasClients || _vertical.offset != 0) return;
+        _vertical.jumpTo(
+          ((line - 4) * _lineHeight).clamp(
+            0.0,
+            _vertical.position.maxScrollExtent,
+          ),
+        );
+      });
+    }
   }
 
   /// Espelha o scroll interno do campo (`_vertical`) no gutter, que tem scroll
@@ -935,6 +960,9 @@ class _CodeEditorState extends State<CodeEditor> {
   ];
 
   KeyEventResult _onEditorKey(FocusNode node, KeyEvent event) {
+    if (widget.diffKey?.call(event) == KeyEventResult.handled) {
+      return KeyEventResult.handled;
+    }
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.escape &&
         _hoverVariable != null) {
@@ -1095,9 +1123,9 @@ class _CodeEditorState extends State<CodeEditor> {
   String? _lastText;
 
   void _onChanged() {
-    _rebuildLineStarts();
     final text = widget.controller.text;
-    final n = '\n'.allMatches(text).length + 1;
+    if (!identical(_lastText, text)) _rebuildLineStarts();
+    final n = _lineStarts.length;
     final diag = widget.controller.diagnostics;
     // Com quebra, editar uma linha muda quantas linhas visuais ela ocupa sem
     // mudar o nº de linhas: o gutter (alturas da tabela) também precisa de
@@ -1139,7 +1167,7 @@ class _CodeEditorState extends State<CodeEditor> {
     _vertical.removeListener(_onVariableScroll);
     _horizontal.removeListener(_onVariableScroll);
     widget.controller.definitionHoverRange = null;
-    _vertical.dispose();
+    if (widget.diffScroll == null) _vertical.dispose();
     _horizontal.dispose();
     _completionScroll.dispose();
     _gutter.dispose();
@@ -1317,7 +1345,7 @@ class _CodeEditorState extends State<CodeEditor> {
     final codeStyle = typo.mono.copyWith(color: syntax.base);
     _codeStyle = codeStyle;
     _buildScaler = MediaQuery.textScalerOf(context);
-    _lineCount = '\n'.allMatches(widget.controller.text).length + 1;
+    _lineCount = _lineStarts.length;
 
     // Altura de uma linha (px) pra mapear posição do mouse → índice de linha.
     final lineProbe = TextPainter(
@@ -1338,7 +1366,9 @@ class _CodeEditorState extends State<CodeEditor> {
     )..layout();
     _digitsWidth = digitsProbe.width;
     final controlsWidth = _hasLineControls ? _iconSlot * 2 : _iconSlot;
-    _gutterWidth = 14 + controlsWidth + _digitsWidth + _gutterRightPadding + 1;
+    _gutterWidth =
+        widget.diffGutterWidth ??
+        14 + controlsWidth + _digitsWidth + _gutterRightPadding + 1;
 
     // Clicar em qualquer ponto do editor (gutter, padding, espaço abaixo da
     // última linha) foca o campo — como num editor de verdade. Cliques sobre o
@@ -1737,9 +1767,13 @@ class _CodeEditorState extends State<CodeEditor> {
       onEnter: (_) => setState(() => _hoveringGutter = true),
       onExit: (_) => setState(() => _hoveringGutter = false),
       child: Padding(
-        padding: EdgeInsets.only(left: 14, right: _gutterRightPadding),
+        padding: widget.diffGutter == null
+            ? EdgeInsets.only(left: 14, right: _gutterRightPadding)
+            : EdgeInsets.zero,
         child: SizedBox(
-          width: (_hasLineControls ? _iconSlot * 2 : _iconSlot) + _digitsWidth,
+          width:
+              widget.diffGutterWidth ??
+              (_hasLineControls ? _iconSlot * 2 : _iconSlot) + _digitsWidth,
           child: ListView.builder(
             controller: _gutter,
             physics: const NeverScrollableScrollPhysics(),
@@ -1752,7 +1786,8 @@ class _CodeEditorState extends State<CodeEditor> {
                   }
                 : null,
             itemCount: lineCount,
-            itemBuilder: (context, i) => _gutterLine(i + 1, numStyle),
+            itemBuilder: (context, i) =>
+                widget.diffGutter?.call(i) ?? _gutterLine(i + 1, numStyle),
           ),
         ),
       ),
@@ -1846,6 +1881,19 @@ class _CodeEditorState extends State<CodeEditor> {
             child: Stack(
               fit: StackFit.expand,
               children: [
+                if (widget.diffTint case final tint?)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _DiffTint(
+                          _vertical,
+                          _lineHeight,
+                          lineCount,
+                          tint,
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned.fill(
                   child: ScrollConfiguration(
                     behavior: const _CodeEditorScrollBehavior(),
@@ -1970,3 +2018,36 @@ List<OverviewRulerMark> _scmOverviewMarks(
 }
 
 enum _CommentOp { add, remove, toggle }
+
+class _DiffTint extends CustomPainter {
+  _DiffTint(this.scroll, this.height, this.count, this.tint)
+    : super(repaint: scroll);
+  final ScrollController scroll;
+  final double height;
+  final int count;
+  final Color? Function(int) tint;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final offset = scroll.hasClients ? scroll.offset : 0.0;
+    final paint = Paint();
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    for (
+      int i = (offset / height).floor().clamp(0, count);
+      i < count && i * height < offset + size.height;
+      i++
+    ) {
+      final color = tint(i);
+      if (color != null) {
+        canvas.drawRect(
+          Rect.fromLTWH(0, i * height - offset, size.width, height),
+          paint..color = color,
+        );
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_DiffTint old) => true;
+}

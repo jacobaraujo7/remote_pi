@@ -1,3 +1,4 @@
+import 'review_store.dart';
 import '../document/open_files_channel.dart';
 import '../session/orchestration_session.dart';
 import 'orchestration_cli_handler.dart';
@@ -209,6 +210,12 @@ class CockpitCliHandler {
     if (c == null) {
       return const CockpitCommandResult.fail(
         'no focused tab (is a workspace open?)',
+      );
+    }
+    if (c.cmd.startsWith("review-")) {
+      return _projectCommand(
+        c,
+        (project, root) => ReviewStore.of(project.id).handle(c),
       );
     }
     // Telemetria (plano 66): verbos `telemetry-*` têm handler próprio; o

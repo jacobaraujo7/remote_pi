@@ -25,8 +25,9 @@ const QUERY_VERBS: [&str; 13] = [
     "errors", "logs", "events", "runs", "show", "wait", "mark", "resolve", "ignore", "reopen",
     "clear", "probes", "perf",
 ];
-const BOOL_FLAGS: [&str; 9] = [
+const BOOL_FLAGS: [&str; 10] = [
     "--app",
+    "--all",
     "--since-edit",
     "--since-run",
     "--new",
@@ -92,6 +93,12 @@ fn query(verb: &str, rest: &[String]) -> ! {
     }
 
     let wire = match verb {
+        v if v.starts_with("review-") => {
+            if let Some(id) = positionals.first() {
+                a.insert("id".into(), json!(id));
+            }
+            v.to_string()
+        }
         "errors" | "logs" | "events" | "runs" | "probes" | "perf" => format!("telemetry-{verb}"),
         "show" => {
             let id = positionals
@@ -123,7 +130,7 @@ fn query(verb: &str, rest: &[String]) -> ! {
         "replay" => "telemetry-replay".into(),
         _ => unreachable!(),
     };
-    let timeout = if verb == "wait" {
+    let timeout = if verb == "wait" || verb == "review-wait" {
         WAIT_TIMEOUT
     } else {
         QUERY_TIMEOUT
@@ -576,4 +583,16 @@ fn run_pty(argv: &[String], env: &[(String, String)], tx: &mpsc::Sender<Msg>) ->
 #[cfg(not(unix))]
 fn run_pty(argv: &[String], env: &[(String, String)], tx: &mpsc::Sender<Msg>) -> i32 {
     run_pipes(argv, env, tx)
+}
+
+pub fn review(args: &[String]) -> ! {
+    match args.first().map(String::as_str) {
+        Some(v @ ("list" | "show" | "resolve" | "reopen" | "wait")) => {
+            query(&format!("review-{v}"), &args[1..])
+        }
+        _ => {
+            println!("cockpit review list [--all] [--file PATH] [--offset N] | show ID | resolve ID [--reason TEXT] | reopen ID | wait [--timeout 60s] [--json]");
+            std::process::exit(0);
+        }
+    }
 }
