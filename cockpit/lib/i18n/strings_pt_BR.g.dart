@@ -114,6 +114,7 @@ class _Translations$cockpit$pt_BR extends Translations$cockpit$en {
 	@override late final _Translations$cockpit$worktreeCreateDialog$pt_BR worktreeCreateDialog = _Translations$cockpit$worktreeCreateDialog$pt_BR._(_root);
 	@override late final _Translations$cockpit$branchSwitchDialog$pt_BR branchSwitchDialog = _Translations$cockpit$branchSwitchDialog$pt_BR._(_root);
 	@override late final _Translations$cockpit$commitMessageDialog$pt_BR commitMessageDialog = _Translations$cockpit$commitMessageDialog$pt_BR._(_root);
+	@override late final _Translations$cockpit$workspaceEmpty$pt_BR workspaceEmpty = _Translations$cockpit$workspaceEmpty$pt_BR._(_root);
 	@override late final _Translations$cockpit$tasksPanel$pt_BR tasksPanel = _Translations$cockpit$tasksPanel$pt_BR._(_root);
 	@override late final _Translations$cockpit$cockpitPage$pt_BR cockpitPage = _Translations$cockpit$cockpitPage$pt_BR._(_root);
 	@override late final _Translations$cockpit$welcomeView$pt_BR welcomeView = _Translations$cockpit$welcomeView$pt_BR._(_root);
@@ -613,6 +614,17 @@ class _Translations$cockpit$commitMessageDialog$pt_BR extends Translations$cockp
 	@override String generateWith({required Object harness}) => 'Gerar com ${harness}';
 	@override String get generating => 'Gerando…';
 	@override String get cancelGeneration => 'Cancelar geração';
+}
+
+// Path: cockpit.workspaceEmpty
+class _Translations$cockpit$workspaceEmpty$pt_BR extends Translations$cockpit$workspaceEmpty$en {
+	_Translations$cockpit$workspaceEmpty$pt_BR._(TranslationsPtBr root) : this._root = root, super.internal(root);
+
+	final TranslationsPtBr _root; // ignore: unused_field
+
+	// Translations
+	@override String get agentSessions => 'SESSÕES DE AGENTES';
+	@override String get openTerminal => 'Abrir novo terminal';
 }
 
 // Path: cockpit.tasksPanel
@@ -2561,6 +2573,8 @@ extension on TranslationsPtBr {
 			'cockpit.commitMessageDialog.generateWith' => ({required Object harness}) => 'Gerar com ${harness}',
 			'cockpit.commitMessageDialog.generating' => 'Gerando…',
 			'cockpit.commitMessageDialog.cancelGeneration' => 'Cancelar geração',
+			'cockpit.workspaceEmpty.agentSessions' => 'SESSÕES DE AGENTES',
+			'cockpit.workspaceEmpty.openTerminal' => 'Abrir novo terminal',
 			'cockpit.tasksPanel.reloadTasksTooltip' => 'Recarregar tasks',
 			'cockpit.tasksPanel.restartTooltip' => 'Reiniciar',
 			'cockpit.tasksPanel.stopTooltip' => 'Parar',

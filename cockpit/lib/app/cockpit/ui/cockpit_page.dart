@@ -1150,8 +1150,7 @@ class _ProjectMultiplexer extends StatelessWidget {
           focused: state.active && node.id == vm.focusedPaneId(projectId),
           active: state.active && visible,
           onCreateTab: () => vm.newTerminalInPane(node.id),
-          // Aba placeholder "Novo": o novo pane vira outro placeholder (que
-          // cai direto em terminal). As demais abrem na raiz do workspace.
+          // Split de uma pane vazia abre outra com as ações do workspace.
           onSplit: (dir) {
             if (vm.paneActiveIsEmpty(node.id)) {
               vm.splitPaneEmpty(node.id, dir);

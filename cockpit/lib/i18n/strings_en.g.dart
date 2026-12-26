@@ -162,6 +162,7 @@ class Translations$cockpit$en {
 	late final Translations$cockpit$worktreeCreateDialog$en worktreeCreateDialog = Translations$cockpit$worktreeCreateDialog$en.internal(_root);
 	late final Translations$cockpit$branchSwitchDialog$en branchSwitchDialog = Translations$cockpit$branchSwitchDialog$en.internal(_root);
 	late final Translations$cockpit$commitMessageDialog$en commitMessageDialog = Translations$cockpit$commitMessageDialog$en.internal(_root);
+	late final Translations$cockpit$workspaceEmpty$en workspaceEmpty = Translations$cockpit$workspaceEmpty$en.internal(_root);
 	late final Translations$cockpit$tasksPanel$en tasksPanel = Translations$cockpit$tasksPanel$en.internal(_root);
 	late final Translations$cockpit$cockpitPage$en cockpitPage = Translations$cockpit$cockpitPage$en.internal(_root);
 	late final Translations$cockpit$welcomeView$en welcomeView = Translations$cockpit$welcomeView$en.internal(_root);
@@ -1183,6 +1184,21 @@ class Translations$cockpit$commitMessageDialog$en {
 
 	/// en: 'Cancel generation'
 	String get cancelGeneration => 'Cancel generation';
+}
+
+// Path: cockpit.workspaceEmpty
+class Translations$cockpit$workspaceEmpty$en {
+	Translations$cockpit$workspaceEmpty$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'AGENT SESSIONS'
+	String get agentSessions => 'AGENT SESSIONS';
+
+	/// en: 'Open New Terminal'
+	String get openTerminal => 'Open New Terminal';
 }
 
 // Path: cockpit.tasksPanel
@@ -5347,6 +5363,8 @@ extension on Translations {
 			'cockpit.commitMessageDialog.generateWith' => ({required Object harness}) => 'Generate with ${harness}',
 			'cockpit.commitMessageDialog.generating' => 'Generating…',
 			'cockpit.commitMessageDialog.cancelGeneration' => 'Cancel generation',
+			'cockpit.workspaceEmpty.agentSessions' => 'AGENT SESSIONS',
+			'cockpit.workspaceEmpty.openTerminal' => 'Open New Terminal',
 			'cockpit.tasksPanel.reloadTasksTooltip' => 'Reload tasks',
 			'cockpit.tasksPanel.restartTooltip' => 'Restart',
 			'cockpit.tasksPanel.stopTooltip' => 'Stop',

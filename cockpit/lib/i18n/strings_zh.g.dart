@@ -112,6 +112,7 @@ class _Translations$cockpit$zh extends Translations$cockpit$en {
 	@override late final _Translations$cockpit$worktreeCreateDialog$zh worktreeCreateDialog = _Translations$cockpit$worktreeCreateDialog$zh._(_root);
 	@override late final _Translations$cockpit$branchSwitchDialog$zh branchSwitchDialog = _Translations$cockpit$branchSwitchDialog$zh._(_root);
 	@override late final _Translations$cockpit$commitMessageDialog$zh commitMessageDialog = _Translations$cockpit$commitMessageDialog$zh._(_root);
+	@override late final _Translations$cockpit$workspaceEmpty$zh workspaceEmpty = _Translations$cockpit$workspaceEmpty$zh._(_root);
 	@override late final _Translations$cockpit$tasksPanel$zh tasksPanel = _Translations$cockpit$tasksPanel$zh._(_root);
 	@override late final _Translations$cockpit$cockpitPage$zh cockpitPage = _Translations$cockpit$cockpitPage$zh._(_root);
 	@override late final _Translations$cockpit$welcomeView$zh welcomeView = _Translations$cockpit$welcomeView$zh._(_root);
@@ -535,6 +536,17 @@ class _Translations$cockpit$commitMessageDialog$zh extends Translations$cockpit$
 	@override String generateWith({required Object harness}) => '使用 ${harness} 生成';
 	@override String get generating => '生成中…';
 	@override String get cancelGeneration => '取消生成';
+}
+
+// Path: cockpit.workspaceEmpty
+class _Translations$cockpit$workspaceEmpty$zh extends Translations$cockpit$workspaceEmpty$en {
+	_Translations$cockpit$workspaceEmpty$zh._(TranslationsZh root) : this._root = root, super.internal(root);
+
+	final TranslationsZh _root; // ignore: unused_field
+
+	// Translations
+	@override String get agentSessions => '代理会话';
+	@override String get openTerminal => '打开新终端';
 }
 
 // Path: cockpit.tasksPanel
@@ -2476,6 +2488,8 @@ extension on TranslationsZh {
 			'cockpit.commitMessageDialog.generateWith' => ({required Object harness}) => '使用 ${harness} 生成',
 			'cockpit.commitMessageDialog.generating' => '生成中…',
 			'cockpit.commitMessageDialog.cancelGeneration' => '取消生成',
+			'cockpit.workspaceEmpty.agentSessions' => '代理会话',
+			'cockpit.workspaceEmpty.openTerminal' => '打开新终端',
 			'cockpit.tasksPanel.reloadTasksTooltip' => '重新加载任务',
 			'cockpit.tasksPanel.restartTooltip' => '重启',
 			'cockpit.tasksPanel.stopTooltip' => '停止',
