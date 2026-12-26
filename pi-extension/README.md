@@ -590,6 +590,18 @@ with a `[<cwd>]` prefix, so a single log stream shows every agent.
 
 ---
 
+### Choosing a model on restart
+
+Project defaults in `.pi/settings.json` override global defaults. A successful
+mobile model change updates the live session and saves the project default.
+When Pi resumes with `--continue`, the last assistant model in the session
+can take precedence over those defaults.
+
+Set `REMOTE_PI_DAEMON_MODEL` in the supervisor environment before starting it
+to pass an explicit Pi `--model` argument on every child launch, including
+fresh sessions. Use a model identifier supported by your Pi installation.
+Unset the variable to restore normal session selection.
+
 ## Configuration files
 
 | Path | Scope | What's in it |

@@ -200,11 +200,13 @@ export function rpcSpawnArgs(
   extensionPath: string,
   sessionName?: string,
   useContinue = true,
+  model?: string,
 ): string[] {
   return [
     "--mode", "rpc",
     "--approve",
     ...(useContinue ? ["--continue"] : []),
+    ...(model?.trim() ? ["--model", model.trim()] : []),
     ...(sessionName ? ["--name", sessionName] : []),
     "-e", extensionPath,
   ];
@@ -265,7 +267,6 @@ export class RpcChild extends EventEmitter {
     this.forceFreshSessionOnNextSpawn = false;
     // On Windows `prefixArgs` carries pi's cli.js (we spawn node directly); on
     // POSIX it's empty and `command` is `pi` itself.
-    const args = [...piTarget.prefixArgs, ...rpcSpawnArgs(this.opts.extensionPath, sessionName, useContinue)];
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       ...this.opts.env,
@@ -276,6 +277,10 @@ export class RpcChild extends EventEmitter {
       ...(this.opts.config ? { REMOTE_PI_DIRECT_CONFIG: JSON.stringify(this.opts.config) } : {}),
     };
 
+    const args = [
+      ...piTarget.prefixArgs,
+      ...rpcSpawnArgs(this.opts.extensionPath, sessionName, useContinue, env.REMOTE_PI_DAEMON_MODEL),
+    ];
     const child = spawn(piTarget.command, args, {
       cwd: this.opts.cwd,
       env,
