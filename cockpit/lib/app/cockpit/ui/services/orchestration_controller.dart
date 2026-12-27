@@ -102,9 +102,15 @@ class OrchestrationController extends ChangeNotifier {
 
   List<GraphBox> get graphBoxes => [
     for (final b in document?.boxes ?? const <OrchestrationBox>[])
-      b.box.copyWith(tabId: bindings[b.box.id] ?? ''),
+      b.box.copyWith(
+        title: b.manualTitle ?? '',
+        tabId: bindings[b.box.id] ?? '',
+      ),
     for (final b in pendingRemovals.values)
-      b.box.copyWith(tabId: bindings[b.box.id] ?? ''),
+      b.box.copyWith(
+        title: b.manualTitle ?? '',
+        tabId: bindings[b.box.id] ?? '',
+      ),
   ];
   void reportError(Object failure) {
     error = failure.toString();

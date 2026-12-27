@@ -33,7 +33,6 @@ class OrchestrationContext extends ChangeNotifier
     this.onOpenShell,
     this.onStartCli,
     this.onHandoff,
-    this.onSuggestRole,
     this.onPersist,
     this.onRevealTerminals,
     this.readAliases,
@@ -48,10 +47,7 @@ class OrchestrationContext extends ChangeNotifier
   final OrchestrationMultiplexer<TerminalSession> terminals;
   final String Function() _title;
   final bool Function()? _remoteDisconnected;
-  final OrchestrationBoxAction? onOpenShell,
-      onStartCli,
-      onHandoff,
-      onSuggestRole;
+  final OrchestrationBoxAction? onOpenShell, onStartCli, onHandoff;
   final VoidCallback? onPersist;
   final VoidCallback? onRevealTerminals;
   final Future<Set<String>> Function(TerminalSession)? readAliases;
@@ -78,7 +74,26 @@ class OrchestrationContext extends ChangeNotifier
   @override
   bool get selectedRemoteDisconnected => _remoteDisconnected?.call() ?? false;
   @override
-  List<GraphBox> get graphBoxes => List.unmodifiable(controller.graphBoxes);
+  List<GraphBox> get graphBoxes => List.unmodifiable([
+    for (final (index, box) in controller.graphBoxes.indexed)
+      _displayBox(box, index),
+  ]);
+
+  String? manualTitle(String id) {
+    final box = controller.graphBoxes.where((b) => b.id == id).firstOrNull;
+    return box == null || box.title.isEmpty ? null : box.title;
+  }
+
+  GraphBox _displayBox(GraphBox box, int index) {
+    if (box.title.isNotEmpty) return box;
+    final title = session(box.tabId ?? '')?.title;
+    return box.copyWith(
+      title: title == null || title.isEmpty || title == 'New terminal'
+          ? 'Terminal ${index + 1}'
+          : title,
+    );
+  }
+
   @override
   List<GraphLink> get graphLinks =>
       List.unmodifiable(controller.document?.links ?? const []);
@@ -105,10 +120,41 @@ class OrchestrationContext extends ChangeNotifier
       ? null
       : graphBoxes.where((b) => b.tabId == tabId).firstOrNull;
 
-  /// Null means nothing is selected: the overview fills the document and no
-  /// terminal is shown.
-  GraphBox? get selectedWorkspaceBox =>
-      graphBoxes.where((b) => b.id == _presentation.selectedBoxId).firstOrNull;
+  GraphBox? get selectedWorkspaceBox {
+    final boxes = graphBoxes;
+    return boxes
+            .where((b) => b.id == _presentation.selectedBoxId)
+            .firstOrNull ??
+        boxes.firstOrNull;
+  }
+
+  // Use the removed row's position, or its predecessor when it was last.
+  // Restored layouts can also have an empty or stale selection.
+  void _ensureSelection() {
+    if (controller.document == null) return;
+    final boxes = controller.graphBoxes;
+    final selected = _presentation.selectedBoxId;
+    if (boxes.any((b) => b.id == selected)) return;
+    if (boxes.isEmpty) {
+      _presentation = _presentation.copyWith(
+        clearSelection: true,
+        inspectorOpen: false,
+      );
+      return;
+    }
+    final index = selected == null
+        ? 0
+        : _presentation.boxOrder.indexOf(selected);
+    final next = boxes[index.clamp(0, boxes.length - 1)];
+    _presentation = _presentation.copyWith(
+      selectedBoxId: next.id,
+      inspectorOpen: false,
+    );
+    final tab = next.tabId;
+    if (tab != null && terminals.contains(tab)) {
+      terminals.reveal(tab, focus: terminals.keyboardTabId != null);
+    }
+  }
 
   void _changed() {
     if (_disposed) return;
@@ -121,20 +167,41 @@ class OrchestrationContext extends ChangeNotifier
   void _onDocument() {
     final doc = controller.document;
     if (doc != null) {
+      _ensureSelection();
       _presentation = _presentation.copyWith(
         boxOrder: doc.boxes.map((b) => b.box.id).toList(),
       );
-      for (final b in graphBoxes) {
+      for (final b in controller.graphBoxes) {
         final terminal = session(b.tabId ?? '');
-        if (terminal != null && terminal.manualLabel != b.title) {
-          terminal.setManualLabel(b.title);
+        final label = b.title.isEmpty ? null : b.title;
+        if (terminal == null || terminal.manualLabel == label) continue;
+        if (label == null) {
+          terminal.clearManualLabel();
+        } else {
+          terminal.setManualLabel(label);
         }
       }
     }
     _changed();
   }
 
+  (PaneNode?, int, String?)? _lastLayout;
+
   void _onTerminals() {
+    // The multiplexer forwards status notifications too. Only a layout or
+    // keyboard change should rebuild the terminal stack and schedule a save.
+    final layout = (
+      terminals.tree,
+      terminals.focusRevision,
+      terminals.keyboardTabId,
+    );
+    if (_lastLayout == layout) {
+      for (final t in terminals.sessions.values) {
+        if (t.hasExited && _endedSessions.add(t.id)) _clearActivity(t.id);
+      }
+      return;
+    }
+    _lastLayout = layout;
     final current = terminals.sessions.keys.toSet();
     for (final removed in _knownTerminals.difference(current)) {
       _clearActivity(removed);
@@ -163,6 +230,7 @@ class OrchestrationContext extends ChangeNotifier
     if (_disposed) return;
     _lastKeyboardTab = terminals.keyboardTabId;
     _presentation = value;
+    _ensureSelection();
     notifyListeners();
   }
 
@@ -170,6 +238,7 @@ class OrchestrationContext extends ChangeNotifier
     if (_disposed) return;
     final reorder = !listEquals(value.boxOrder, _presentation.boxOrder);
     _presentation = value.copyWith(boxOrder: value.boxOrder);
+    _ensureSelection();
     _changed();
     if (reorder) {
       final rank = {for (final (i, id) in value.boxOrder.indexed) id: i};
@@ -189,20 +258,6 @@ class OrchestrationContext extends ChangeNotifier
         }),
       );
     }
-  }
-
-  void setWorkspaceView(OrchestrationViewMode mode) {
-    terminals.releaseKeyboard();
-    updatePresentation(_presentation.copyWith(mode: mode));
-  }
-
-  /// Esc, the terminal header close or a tap on the overview background.
-  void clearSelection() {
-    if (_disposed) return;
-    terminals.releaseKeyboard();
-    updatePresentation(
-      _presentation.copyWith(clearSelection: true, inspectorOpen: false),
-    );
   }
 
   /// The configuration dialog was dismissed; selection stays.
@@ -255,6 +310,7 @@ class OrchestrationContext extends ChangeNotifier
               b.box.id == boxId
                   ? OrchestrationBox(
                       box: b.box.copyWith(position: position),
+                      titleLocked: b.titleLocked,
                       directory: b.directory,
                     )
                   : b,
@@ -300,8 +356,7 @@ class OrchestrationContext extends ChangeNotifier
     );
   }
 
-  Result<String, String>? _validate(String title, String tool, String model) {
-    if (title.trim().isEmpty) return const Failure('Title is required');
+  Result<String, String>? _validate(String tool, String model) {
     if (tool.isNotEmpty && !const {'claude', 'codex', 'pi'}.contains(tool)) {
       return const Failure('Unsupported tool');
     }
@@ -319,7 +374,7 @@ class OrchestrationContext extends ChangeNotifier
 
   Future<void> renameBox(String boxId, String title) async {
     final name = title.trim();
-    if (_disposed || name.isEmpty) return;
+    if (_disposed) return;
     await controller.mutate((doc) {
       if (!doc.boxes.any((box) => box.box.id == boxId)) {
         throw StateError('Box not found');
@@ -330,6 +385,7 @@ class OrchestrationContext extends ChangeNotifier
             if (entry.box.id == boxId)
               OrchestrationBox(
                 box: entry.box.copyWith(title: name),
+                titleLocked: name.isNotEmpty,
                 directory: entry.directory,
               )
             else
@@ -345,15 +401,15 @@ class OrchestrationContext extends ChangeNotifier
     String boxId, {
     String? title,
     required String role,
-    required String harness,
-    required String model,
+    String? harness,
+    String? model,
     String? directory,
   }) async {
     if (_disposed) return const Failure('Document closed');
     final box = graphBoxes.where((b) => b.id == boxId).firstOrNull;
     if (box == null) return const Failure('Box not found');
     final tool = harness == 'claudeCode' ? 'claude' : harness;
-    final invalid = _validate(title ?? box.title, tool, model.trim());
+    final invalid = _validate(tool ?? '', model?.trim() ?? '');
     if (invalid != null) return invalid;
     await controller.mutate((doc) {
       if (!doc.boxes.any((b) => b.box.id == boxId)) {
@@ -364,11 +420,14 @@ class OrchestrationContext extends ChangeNotifier
           for (final b in doc.boxes)
             b.box.id == boxId
                 ? OrchestrationBox(
+                    titleLocked: title == null
+                        ? b.titleLocked
+                        : title.trim().isNotEmpty,
                     box: b.box.copyWith(
                       title: title?.trim(),
                       role: role.trim(),
                       harness: tool,
-                      model: model.trim(),
+                      model: model?.trim(),
                     ),
                     directory: directory?.trim() ?? b.directory,
                   )
@@ -456,7 +515,7 @@ class OrchestrationContext extends ChangeNotifier
       return const Failure('Foreign pane');
     }
     final result = await createGraphBox(
-      title: title ?? 'Terminal ${graphBoxes.length + 1}',
+      title: title ?? '',
       role: '',
       harness: '',
       model: '',
@@ -494,7 +553,7 @@ class OrchestrationContext extends ChangeNotifier
     bool reveal = true,
   }) async {
     if (_disposed) return const Failure('Document closed');
-    final invalid = _validate(title, harness, model);
+    final invalid = _validate(harness, model);
     if (invalid != null) return invalid;
     if (!position.dx.isFinite || !position.dy.isFinite) {
       return const Failure('Invalid graph position');
@@ -502,6 +561,7 @@ class OrchestrationContext extends ChangeNotifier
     final id = newUid();
     await controller.addBox(
       OrchestrationBox(
+        titleLocked: title.trim().isNotEmpty,
         box: GraphBox(
           id: id,
           title: title.trim(),
@@ -553,8 +613,6 @@ class OrchestrationContext extends ChangeNotifier
     String boxId, {
     String? workspaceId,
   }) => _act(boxId, onHandoff, workspaceId: workspaceId);
-  Future<Result<String, String>> suggestRole(String boxId) =>
-      _act(boxId, onSuggestRole);
 
   /// Route only an event whose exact terminal belongs to this instance. This
   /// never touches a workspace inventory or the global notification controller.

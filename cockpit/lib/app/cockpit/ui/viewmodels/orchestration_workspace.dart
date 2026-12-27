@@ -166,7 +166,6 @@ extension OrchestrationWorkspace on CockpitViewModel {
   }) {
     final sourceProject = _projectById(projectId);
     if (sourceProject == null) throw StateError('Worktree unavailable');
-    final sourceHostId = sourceProject.remoteHostId;
     late OrchestrationSession session;
     Future<void> saveLocal() {
       final layout = _serializeLayout(projectId);
@@ -215,8 +214,10 @@ extension OrchestrationWorkspace on CockpitViewModel {
         current?.currentDirectory ??
             current?.workingDirectory ??
             configuredDirectory,
-        title: box.box.title,
-        manualLabel: box.box.title,
+        title: box.manualTitle == null && box.box.title.isNotEmpty
+            ? box.box.title
+            : null,
+        manualLabel: box.manualTitle,
         ownedBy: session,
         ownedPane: pane?.id,
         profile: current?.profile,
@@ -277,25 +278,9 @@ extension OrchestrationWorkspace on CockpitViewModel {
         final hostId = _projectById(projectId)?.remoteHostId;
         return hostId != null && _remoteHosts.isDisconnected(hostId);
       },
-      onPersist: () => _scheduleSave(projectId),
-      readAliases: (terminal) async {
-        final file = terminal.transcriptPath;
-        if (file == null ||
-            session.disposed ||
-            session.closing ||
-            (Platform.isWindows && terminal.profile.wslDistro != null)) {
-          return {};
-        }
-        if (sourceHostId != null) {
-          final host = _remoteHosts.hosts
-              .where((h) => h.id == sourceHostId)
-              .first;
-          final files = await _remoteHosts.fileServiceFor(host);
-          return _graphIdentityResolver.readAliasesBytes(
-            await files.read(file, maxBytes: 32 * 1024 * 1024),
-          );
-        }
-        return _graphIdentityResolver.readAliases(file);
+      onPersist: () {
+        // Continuous terminal activity must not postpone the save forever.
+        if (!_saveTimers.containsKey(projectId)) _scheduleSave(projectId);
       },
       onBeforeDispose: saveLocal,
       windowActive: () => notifications.windowActive,
@@ -310,7 +295,6 @@ extension OrchestrationWorkspace on CockpitViewModel {
       onOpenShell: (boxId) => _openOwnedShell(session, boxId),
       onStartCli: (boxId) => _startOwnedCli(session, boxId),
       onHandoff: (boxId) => _handoffOwned(session, boxId),
-      onSuggestRole: (boxId) => suggestOrchestrationRole(session.id, boxId),
     );
     _orchestrations[session.id] = session;
     _sessions[session.id] = session;
@@ -421,7 +405,6 @@ extension OrchestrationWorkspace on CockpitViewModel {
       owner.controller.beforeReconcile = null;
       _watchOrchestration(owner);
       owner.controller.startPolling();
-      unawaited(owner.context.reconcileIdentities());
     };
   }
 
@@ -743,12 +726,17 @@ extension OrchestrationWorkspace on CockpitViewModel {
       return;
     }
     _initTree(projectId);
-    final session = _makeOrchestration(projectId, file);
+    final saved = _closedOrcViews[projectId]?.remove(file);
+    final session = _makeOrchestration(
+      projectId,
+      file,
+      presentation: saved ?? const OrchestrationPresentation(),
+    );
     final leaf = _focused[projectId] ?? leaves(_trees[projectId]!).first.id;
     _addLeafTab(projectId, leaf, session.id);
     await session.controller.load();
-    final first = session.context.graphBoxes.firstOrNull;
-    if (first != null) session.context.openBoxInTerminals(first.id);
+    final selected = session.context.selectedWorkspaceBox;
+    if (selected != null) session.context.openBoxInTerminals(selected.id);
     _scheduleSave(projectId);
     notifyListeners();
   }
@@ -763,125 +751,5 @@ extension OrchestrationWorkspace on CockpitViewModel {
         unawaited(session.controller.load());
       }
     });
-  }
-}
-
-final _agentRoleSuggestions = AgentRoleSuggestionService();
-
-extension OrchestrationRoleSuggestions on CockpitViewModel {
-  Future<Result<String, String>> suggestOrchestrationRole(
-    String instanceId,
-    String boxId,
-  ) async {
-    final tr = slang.t.orchestration;
-    final doc = _orchestrations[instanceId];
-    final terminal = doc?.terminals.session(
-      doc.controller.bindings[boxId] ?? '',
-    );
-    if (doc == null ||
-        terminal is! TerminalSession ||
-        terminal.hasExited ||
-        terminal.activeHarness == null) {
-      return Failure(tr.roleNoAgent);
-    }
-    final projectId = doc.projectId;
-    if (terminal.status != TerminalStatus.idle) return Failure(tr.roleBusy);
-    final documentPath = doc.path;
-    final cli = terminal.activeHarness;
-    final conversation = terminal.claudeSessionId;
-    bool current() =>
-        _orchestrations[instanceId] == doc &&
-        !doc.disposed &&
-        !doc.closing &&
-        doc.path == documentPath &&
-        doc.controller.bindings[boxId] == terminal.id &&
-        identical(doc.terminals.session(terminal.id), terminal) &&
-        !terminal.hasExited &&
-        terminal.activeHarness == cli &&
-        (conversation == null || terminal.claudeSessionId == conversation);
-    try {
-      final role = await _agentRoleSuggestions.request(
-        key:
-            '${identityHashCode(this)}|$instanceId|$projectId|$documentPath|$boxId',
-        requestId: newUid(),
-        language: slang.LocaleSettings.currentLocale.languageCode,
-        isCurrent: current,
-        prepare: () async {
-          final hostId = _projectById(projectId)?.remoteHostId;
-          final host = hostId == null
-              ? null
-              : _remoteHosts.hosts.where((h) => h.id == hostId).first;
-          final remote = host == null
-              ? null
-              : await _remoteHosts.fileServiceFor(host);
-          final id = newUid().replaceAll(RegExp('[^a-zA-Z0-9-]'), '');
-          final responsePath = remote == null
-              ? path.join(Directory.systemTemp.path, 'cockpit-role-$id.json')
-              : '/tmp/cockpit-role-$id.json';
-          if (remote == null) {
-            await File(responsePath).writeAsString('{}', flush: true);
-          } else {
-            await remote.write(responsePath, utf8.encode('{}'));
-          }
-          var agentPath = responsePath;
-          try {
-            if (remote == null) {
-              if (terminal.profile.wslDistro case final distro?) {
-                agentPath = await const LocalTerminalPathConverter().forWsl(
-                  responsePath,
-                  distro,
-                );
-              }
-            }
-          } catch (_) {
-            if (remote == null) await File(responsePath).delete();
-            rethrow;
-          }
-          return AgentRoleSuggestionChannel(
-            path: agentPath,
-            send: (prompt) async {
-              if (!current()) throw AgentRoleSuggestionFailure.changed;
-              if (terminal.status != TerminalStatus.idle) {
-                throw StateError(tr.roleBusy);
-              }
-              terminal.insertText('$prompt\r');
-            },
-            read: () async {
-              if (remote != null) {
-                return utf8.decode(
-                  await remote.read(responsePath, maxBytes: 4096),
-                );
-              }
-              final file = await File(responsePath).open();
-              try {
-                final bytes = await file.read(4097);
-                if (bytes.length > 4096) {
-                  throw AgentRoleSuggestionFailure.invalid;
-                }
-                return utf8.decode(bytes, allowMalformed: true);
-              } finally {
-                await file.close();
-              }
-            },
-            dispose: () async {
-              if (remote == null) {
-                await File(responsePath).delete();
-              } else {
-                await remote.write(responsePath, utf8.encode(''));
-              }
-            },
-          );
-        },
-      );
-      return current() ? Success(role) : Failure(tr.roleChanged);
-    } on AgentRoleSuggestionFailure catch (e) {
-      return Failure(switch (e) {
-        AgentRoleSuggestionFailure.changed => tr.roleChanged,
-        AgentRoleSuggestionFailure.timeout => tr.roleTimeout,
-        AgentRoleSuggestionFailure.invalid => tr.roleInvalid,
-      });
-    } catch (e) {
-      return Failure(e.toString());
-    }
   }
 }

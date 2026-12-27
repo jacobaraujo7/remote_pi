@@ -27,7 +27,7 @@ class OrchestrationTerminalsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([session.terminals, session.context]),
+    listenable: session.context,
     builder: (context, _) {
       final mux = session.terminals;
       final box = session.context.selectedWorkspaceBox;
@@ -46,7 +46,6 @@ class OrchestrationTerminalsView extends StatelessWidget {
                   key: ValueKey((session.id, tabId)),
                   session: mux.session(tabId)!,
                   active: active && tabId == shownId,
-                  showCliLauncher: true,
                   focused:
                       tabId == shownId && focused && mux.keyboardTabId == tabId,
                   focusRevision: mux.focusRevision,

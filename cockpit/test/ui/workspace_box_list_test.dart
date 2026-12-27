@@ -8,130 +8,28 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   const entries = [
-    WorkspaceBoxEntry(
-      box: GraphBox(
-        id: 'b',
-        title: 'Backend',
-        role: 'Implement API',
-        harness: 'codex',
-        model: '',
-        position: Offset.zero,
-      ),
-      status: WorkspaceBoxStatus.working,
-      tool: 'codex',
+    GraphBox(
+      id: 'b',
+      title: 'Backend',
+      role: 'Implement API',
+      harness: 'codex',
+      model: '',
+      position: Offset.zero,
     ),
-    WorkspaceBoxEntry(
-      box: GraphBox(
-        id: 'a',
-        title: 'Alpha',
-        role: 'Review accessibility',
-        harness: '',
-        model: '',
-        position: Offset.zero,
-      ),
-      status: WorkspaceBoxStatus.shell,
-      tool: '',
+    GraphBox(
+      id: 'a',
+      title: 'Alpha',
+      role: 'Review accessibility',
+      harness: '',
+      model: '',
+      position: Offset.zero,
     ),
   ];
-  testWidgets('narrow boxes show live CLI and attention without refresh', (
-    tester,
-  ) async {
-    var tool = 'Codex';
-    var status = WorkspaceBoxStatus.waiting;
-    var unseen = true;
-    late StateSetter update;
-    await tester.pumpWidget(
-      TranslationProvider(
-        child: ShadcnApp(
-          theme: buildTheme(brightness: Brightness.dark),
-          home: Scaffold(
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: 360,
-                height: 500,
-                child: StatefulBuilder(
-                  builder: (_, setState) {
-                    update = setState;
-                    return WorkspaceBoxList(
-                      entries: [
-                        WorkspaceBoxEntry(
-                          box: entries.first.box,
-                          status: status,
-                          tool: tool,
-                          unseen: unseen,
-                        ),
-                      ],
-                      onSelect: (_) {},
-                      onOpen: (_) {},
-                      onConfigure: (_) {},
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Codex'), findsOneWidget);
-    expect(find.byIcon(Icons.notification_important_outlined), findsOneWidget);
-    update(() {
-      tool = 'Claude Code';
-      status = WorkspaceBoxStatus.idle;
-    });
-    await tester.pumpAndSettle();
-    expect(find.text('Claude Code'), findsOneWidget);
-    expect(find.byIcon(Icons.notifications_active_outlined), findsOneWidget);
-    update(() => unseen = false);
-    await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.notifications_active_outlined), findsNothing);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
-  test('search matches function and sorting is case independent', () {
-    expect(filterWorkspaceBoxes(entries).map((e) => e.box.id), ['a', 'b']);
-    expect(
-      filterWorkspaceBoxes(entries, search: 'ACCESSIBILITY').single.box.id,
-      'a',
-    );
-    expect(
-      filterWorkspaceBoxes(
-        entries,
-        status: WorkspaceBoxStatus.working,
-      ).single.box.id,
-      'b',
-    );
-    expect(filterWorkspaceBoxes(entries, search: 'missing'), isEmpty);
-  });
-  test('custom ordering survives rename and ignores stale IDs', () {
-    expect(
-      filterWorkspaceBoxes(
-        entries,
-        order: ['deleted', 'b', 'a'],
-      ).map((e) => e.box.id),
-      ['b', 'a'],
-    );
-    expect(filterWorkspaceBoxes(entries, order: ['b']).map((e) => e.box.id), [
-      'b',
-      'a',
-    ]);
-    expect(
-      reorderWorkspaceBoxIds(['a', 'hidden', 'b', 'c'], ['a', 'b', 'c'], 0, 2),
-      ['b', 'hidden', 'c', 'a'],
-    );
-    expect(
-      reorderWorkspaceBoxIds(['a', 'hidden', 'b', 'c'], ['a', 'b', 'c'], 2, 0),
-      ['c', 'hidden', 'a', 'b'],
-    );
-  });
   testWidgets(
     'dragging the handle reorders without selecting or opening a terminal',
     (tester) async {
-      var order = <String>[];
+      var order = ['a', 'b'];
       var selections = 0;
-      var opens = 0;
       var configurations = 0;
       late StateSetter rebuild;
       await tester.pumpWidget(
@@ -147,8 +45,7 @@ void main() {
                     boxOrder: order,
                     onReorder: (value) => rebuild(() => order = value),
                     onSelect: (_) => selections++,
-                    onOpen: (_) => opens++,
-                    onConfigure: (_) => configurations++,
+                    onContextMenu: (_, _, _) => configurations++,
                   );
                 },
               ),
@@ -181,7 +78,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(order, ['a', 'b']);
       expect(selections, 0);
-      expect(opens, 0);
       expect(configurations, 0);
       expect(tester.takeException(), isNull);
     },
@@ -198,7 +94,6 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         String? selected;
         String? configured;
-        var opened = 0;
         await tester.pumpWidget(
           TranslationProvider(
             child: ShadcnApp(
@@ -209,8 +104,7 @@ void main() {
                 child: WorkspaceBoxList(
                   entries: entries,
                   onSelect: (id) => selected = id,
-                  onOpen: (_) => opened++,
-                  onConfigure: (id) => configured = id,
+                  onContextMenu: (_, _, box) => configured = box.id,
                 ),
               ),
             ),
@@ -218,23 +112,17 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Backend'));
-        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump();
         expect(selected, 'b');
-        expect(opened, 0);
+        expect(find.text('Implement API'), findsOneWidget);
+        expect(find.text('codex'), findsNothing);
+        expect(find.byType(TextField), findsNothing);
         expect(configured, isNull);
-        await tester.tap(find.text('Backend'));
-        await tester.pump(const Duration(milliseconds: 70));
-        await tester.tap(find.text('Backend'));
-        await tester.pumpAndSettle();
-        expect(opened, 1);
-        await tester.tap(find.byIcon(Icons.filter_list));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Working').last);
-        await tester.pumpAndSettle();
-        expect(find.text('Alpha'), findsNothing);
-        expect(find.text('Backend'), findsOneWidget);
-        expect(opened, 1);
-        expect(configured, isNull);
+        expect(find.byIcon(Icons.settings_outlined), findsNothing);
+        await tester.longPress(find.text('Alpha'));
+        await tester.pump();
+        expect(configured, 'a');
+        expect(selected, 'b');
         expect(tester.takeException(), isNull);
       });
     }

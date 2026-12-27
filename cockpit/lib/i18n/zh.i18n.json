@@ -1005,7 +1005,7 @@
       },
       "orchestration": {
         "title": "Agent Orchestration",
-        "description": "通过可移植的工作树文档管理终端和连接。"
+        "description": "在列表中管理终端、按需分配角色，并在同一标签页中切换会话。"
       }
     },
     "notebook": {
@@ -1483,6 +1483,8 @@
     }
   },
   "workspaceView": {
+    "horizontal": "水平",
+    "vertical": "垂直",
     "terminals": "终端",
     "boxes": "列表",
     "graph": "关系图",
@@ -1571,6 +1573,6 @@
     "importHelp": "Existing box configuration was found. Include its roles, tools, order, positions and connections in the new document? Current terminals are included either way.",
     "createWithoutImport": "Create without importing",
     "importLegacy": "Import configuration",
-    "noBoxSelected": "在列表或图中选择一个终端以在其中工作。"
+    "noBoxSelected": "在列表中选择终端。"
   }
 }
