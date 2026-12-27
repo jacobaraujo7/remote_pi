@@ -190,6 +190,21 @@ void main() {
       expect(HarnessKind.codex.resume('id; echo bad'), isNull);
     },
   );
+  test('Cursor collapses separators in hidden worktree paths', () async {
+    const root = '/remote_pi/.worktrees/feat/empty-state';
+    write(
+      '.cursor/projects/remote-pi-worktrees-feat-empty-state/agent-transcripts/c/c.jsonl',
+      '{"role":"user","message":{"content":"Review worktree"}}',
+    );
+    final rows = await readAgentHistory(
+      {root},
+      environment: {'HOME': home.path},
+    );
+    expect(rows.single.harness, HarnessKind.cursor);
+    expect(rows.single.cwd, root);
+    expect(rows.single.title, 'Review worktree');
+  });
+
   test('Cursor metadata is excluded before truncation', () {
     expect(
       agentTitle(

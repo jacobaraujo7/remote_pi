@@ -193,7 +193,7 @@ Future<List<RecentAgentSession>> readAgentHistory(
       home,
       '.cursor',
       'projects',
-      slug.replaceFirst(RegExp('^-'), ''),
+      slug.replaceAll(RegExp('-+'), '-').replaceAll(RegExp(r'^-|-$'), ''),
       'agent-transcripts',
     );
     final sources = {
