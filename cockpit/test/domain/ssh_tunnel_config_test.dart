@@ -134,10 +134,10 @@ void main() {
       expect(local.ssh, isNull);
     });
 
-    test('sqlite não aceita túnel (é arquivo local)', () {
-      expect(DbEngine.sqlite.supportsSshTunnel, isFalse);
-      for (final e in DbEngine.values.where((e) => e != DbEngine.sqlite)) {
-        expect(e.supportsSshTunnel, isTrue, reason: e.name);
+    test('apenas bancos de rede aceitam túnel SSH', () {
+      const local = {DbEngine.sqlite, DbEngine.grafeo};
+      for (final e in DbEngine.values) {
+        expect(e.supportsSshTunnel, !local.contains(e), reason: e.name);
       }
     });
   });

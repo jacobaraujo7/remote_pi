@@ -1,14 +1,11 @@
 /// Nó, relacionamento e grafo extraídos de um resultado Cypher.
 ///
-/// Os conectores (`anaki_neo4j`, `anaki_ladybug`) devolvem valores de grafo
+/// Os conectores (`anaki_neo4j`, `anaki_grafeo`) devolvem valores de grafo
 /// como mapas marcados com `$type` (`node`, `relationship`, `path`). Este
 /// arquivo achata qualquer resultado tabular nesse grafo: percorre colunas,
 /// listas, mapas e caminhos, deduplicando por id. É puro (sem Flutter): a view
 /// de grafo e a CLI consomem a mesma extração.
 ///
-/// Ids são `Object` de propósito: no Neo4j (Bolt 4.4) são `int`; no LadybugDB
-/// são a string `"table:offset"`. Só se exige igualdade entre `node.id` e os
-/// `startNodeId`/`endNodeId` das arestas.
 library;
 
 class GraphNode {
@@ -133,7 +130,7 @@ class GraphResult {
           final start = _id(v['startNodeId'] ?? v['start']);
           final end = _id(v['endNodeId'] ?? v['end']);
           if (start == null || end == null) return;
-          // Conector sem id de aresta (LadybugDB): chave sintética estável
+          // Conector sem id de aresta: chave sintética estável
           // dentro do resultado.
           final id =
               _id(v['id']) ?? '$start>$end:${v['type'] ?? ''}#${anonymous++}';
@@ -203,8 +200,6 @@ class GraphResult {
     return null;
   }
 
-  /// Propriedades sem os `null`: o Neo4j não guarda null, e o LadybugDB
-  /// devolve as colunas das outras tabelas como null em padrões sem label.
   static Map<String, Object?> _props(Object? v) => v is Map
       ? {
           for (final e in v.entries)

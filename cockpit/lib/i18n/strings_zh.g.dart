@@ -197,6 +197,8 @@ class _Translations$workspaceView$zh extends Translations$workspaceView$en {
 	final TranslationsZh _root; // ignore: unused_field
 
 	// Translations
+	@override String get horizontal => '水平';
+	@override String get vertical => '垂直';
 	@override String get terminals => '终端';
 	@override String get boxes => '列表';
 	@override String get graph => '关系图';
@@ -299,7 +301,7 @@ class _Translations$orchestration$zh extends Translations$orchestration$en {
 	@override String get importHelp => 'Existing box configuration was found. Include its roles, tools, order, positions and connections in the new document? Current terminals are included either way.';
 	@override String get createWithoutImport => 'Create without importing';
 	@override String get importLegacy => 'Import configuration';
-	@override String get noBoxSelected => '在列表或图中选择一个终端以在其中工作。';
+	@override String get noBoxSelected => '在列表中选择终端。';
 }
 
 // Path: core.clipboard
@@ -1076,7 +1078,7 @@ class _Translations$cockpit$dbNeo4jView$zh extends Translations$cockpit$dbNeo4jV
 	@override String get runHint => '运行 (⌘↵ / Ctrl+Enter)';
 	@override String get queryHint => 'MATCH (n) RETURN n LIMIT 25';
 	@override String get saveQueryAs => '另存为';
-	@override String get noConnections => '没有 Neo4j 连接';
+	@override String get noConnections => '没有 Neo4j 或 Grafeo 连接';
 	@override String get selectConnection => '选择连接';
 	@override String get unsaved => '未保存';
 	@override String get saved => '已保存';
@@ -1170,8 +1172,8 @@ class _Translations$cockpit$dbConnectionDialog$zh extends Translations$cockpit$d
 	@override String get keyPassphrase => '密钥口令';
 	@override String get savePassphrase => '保存口令';
 	@override String get passwordOnHost => '密码保存在主机上，而不是这台机器上。';
-	@override String get chooseGraphFileTitle => '选择 LadybugDB 数据库';
-	@override String get chooseGraphFilePlaceholder => '选择 LadybugDB 文件…';
+	@override String get chooseGraphFileTitle => '选择 Grafeo 数据库';
+	@override String get chooseGraphFilePlaceholder => '选择 Grafeo 文件…';
 }
 
 // Path: cockpit.sshPrompts
@@ -1879,7 +1881,7 @@ class _Translations$cockpit$gallery$cypherQuery$zh extends Translations$cockpit$
 
 	// Translations
 	@override String get title => 'Cypher 查询';
-	@override String get description => '使用已注册的 Neo4j 连接的 Cypher 编辑器和结果表格。';
+	@override String get description => '使用Neo4j 或 Grafeo 连接的 Cypher 编辑器和结果表格。';
 }
 
 // Path: cockpit.gallery.kanban
@@ -1978,7 +1980,7 @@ class _Translations$cockpit$gallery$orchestration$zh extends Translations$cockpi
 
 	// Translations
 	@override String get title => 'Agent Orchestration';
-	@override String get description => '通过可移植的工作树文档管理终端和连接。';
+	@override String get description => '在列表中管理终端、按需分配角色，并在同一标签页中切换会话。';
 }
 
 // Path: cockpit.notebook.format
@@ -2886,7 +2888,7 @@ extension on TranslationsZh {
 			'cockpit.dbNeo4jView.runHint' => '运行 (⌘↵ / Ctrl+Enter)',
 			'cockpit.dbNeo4jView.queryHint' => 'MATCH (n) RETURN n LIMIT 25',
 			'cockpit.dbNeo4jView.saveQueryAs' => '另存为',
-			'cockpit.dbNeo4jView.noConnections' => '没有 Neo4j 连接',
+			'cockpit.dbNeo4jView.noConnections' => '没有 Neo4j 或 Grafeo 连接',
 			'cockpit.dbNeo4jView.selectConnection' => '选择连接',
 			'cockpit.dbNeo4jView.unsaved' => '未保存',
 			'cockpit.dbNeo4jView.saved' => '已保存',
@@ -2950,8 +2952,8 @@ extension on TranslationsZh {
 			'cockpit.dbConnectionDialog.keyPassphrase' => '密钥口令',
 			'cockpit.dbConnectionDialog.savePassphrase' => '保存口令',
 			'cockpit.dbConnectionDialog.passwordOnHost' => '密码保存在主机上，而不是这台机器上。',
-			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => '选择 LadybugDB 数据库',
-			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => '选择 LadybugDB 文件…',
+			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => '选择 Grafeo 数据库',
+			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => '选择 Grafeo 文件…',
 			'cockpit.sshPrompts.unknownSshHostTitle' => '未知的 SSH 主机',
 			'cockpit.sshPrompts.neverConnected' => ({required Object endpoint}) => 'Cockpit 从未连接过 ${endpoint}。',
 			'cockpit.sshPrompts.trustHint' => '仅当此指纹与服务器匹配时才信任。你可以在服务器上用以下命令核对：',
@@ -3152,7 +3154,7 @@ extension on TranslationsZh {
 			'cockpit.gallery.dbQuery.title' => '数据库查询',
 			'cockpit.gallery.dbQuery.description' => 'SQL 编辑器，带结果表格，使用已注册的连接之一。',
 			'cockpit.gallery.cypherQuery.title' => 'Cypher 查询',
-			'cockpit.gallery.cypherQuery.description' => '使用已注册的 Neo4j 连接的 Cypher 编辑器和结果表格。',
+			'cockpit.gallery.cypherQuery.description' => '使用Neo4j 或 Grafeo 连接的 Cypher 编辑器和结果表格。',
 			'cockpit.gallery.kanban.title' => '看板',
 			'cockpit.gallery.kanban.description' => '以纯 Markdown 存储的列和卡片。可拖动、编辑和评论。',
 			'cockpit.gallery.layout.title' => '窗格布局',
@@ -3170,7 +3172,7 @@ extension on TranslationsZh {
 			'cockpit.gallery.panel.title' => '面板',
 			'cockpit.gallery.panel.description' => '带应用桥接的 HTML 页面：它的按钮可在这台机器上运行 Cockpit CLI 和 shell 命令。快速做仪表盘的游乐场。',
 			'cockpit.gallery.orchestration.title' => 'Agent Orchestration',
-			'cockpit.gallery.orchestration.description' => '通过可移植的工作树文档管理终端和连接。',
+			'cockpit.gallery.orchestration.description' => '在列表中管理终端、按需分配角色，并在同一标签页中切换会话。',
 			'cockpit.notebook.notes' => '笔记',
 			'cockpit.notebook.newNote' => '新建笔记',
 			'cockpit.notebook.searchPlaceholder' => '搜索笔记',
@@ -3586,6 +3588,8 @@ extension on TranslationsZh {
 			'theme.error.badColor' => ({required Object field, required Object value}) => '「${field}」处的「${value}」不是颜色。请使用 #RGB、#RRGGBB 或 #RRGGBBAA。',
 			'theme.error.unknownBase' => ({required Object value}) => '「extends」中的基础主题「${value}」未知。',
 			'theme.error.noVariants' => '主题未声明任何变体。请在「variants」下添加「dark」「light」或两者。',
+			'workspaceView.horizontal' => '水平',
+			'workspaceView.vertical' => '垂直',
 			'workspaceView.terminals' => '终端',
 			'workspaceView.boxes' => '列表',
 			'workspaceView.graph' => '关系图',
@@ -3670,7 +3674,7 @@ extension on TranslationsZh {
 			'orchestration.importHelp' => 'Existing box configuration was found. Include its roles, tools, order, positions and connections in the new document? Current terminals are included either way.',
 			'orchestration.createWithoutImport' => 'Create without importing',
 			'orchestration.importLegacy' => 'Import configuration',
-			'orchestration.noBoxSelected' => '在列表或图中选择一个终端以在其中工作。',
+			'orchestration.noBoxSelected' => '在列表中选择终端。',
 			_ => null,
 		};
 	}

@@ -4,6 +4,19 @@ import 'package:cockpit/app/cockpit/domain/entities/orchestration_document.dart'
 import 'package:cockpit/app/cockpit/domain/entities/workspace_graph.dart';
 
 void main() {
+  test('legacy numbered names and missing titles follow the shell', () {
+    final doc = OrchestrationDocument.parse(
+      jsonEncode({
+        'version': 1,
+        'boxes': [
+          {'id': 'a'},
+          {'id': 'b', 'title': 'Terminal 2'},
+        ],
+        'links': [],
+      }),
+    );
+    expect(doc.boxes.map((e) => e.manualTitle), [null, null]);
+  });
   test(
     'recognizes .orc and legacy files without matching unrelated suffixes',
     () {

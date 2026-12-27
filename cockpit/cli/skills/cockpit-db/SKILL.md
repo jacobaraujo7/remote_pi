@@ -75,19 +75,6 @@ query tab and re-runs it on save (format in cockpit-design, `references/dbq.md`)
   Cypher, see cockpit-design `references/cyq.md`) when the human should see
   the result: the app shows it as a query tab and re-runs it on every save;
   `cockpit neo4j run <file.cyq>` runs it from a terminal.
-- **LadybugDB** (embedded graph, fork of Kuzu) uses the same `cockpit neo4j`
-  command and `.cyq` files: register `{"name": "graph", "url": "ladybug:./data/graph.lbug"}`
-  (path relative to the workspace root; macOS/Linux only in anaki_ladybug 0.1.0).
-  Differences from Neo4j: the file is opened read-only unless the connection is
-  `readwrite`; schema is declared first (`CREATE NODE TABLE Person(name STRING
-  PRIMARY KEY, age INT64)`, `CREATE REL TABLE FOLLOWS(FROM Person TO Person)`);
-  list it with `CALL show_tables() RETURN *` (columns `name`, `type` NODE|REL),
-  `CALL table_info('Person') RETURN *`, `CALL show_connection('FOLLOWS') RETURN *`;
-  there is no `CALL db.labels()`. Ids are strings `"table:offset"`, `id(n)`
-  comes as `{"$type":"internalId","value":"0:1"}` and is accepted back as a
-  parameter; RETURN order is preserved; writes return no row count (end with
-  RETURN if you need one); `ORDER BY` a node or `id(n)` is rejected, order by a
-  property. Without `--params` the text may be a `;`-separated script.
 - **Grafeo** (embedded graph file, Rust, schema-free) also uses `cockpit neo4j`
   and `.cyq`: register `{"name": "graph", "url": "grafeo:./data/graph.grafeo"}`
   (macOS/Linux/Windows). Behaves like Neo4j: no schema to declare, nodes may have

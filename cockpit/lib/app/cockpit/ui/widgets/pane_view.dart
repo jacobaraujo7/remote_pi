@@ -199,6 +199,27 @@ Widget buildPaneTabBody({
 /// Largura fixa de uma aba — também usada pra calcular o auto-scroll do ativo.
 const double _kTabWidth = 188;
 
+/// A faixa rolável ocupa só a largura das abas até atingir o limite do painel.
+class TabStripBackground extends StatelessWidget {
+  const TabStripBackground({
+    super.key,
+    required this.onEmptyTap,
+    required this.child,
+  });
+
+  final VoidCallback onEmptyTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      GestureDetector(behavior: HitTestBehavior.opaque, onTap: onEmptyTap),
+      Align(alignment: AlignmentDirectional.centerStart, child: child),
+    ],
+  );
+}
+
 /// Seleciona uma aba desktop no pointer-down, antes da arena entre tap e drag.
 /// O canto do X fica de fora para fechar sem ativar outra aba primeiro.
 class TabPointerSelection extends StatelessWidget {
@@ -476,64 +497,69 @@ class _TabStripState extends State<_TabStrip> {
                           });
                           return false;
                         },
-                        child: SingleChildScrollView(
-                          controller: _scroll,
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (var i = 0; i < pane.tabs.length; i++)
-                                _TabDropSlot(
-                                  index: i,
-                                  onInsert: (data, index) =>
-                                      widget.vm.moveTabToIndex(
-                                        data.paneId,
-                                        data.tabId,
+                        child: TabStripBackground(
+                          onEmptyTap: widget.vm.openScratchText,
+                          child: SingleChildScrollView(
+                            controller: _scroll,
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (var i = 0; i < pane.tabs.length; i++)
+                                  _TabDropSlot(
+                                    index: i,
+                                    onInsert: (data, index) =>
+                                        widget.vm.moveTabToIndex(
+                                          data.paneId,
+                                          data.tabId,
+                                          pane.id,
+                                          index,
+                                        ),
+                                    child: _Tab(
+                                      item: widget.vm.session(pane.tabs[i]),
+                                      paneId: pane.id,
+                                      visible: widget.visible,
+                                      active: pane.tabs[i] == pane.active,
+                                      focused: widget.focused,
+                                      onSelect: () => widget.vm.selectTab(
                                         pane.id,
-                                        index,
+                                        pane.tabs[i],
                                       ),
-                                  child: _Tab(
-                                    item: widget.vm.session(pane.tabs[i]),
-                                    paneId: pane.id,
-                                    visible: widget.visible,
-                                    active: pane.tabs[i] == pane.active,
-                                    focused: widget.focused,
-                                    onSelect: () => widget.vm.selectTab(
-                                      pane.id,
-                                      pane.tabs[i],
+                                      onClose: () => widget.vm.closeTab(
+                                        pane.id,
+                                        pane.tabs[i],
+                                      ),
+                                      // Null na única aba: ali "fechar as outras"
+                                      // não faria nada e "fechar todas" seria o
+                                      // próprio "fechar", com um diálogo a mais.
+                                      onCloseOthers: pane.tabs.length > 1
+                                          ? () => _closeTabs([
+                                              for (final t in pane.tabs)
+                                                if (t != pane.tabs[i]) t,
+                                            ])
+                                          : null,
+                                      onCloseAll: pane.tabs.length > 1
+                                          ? () => _closeTabs(pane.tabs.toList())
+                                          : null,
+                                      // Só se existir aba à direita desta.
+                                      onCloseToTheRight:
+                                          i < pane.tabs.length - 1
+                                          ? () => _closeTabs(
+                                              pane.tabs.sublist(i + 1),
+                                            )
+                                          : null,
+                                      onRestart: () =>
+                                          widget.vm.restartTerminal(
+                                            pane.id,
+                                            pane.tabs[i],
+                                          ),
+                                      onSetLabel: (label) => widget.vm
+                                          .setPaneLabel(pane.tabs[i], label),
+                                      onResetLabel: () => widget.vm
+                                          .resetPaneLabel(pane.tabs[i]),
                                     ),
-                                    onClose: () => widget.vm.closeTab(
-                                      pane.id,
-                                      pane.tabs[i],
-                                    ),
-                                    // Null na única aba: ali "fechar as outras"
-                                    // não faria nada e "fechar todas" seria o
-                                    // próprio "fechar", com um diálogo a mais.
-                                    onCloseOthers: pane.tabs.length > 1
-                                        ? () => _closeTabs([
-                                            for (final t in pane.tabs)
-                                              if (t != pane.tabs[i]) t,
-                                          ])
-                                        : null,
-                                    onCloseAll: pane.tabs.length > 1
-                                        ? () => _closeTabs(pane.tabs.toList())
-                                        : null,
-                                    // Só se existir aba à direita desta.
-                                    onCloseToTheRight: i < pane.tabs.length - 1
-                                        ? () => _closeTabs(
-                                            pane.tabs.sublist(i + 1),
-                                          )
-                                        : null,
-                                    onRestart: () => widget.vm.restartTerminal(
-                                      pane.id,
-                                      pane.tabs[i],
-                                    ),
-                                    onSetLabel: (label) => widget.vm
-                                        .setPaneLabel(pane.tabs[i], label),
-                                    onResetLabel: () =>
-                                        widget.vm.resetPaneLabel(pane.tabs[i]),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -1750,10 +1776,6 @@ class _PaneBodyState extends State<_PaneBody> {
         active: widget.active,
         focused: widget.focused,
         displayPath: vm.displayPath(item.projectId, item.path),
-        onRevealInFileManager:
-            !isMobilePlatform && vm.canOpenInWindow(item.projectId)
-            ? vm.revealInFileManager
-            : null,
       );
     }
     // Viewer de diff (read-only, split): comparação com o HEAD do git.

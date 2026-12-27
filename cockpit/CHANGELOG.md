@@ -24,6 +24,61 @@ As versões seguem o `version:` do `pubspec.yaml` (SSOT). O campo `notes` do
     linhas não-vazias — o começo da seção deve fazer sentido sozinho.
 -->
 
+## [2.1.33] - 2026-12-26
+
+### Added
+
+- Click empty space in the tab bar to open a blank text tab. The file is
+  created on disk only when you save it.
+
+### Changed
+
+- Agent Orchestration now uses a single list. Use the two layout icons to
+  place the terminal beside the list or below it. New layouts start side by side.
+- New terminals open ready to type. Right-click a row or press and hold on
+  mobile to edit the name and optional role or remove the terminal.
+- Removed the graph, filters, status indicators and CLI picker. Editing a
+  terminal keeps existing tool, model, directory and link data in the file.
+
+### Fixed
+
+- Selecting a terminal no longer waits for a second click. When you remove
+  the selected terminal, another one stays selected if available.
+- Terminals follow the shell title unless you set a name. Clear the name
+  to resume automatic titles.
+- Cockpit remembers each orchestration's layout, split sizes and selected
+  terminal when you reopen it.
+
+## [2.1.32] - 2026-12-25
+
+### Added
+
+- Click a local `.sqlite` file to open a SQL query tab listing tables and
+  views, or a `.grafeo` file to open a Cypher query tab with a sample query.
+  Cockpit reuses an existing connection or creates a temporary one for the
+  session without scanning the workspace or changing your configuration.
+
+### Fixed
+
+- Grafeo queries and connection tests now resolve relative file paths in
+  `.cockpit/databases.json` from the workspace root, just like SQLite.
+
+### Changed
+
+- The Cypher query template in the Gallery now lists both Neo4j and Grafeo.
+- Removed LadybugDB support. Cockpit skips existing LadybugDB connection
+  entries when loading the workspace.
+
+## [2.1.31] - 2026-12-25
+
+### Added
+- Open local Grafeo databases on macOS, Linux and Windows, and LadybugDB databases on macOS and Linux. Both run Cypher queries directly against a file.
+- Explore nodes and relationships in the new graph view for `.cyq` results. The editor now highlights Cypher syntax.
+
+### Changed
+- Graph results use a more compact layout.
+- Cockpit no longer scans the workspace for SQLite files. Add them from the Database panel.
+
 ## [2.1.30] - 2026-12-20
 
 ### Added

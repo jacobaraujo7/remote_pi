@@ -1,5 +1,4 @@
 import 'package:cockpit/app/cockpit/domain/entities/orchestration_document.dart';
-import 'package:cockpit/app/cockpit/domain/entities/orchestration_presentation.dart';
 import 'package:cockpit/app/cockpit/domain/entities/workspace_graph.dart';
 import 'package:cockpit/app/cockpit/ui/services/orchestration_restore_state.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,8 +64,8 @@ void main() {
         restored.sessions['owned']!['transcriptPath'],
         '/owned/conversation.jsonl',
       );
-      expect(restored.presentation.mode, OrchestrationViewMode.graph);
-      expect(restored.presentation.graphTerminalFraction, .42);
+      expect(restored.presentation.selectedBoxId, 'box');
+      expect(restored.presentation.toJson(), isNot(contains('mode')));
       expect(
         restored.document!.encode(),
         isNot(contains('local-conversation')),

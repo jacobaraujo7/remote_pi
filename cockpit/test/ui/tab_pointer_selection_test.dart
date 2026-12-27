@@ -4,6 +4,48 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('only a click on free tab strip space opens a file', (
+    tester,
+  ) async {
+    var opened = 0;
+    var selected = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 400,
+            height: 40,
+            child: TabStripBackground(
+              onEmptyTap: () => opened++,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => selected++,
+                      child: const SizedBox(width: 188, height: 40),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final strip = tester.getRect(find.byType(TabStripBackground));
+    final free = strip.centerRight - const Offset(30, 0);
+    await tester.tapAt(strip.centerLeft + const Offset(30, 0));
+    expect(selected, 1);
+    await tester.dragFrom(free, const Offset(-60, 0));
+    await tester.tapAt(free, buttons: kSecondaryMouseButton);
+    expect(opened, 0);
+    await tester.tapAt(free, kind: PointerDeviceKind.mouse);
+    expect(opened, 1);
+  });
+
   testWidgets('selects another dock on mouse down even when drag wins', (
     tester,
   ) async {
