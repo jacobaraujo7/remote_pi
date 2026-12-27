@@ -16,7 +16,8 @@ import 'package:cockpit/app/core/ui/widgets/app_tooltip.dart';
 import 'package:cockpit/app/core/ui/widgets/code_editing_controller.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, listEquals;
-import 'package:flutter/gestures.dart' show PointerHoverEvent;
+import 'package:flutter/gestures.dart'
+    show PointerHoverEvent, PointerDeviceKind, kPrimaryButton;
 import 'package:flutter/material.dart'
     show
         Icon,
@@ -84,6 +85,7 @@ class CodeEditor extends StatefulWidget {
     this.onLinkTap,
     this.filePath,
     this.wordWrap = false,
+    this.autoScrollSelection = false,
     this.lineActions = const {},
     this.lineActionTooltip,
     this.foldActions = const {},
@@ -149,6 +151,9 @@ class CodeEditor extends StatefulWidget {
   /// Quebra linhas longas na largura da pane (soft wrap), sem scroll
   /// horizontal. `false` = layout de código (uma linha visual por linha).
   final bool wordWrap;
+
+  /// Acompanha o arraste horizontal na borda de uma resposta sem quebra.
+  final bool autoScrollSelection;
 
   /// Ações no slot esquerdo do gutter, indexadas por linha base 0.
   final Map<int, VoidCallback> lineActions;
@@ -300,6 +305,7 @@ class _CodeEditorState extends State<CodeEditor> {
   void initState() {
     super.initState();
     _rebuildLineStarts();
+    _lastText = widget.controller.text;
     // Recontar linhas (gutter) a cada digitação que muda o nº de '\n'.
     widget.controller.addListener(_onChanged);
     widget.controller.addListener(_keepHorizontalOnSelection);
@@ -328,6 +334,96 @@ class _CodeEditorState extends State<CodeEditor> {
   double _lastCollapsedH = 0;
   bool _pinned = false;
   bool _restoringH = false;
+
+  final _horizontalViewport = GlobalKey();
+  int? _selectionPointer;
+  Offset? _dragPoint;
+  int? _dragBase;
+  Timer? _edgeTimer;
+
+  void _endSelectionDrag() {
+    _edgeTimer?.cancel();
+    _edgeTimer = null;
+    _selectionPointer = null;
+    _dragPoint = null;
+    _dragBase = null;
+  }
+
+  double _edgeStep() {
+    final box =
+        _horizontalViewport.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !_horizontal.hasClients) return 0;
+    final x = box.globalToLocal(_dragPoint!).dx;
+    final edge = (box.size.width / 4).clamp(0.0, 28.0);
+    return (x - x.clamp(edge, box.size.width - edge)).clamp(-48.0, 48.0) * 0.75;
+  }
+
+  // O TextField compensa o scroll vertical interno. No eixo externo, guardar
+  // a base em caracteres evita que ela acompanhe o deslocamento do campo.
+  void _extendDrag() {
+    final base = _dragBase;
+    final render = _renderEditable();
+    if (base == null || render == null) return;
+    final extent = render.getPositionForPoint(_dragPoint!);
+    widget.controller.selection = TextSelection(
+      baseOffset: base,
+      extentOffset: extent.offset,
+      affinity: extent.affinity,
+    );
+  }
+
+  void _scrollSelection(Timer timer) {
+    final step = _edgeStep();
+    if (step == 0 ||
+        widget.controller.selection.isCollapsed && _dragBase == null) {
+      timer.cancel();
+      _edgeTimer = null;
+      return;
+    }
+    final position = _horizontal.position;
+    final next = (position.pixels + step).clamp(0.0, position.maxScrollExtent);
+    if (next == position.pixels) {
+      timer.cancel();
+      _edgeTimer = null;
+      return;
+    }
+    _dragBase ??= widget.controller.selection.baseOffset;
+    _lastCollapsedH = next;
+    _horizontal.jumpTo(next);
+    _extendDrag();
+  }
+
+  Widget _selectionListener(Widget field) => Listener(
+    onPointerDown: (event) {
+      if (event.kind == PointerDeviceKind.mouse &&
+          event.buttons == kPrimaryButton) {
+        _selectionPointer = event.pointer;
+      }
+    },
+    onPointerMove: (event) {
+      if (event.pointer != _selectionPointer) return;
+      _dragPoint = event.position;
+      // O reconhecedor de gestos do campo processa o mesmo evento depois do Listener.
+      if (_dragBase != null) {
+        scheduleMicrotask(() {
+          if (mounted && _selectionPointer == event.pointer) _extendDrag();
+        });
+      }
+      if (_edgeStep() != 0) {
+        _edgeTimer ??= Timer.periodic(
+          const Duration(milliseconds: 16),
+          _scrollSelection,
+        );
+      }
+    },
+    onPointerUp: (event) {
+      if (_selectionPointer == event.pointer) _endSelectionDrag();
+    },
+    onPointerCancel: (event) {
+      if (_selectionPointer == event.pointer) _endSelectionDrag();
+    },
+    child: field,
+  );
 
   void _keepHorizontalOnSelection() {
     if (!_horizontal.hasClients) return;
@@ -371,6 +467,11 @@ class _CodeEditorState extends State<CodeEditor> {
   @override
   void didUpdateWidget(CodeEditor old) {
     super.didUpdateWidget(old);
+    if (widget.controller != old.controller ||
+        widget.wordWrap ||
+        !widget.autoScrollSelection) {
+      _endSelectionDrag();
+    }
     final anchor = widget.scrollAnchor;
     final anchorChanged =
         anchor != null && anchor.tick != old.scrollAnchor?.tick;
@@ -1095,9 +1196,9 @@ class _CodeEditorState extends State<CodeEditor> {
   String? _lastText;
 
   void _onChanged() {
-    _rebuildLineStarts();
     final text = widget.controller.text;
-    final n = '\n'.allMatches(text).length + 1;
+    if (!identical(text, _lastText)) _rebuildLineStarts();
+    final n = _lineStarts.length;
     final diag = widget.controller.diagnostics;
     // Com quebra, editar uma linha muda quantas linhas visuais ela ocupa sem
     // mudar o nº de linhas: o gutter (alturas da tabela) também precisa de
@@ -1130,6 +1231,7 @@ class _CodeEditorState extends State<CodeEditor> {
 
   @override
   void dispose() {
+    _endSelectionDrag();
     _chordTimer?.cancel();
     _variableHideTimer?.cancel();
     widget.controller.removeListener(_onChanged);
@@ -1317,7 +1419,7 @@ class _CodeEditorState extends State<CodeEditor> {
     final codeStyle = typo.mono.copyWith(color: syntax.base);
     _codeStyle = codeStyle;
     _buildScaler = MediaQuery.textScalerOf(context);
-    _lineCount = '\n'.allMatches(widget.controller.text).length + 1;
+    _lineCount = _lineStarts.length;
 
     // Altura de uma linha (px) pra mapear posição do mouse → índice de linha.
     final lineProbe = TextPainter(
@@ -1810,12 +1912,17 @@ class _CodeEditorState extends State<CodeEditor> {
                 final minWidth = (constraints.maxWidth - _codeLeftPadding - 16)
                     .clamp(0.0, double.infinity);
                 return SingleChildScrollView(
+                  key: _horizontalViewport,
                   controller: _horizontal,
                   scrollDirection: Axis.horizontal,
                   padding: EdgeInsets.only(left: _codeLeftPadding, right: 16),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minWidth: minWidth),
-                    child: IntrinsicWidth(child: field),
+                    child: IntrinsicWidth(
+                      child: widget.autoScrollSelection
+                          ? _selectionListener(field)
+                          : field,
+                    ),
                   ),
                 );
               },

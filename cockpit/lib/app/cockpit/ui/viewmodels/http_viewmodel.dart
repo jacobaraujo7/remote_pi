@@ -69,6 +69,7 @@ class HttpTabState extends ChangeNotifier {
   int _sourceGeneration = 0;
   double split = 0.5;
   HttpResponsePane pane = HttpResponsePane.response;
+  bool responseWordWrap = false;
   HttpResponseFormat? format;
 
   HttpRequestOutcome? get selectedOutcome =>

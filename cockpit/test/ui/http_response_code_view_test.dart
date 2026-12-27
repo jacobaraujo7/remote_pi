@@ -4,10 +4,124 @@ import 'package:cockpit/app/core/ui/themes/themes.dart';
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerScrollEvent;
 import 'package:flutter/material.dart' as m show TextField;
+import 'package:flutter/services.dart'
+    show SystemChannels, SelectionChangedCause;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 void main() {
+  final token = 'aBC0123456789.' * 180;
+  Widget response({bool wrap = false}) => ShadcnApp(
+    theme: buildTheme(brightness: Brightness.light),
+    home: Scaffold(
+      child: Center(
+        child: SizedBox(
+          width: 380,
+          height: 240,
+          child: HttpResponseCodeView(
+            text: token,
+            language: null,
+            foldSyntax: null,
+            foldedStarts: <int>{},
+            wordWrap: wrap,
+          ),
+        ),
+      ),
+    ),
+  );
+  final viewport = find.byWidgetPredicate(
+    (w) => w is Scrollable && w.axisDirection == AxisDirection.right,
+  );
+  TextEditingController controller(WidgetTester tester) =>
+      tester.widget<m.TextField>(find.byType(m.TextField)).controller!;
+
+  testWidgets('arraste na borda rola nos dois sentidos sem perder a âncora', (
+    tester,
+  ) async {
+    await tester.pumpWidget(response());
+    await tester.pumpAndSettle();
+    final field = controller(tester);
+    final rect = tester.getRect(viewport);
+    final position = tester.state<ScrollableState>(viewport).position;
+    final y = rect.top + 8;
+    final mouse = await tester.startGesture(
+      Offset(rect.center.dx, y),
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveTo(Offset(rect.right - 2, y));
+    await tester.pump();
+    final base = field.selection.baseOffset;
+    final first = field.selection.extentOffset;
+    expect(first, greaterThan(base));
+    await tester.pump(const Duration(milliseconds: 160));
+    final right = position.pixels;
+    expect(right, greaterThan(0));
+    expect(field.selection.baseOffset, base);
+    expect(field.selection.extentOffset, greaterThan(first));
+    await mouse.moveTo(Offset(rect.center.dx, y));
+    await tester.pump(const Duration(milliseconds: 64));
+    expect(position.pixels, right);
+    expect(field.selection.baseOffset, base);
+    await mouse.moveTo(Offset(rect.left + 1, y));
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(position.pixels, lessThan(right));
+    expect(field.selection.baseOffset, base);
+    expect(field.selection.extentOffset, lessThan(base));
+    await mouse.moveTo(Offset(rect.right + 8, y));
+    await tester.pump(const Duration(milliseconds: 80));
+    await mouse.up();
+    final stopped = position.pixels;
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(position.pixels, stopped);
+    expect(field.selection.baseOffset, base);
+    expect(
+      field.selection.textInside(field.text),
+      token.substring(base, field.selection.extentOffset),
+    );
+  });
+
+  testWidgets('word wrap preserva a seleção e o token sem inserir quebras', (
+    tester,
+  ) async {
+    await tester.pumpWidget(response());
+    await tester.pumpAndSettle();
+    final field = controller(tester);
+    const selection = TextSelection(baseOffset: 3, extentOffset: 420);
+    field.selection = selection;
+    await tester.pumpWidget(response(wrap: true));
+    await tester.pumpAndSettle();
+    expect(viewport, findsNothing);
+    final render = tester
+        .state<EditableTextState>(find.byType(EditableText))
+        .renderEditable;
+    expect(
+      render.getLocalRectForCaret(const TextPosition(offset: 420)).top,
+      greaterThan(render.preferredLineHeight),
+    );
+    expect(controller(tester).selection, selection);
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    tester
+        .state<EditableTextState>(find.byType(EditableText))
+        .copySelection(SelectionChangedCause.keyboard);
+    await tester.pump();
+    expect(copied, token.substring(3, 420));
+    await tester.pumpWidget(response());
+    await tester.pumpAndSettle();
+    expect(viewport, findsOneWidget);
+    expect(controller(tester).selection, selection);
+    expect(field.text, token);
+  });
+
   testWidgets('resposta longa permite rolar sem quebrar linhas', (
     tester,
   ) async {
