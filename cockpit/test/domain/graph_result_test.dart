@@ -80,7 +80,7 @@ void main() {
     expect(merged.relationships.map((r) => r.id), [5]);
   });
 
-  test('ids string (LadybugDB) e aresta sem id ganham chave sintética', () {
+  test('ids string e aresta sem id ganham chave sintética', () {
     final g = GraphResult.extract([
       [
         node('0:1', ['A']),

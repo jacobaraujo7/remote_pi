@@ -395,6 +395,12 @@ class Translations$workspaceView$en {
 
 	// Translations
 
+	/// en: 'Horizontal'
+	String get horizontal => 'Horizontal';
+
+	/// en: 'Vertical'
+	String get vertical => 'Vertical';
+
 	/// en: 'Terminals'
 	String get terminals => 'Terminals';
 
@@ -677,41 +683,8 @@ class Translations$orchestration$en {
 	/// en: 'New result'
 	String get newActivity => 'New result';
 
-	/// en: 'No role defined. Ask the connected agent for a suggestion.'
-	String get roleMissing => 'No role defined. Ask the connected agent for a suggestion.';
-
-	/// en: 'Ask agent for role'
-	String get askRole => 'Ask agent for role';
-
-	/// en: 'Waiting for agent…'
-	String get askingRole => 'Waiting for agent…';
-
-	/// en: 'Suggested role — review before saving'
-	String get roleSuggestion => 'Suggested role — review before saving';
-
-	/// en: 'Use suggestion'
-	String get useSuggestion => 'Use suggestion';
-
-	/// en: 'Discard'
-	String get discardSuggestion => 'Discard';
-
-	/// en: 'No CLI detected in this terminal.'
-	String get roleNoAgent => 'No CLI detected in this terminal.';
-
-	/// en: 'Wait until the agent is idle before asking.'
-	String get roleBusy => 'Wait until the agent is idle before asking.';
-
-	/// en: 'The terminal or document changed. Ask again.'
-	String get roleChanged => 'The terminal or document changed. Ask again.';
-
-	/// en: 'The agent did not return a suggestion in time. You can try again or fill the role manually.'
-	String get roleTimeout => 'The agent did not return a suggestion in time. You can try again or fill the role manually.';
-
-	/// en: 'The agent returned an invalid role suggestion.'
-	String get roleInvalid => 'The agent returned an invalid role suggestion.';
-
-	/// en: 'Select a terminal in the list or graph to work in it.'
-	String get noBoxSelected => 'Select a terminal in the list or graph to work in it.';
+	/// en: 'Select a terminal in the list.'
+	String get noBoxSelected => 'Select a terminal in the list.';
 }
 
 // Path: core.clipboard
@@ -2508,8 +2481,8 @@ class Translations$cockpit$dbNeo4jView$en {
 	/// en: 'Save as'
 	String get saveQueryAs => 'Save as';
 
-	/// en: 'No Neo4j connections'
-	String get noConnections => 'No Neo4j connections';
+	/// en: 'No Neo4j or Grafeo connections'
+	String get noConnections => 'No Neo4j or Grafeo connections';
 
 	/// en: 'Select connection'
 	String get selectConnection => 'Select connection';
@@ -2730,11 +2703,11 @@ class Translations$cockpit$dbConnectionDialog$en {
 	/// en: 'The password is stored on the host, not on this machine.'
 	String get passwordOnHost => 'The password is stored on the host, not on this machine.';
 
-	/// en: 'Choose LadybugDB database'
-	String get chooseGraphFileTitle => 'Choose LadybugDB database';
+	/// en: 'Choose Grafeo database'
+	String get chooseGraphFileTitle => 'Choose Grafeo database';
 
-	/// en: 'Choose a LadybugDB file…'
-	String get chooseGraphFilePlaceholder => 'Choose a LadybugDB file…';
+	/// en: 'Choose a Grafeo file…'
+	String get chooseGraphFilePlaceholder => 'Choose a Grafeo file…';
 }
 
 // Path: cockpit.sshPrompts
@@ -4296,8 +4269,8 @@ class Translations$cockpit$gallery$cypherQuery$en {
 	/// en: 'Cypher query'
 	String get title => 'Cypher query';
 
-	/// en: 'Cypher editor with a result grid, using a registered Neo4j connection.'
-	String get description => 'Cypher editor with a result grid, using a registered Neo4j connection.';
+	/// en: 'Cypher editor with a result grid, using a Neo4j or Grafeo connection.'
+	String get description => 'Cypher editor with a result grid, using a Neo4j or Grafeo connection.';
 }
 
 // Path: cockpit.gallery.kanban
@@ -4431,8 +4404,8 @@ class Translations$cockpit$gallery$orchestration$en {
 	/// en: 'Agent Orchestration'
 	String get title => 'Agent Orchestration';
 
-	/// en: 'Manage terminal boxes and their connections in a portable worktree document.'
-	String get description => 'Manage terminal boxes and their connections in a portable worktree document.';
+	/// en: 'Organize terminals in a list, assign optional roles and switch between sessions in one tab.'
+	String get description => 'Organize terminals in a list, assign optional roles and switch between sessions in one tab.';
 }
 
 // Path: cockpit.notebook.format
@@ -5769,7 +5742,7 @@ extension on Translations {
 			'cockpit.dbNeo4jView.runHint' => 'Run (⌘↵ / Ctrl+Enter)',
 			'cockpit.dbNeo4jView.queryHint' => 'MATCH (n) RETURN n LIMIT 25',
 			'cockpit.dbNeo4jView.saveQueryAs' => 'Save as',
-			'cockpit.dbNeo4jView.noConnections' => 'No Neo4j connections',
+			'cockpit.dbNeo4jView.noConnections' => 'No Neo4j or Grafeo connections',
 			'cockpit.dbNeo4jView.selectConnection' => 'Select connection',
 			'cockpit.dbNeo4jView.unsaved' => 'Unsaved',
 			'cockpit.dbNeo4jView.saved' => 'Saved',
@@ -5833,8 +5806,8 @@ extension on Translations {
 			'cockpit.dbConnectionDialog.keyPassphrase' => 'Key passphrase',
 			'cockpit.dbConnectionDialog.savePassphrase' => 'Save passphrase',
 			'cockpit.dbConnectionDialog.passwordOnHost' => 'The password is stored on the host, not on this machine.',
-			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => 'Choose LadybugDB database',
-			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => 'Choose a LadybugDB file…',
+			'cockpit.dbConnectionDialog.chooseGraphFileTitle' => 'Choose Grafeo database',
+			'cockpit.dbConnectionDialog.chooseGraphFilePlaceholder' => 'Choose a Grafeo file…',
 			'cockpit.sshPrompts.unknownSshHostTitle' => 'Unknown SSH host',
 			'cockpit.sshPrompts.neverConnected' => ({required Object endpoint}) => 'Cockpit has never connected to ${endpoint} before.',
 			'cockpit.sshPrompts.trustHint' => 'Trust it only if this fingerprint matches the server. You can check it on the server with:',
@@ -6042,7 +6015,7 @@ extension on Translations {
 			'cockpit.gallery.dbQuery.title' => 'Database query',
 			'cockpit.gallery.dbQuery.description' => 'SQL editor with a result grid, using one of the registered connections.',
 			'cockpit.gallery.cypherQuery.title' => 'Cypher query',
-			'cockpit.gallery.cypherQuery.description' => 'Cypher editor with a result grid, using a registered Neo4j connection.',
+			'cockpit.gallery.cypherQuery.description' => 'Cypher editor with a result grid, using a Neo4j or Grafeo connection.',
 			'cockpit.gallery.kanban.title' => 'Kanban board',
 			'cockpit.gallery.kanban.description' => 'Columns and cards stored as plain markdown. Drag, edit and comment.',
 			'cockpit.gallery.layout.title' => 'Pane layout',
@@ -6060,7 +6033,7 @@ extension on Translations {
 			'cockpit.gallery.panel.title' => 'Panel',
 			'cockpit.gallery.panel.description' => 'An HTML page with a bridge to the app: its buttons run Cockpit CLI and shell commands on this machine. A playground for quick dashboards.',
 			'cockpit.gallery.orchestration.title' => 'Agent Orchestration',
-			'cockpit.gallery.orchestration.description' => 'Manage terminal boxes and their connections in a portable worktree document.',
+			'cockpit.gallery.orchestration.description' => 'Organize terminals in a list, assign optional roles and switch between sessions in one tab.',
 			'cockpit.notebook.notes' => 'Notes',
 			'cockpit.notebook.newNote' => 'New note',
 			'cockpit.notebook.searchPlaceholder' => 'Search notes',
@@ -6519,6 +6492,8 @@ extension on Translations {
 			'theme.error.badColor' => ({required Object value, required Object field}) => '"${value}" at "${field}" is not a color. Use #RGB, #RRGGBB or #RRGGBBAA.',
 			'theme.error.unknownBase' => ({required Object value}) => 'Unknown base theme "${value}" in "extends".',
 			'theme.error.noVariants' => 'The theme declares no variant. Add "dark", "light" or both under "variants".',
+			'workspaceView.horizontal' => 'Horizontal',
+			'workspaceView.vertical' => 'Vertical',
 			'workspaceView.terminals' => 'Terminals',
 			'workspaceView.boxes' => 'List',
 			'workspaceView.graph' => 'Graph',
@@ -6607,18 +6582,7 @@ extension on Translations {
 			'orchestration.connectedCli' => 'Connected CLI',
 			'orchestration.needsInput' => 'Needs your input',
 			'orchestration.newActivity' => 'New result',
-			'orchestration.roleMissing' => 'No role defined. Ask the connected agent for a suggestion.',
-			'orchestration.askRole' => 'Ask agent for role',
-			'orchestration.askingRole' => 'Waiting for agent…',
-			'orchestration.roleSuggestion' => 'Suggested role — review before saving',
-			'orchestration.useSuggestion' => 'Use suggestion',
-			'orchestration.discardSuggestion' => 'Discard',
-			'orchestration.roleNoAgent' => 'No CLI detected in this terminal.',
-			'orchestration.roleBusy' => 'Wait until the agent is idle before asking.',
-			'orchestration.roleChanged' => 'The terminal or document changed. Ask again.',
-			'orchestration.roleTimeout' => 'The agent did not return a suggestion in time. You can try again or fill the role manually.',
-			'orchestration.roleInvalid' => 'The agent returned an invalid role suggestion.',
-			'orchestration.noBoxSelected' => 'Select a terminal in the list or graph to work in it.',
+			'orchestration.noBoxSelected' => 'Select a terminal in the list.',
 			_ => null,
 		};
 	}

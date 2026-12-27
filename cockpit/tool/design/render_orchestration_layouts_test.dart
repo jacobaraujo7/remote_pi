@@ -13,8 +13,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:cockpit/app/cockpit/domain/contracts/process_metrics_provider.dart';
-import 'package:cockpit/app/cockpit/domain/entities/process_metrics_snapshot.dart';
 import 'package:cockpit/app/cockpit/domain/entities/workspace_graph.dart';
 import 'package:cockpit/app/cockpit/domain/entities/orchestration_presentation.dart';
 import 'package:cockpit/app/cockpit/ui/session/terminal_session.dart';
@@ -138,9 +136,6 @@ class _VM extends ChangeNotifier implements CockpitViewModel {
       graphBoxes.where((b) => b.id == presentation.selectedBoxId).firstOrNull ??
       graphBoxes.first;
   @override
-  void setWorkspaceView(OrchestrationViewMode mode) =>
-      updatePresentation(presentation.copyWith(mode: mode));
-  @override
   void selectWorkspaceBox(String id, {bool configure = false}) =>
       updatePresentation(
         presentation.copyWith(
@@ -156,17 +151,6 @@ class _VM extends ChangeNotifier implements CockpitViewModel {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Metrics implements ProcessMetricsProvider {
-  @override
-  Future<ProcessMetricsSnapshot> read(int pid) async => ProcessMetricsSnapshot(
-    pid: pid,
-    cpuPercent: null,
-    rssBytes: null,
-    collectedAt: DateTime.now(),
-    source: 'fixture',
-  );
 }
 
 const _settings = AppSettings(
@@ -200,11 +184,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(_loadFonts);
   for (final entry in [
-    ('boxes-dock', OrchestrationViewMode.boxes, false, 1440.0),
-    ('graph-dock', OrchestrationViewMode.graph, false, 1440.0),
-    ('inspector-dock', OrchestrationViewMode.boxes, true, 1600.0),
-    ('narrow-inspector', OrchestrationViewMode.boxes, true, 540.0),
-    ('narrow-graph', OrchestrationViewMode.graph, false, 540.0),
+    ('boxes-dock', true, false, 1440.0),
+    ('stacked-dock', false, false, 1440.0),
+    ('inspector-dock', true, true, 1600.0),
+    ('narrow-inspector', true, true, 540.0),
+    ('narrow-list', false, false, 540.0),
   ]) {
     testWidgets('dockable orchestration ${entry.$1}', (tester) async {
       tester.view.physicalSize = Size(entry.$4, 900);
@@ -214,7 +198,7 @@ void main() {
       await LocaleSettings.setLocale(AppLocale.ptBr);
       final vm = _VM(
         OrchestrationPresentation(
-          mode: entry.$2,
+          terminalBesideOverview: entry.$2,
           inspectorOpen: entry.$3,
           selectedBoxId: 'backend',
           boxOrder: const ['backend', 'design', 'review'],
@@ -260,12 +244,8 @@ void main() {
       final overviewActive = ValueNotifier(true);
       Widget overview() => ValueListenableBuilder<bool>(
         valueListenable: overviewActive,
-        builder: (_, active, _) => OrchestrationView(
-          session: app,
-          active: active,
-          focused: active,
-          processMetrics: _Metrics(),
-        ),
+        builder: (_, active, _) =>
+            OrchestrationView(session: app, active: active, focused: active),
       );
       Widget dockHeader(String label, Widget child) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -361,8 +341,8 @@ void main() {
       // Opening the source belongs to the file/tab menus; the file-tree suite
       // covers that contract instead of a removed OrchestrationView callback.
       expect(find.text('agents.orchestration'), findsOneWidget);
-      expect(find.text('Lista'), findsOneWidget);
-      expect(find.text('Grafo'), findsOneWidget);
+      expect(find.byIcon(Icons.vertical_split), findsOneWidget);
+      expect(find.byIcon(Icons.horizontal_split), findsOneWidget);
       expect(
         find.byWidgetPredicate(
           (widget) => widget is AppTooltip && widget.message == 'Novo terminal',
@@ -380,7 +360,12 @@ void main() {
             key.currentContext!.findRenderObject() as RenderRepaintBoundary;
         final image = await boundary.toImage(pixelRatio: 1);
         final data = await image.toByteData(format: ui.ImageByteFormat.png);
-        final out = Directory('review/agent-orchestration');
+        final out = Directory(
+          const String.fromEnvironment(
+            'ORC_RENDER_DIR',
+            defaultValue: 'review/agent-orchestration',
+          ),
+        );
         out.createSync(recursive: true);
         File(
           '${out.path}/${entry.$1}.png',
@@ -402,13 +387,9 @@ void main() {
       }
       final ownedBeforeReload = {...app.terminals.sessions};
       final readsBeforeReload = documentReads;
-      final reload = find.byWidgetPredicate(
-        (widget) => widget is AppTooltip && widget.message == 'Recarregar',
-      );
-      expect(reload, findsOneWidget);
-      await tester.tap(reload);
+      expect(find.byIcon(Icons.refresh), findsNothing);
+      await controller.load();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
       expect(documentReads, readsBeforeReload + 1);
       expect(controller.error, isNull);
       expect(
@@ -436,10 +417,10 @@ void main() {
             matching: find.byType(AdaptiveTerminalPane),
           ),
         );
-        await tester.tap(find.text('Grafo'));
+        await tester.tap(find.byIcon(Icons.horizontal_split));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
-        expect(app.context.presentation.mode, OrchestrationViewMode.graph);
+        expect(app.context.presentation.terminalBesideOverview, isFalse);
         expect(
           tester.element(
             find.descendant(
@@ -449,7 +430,7 @@ void main() {
           ),
           same(terminalElement),
         );
-        await tester.tap(find.text('Lista'));
+        await tester.tap(find.byIcon(Icons.vertical_split));
         await tester.pump();
         expect(
           tester.element(

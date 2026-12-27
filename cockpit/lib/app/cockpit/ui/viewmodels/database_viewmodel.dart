@@ -340,11 +340,24 @@ class DatabaseViewModel extends ChangeNotifier {
   bool get isRemoteWorkspace =>
       remoteDbWriterFor?.call(_workspaceId ?? '') != null;
 
+  Future<String> openLocalFile(
+    String id,
+    String root,
+    String file,
+    DbEngine engine,
+  ) async {
+    final conn = await service.openLocalFile(root, file, engine);
+    if (!_disposed && _workspaceId == id && _workspaceRoot == root) {
+      await reload();
+    }
+    return conn.name;
+  }
+
   Future<void> reload() async {
     final root = _workspaceRoot;
     if (root == null) return;
     final remote = remoteConnectionsFor?.call(_workspaceId ?? '', root);
-    final loaded = await (remote ?? _store.load(root));
+    final loaded = await (remote ?? service.localConnections(root));
     if (_disposed || root != _workspaceRoot) return;
     _connections = loaded;
     _tablesCache.clear();
@@ -749,19 +762,12 @@ class DatabaseViewModel extends ChangeNotifier {
       );
     }
     effective ??= conn.urlPassword;
-    var target = conn;
-    if (conn.engine == DbEngine.sqlite) {
-      final p = conn.sqlitePath;
-      final absolute =
-          p.startsWith('/') || RegExp(r'^[A-Za-z]:[\\/]').hasMatch(p);
-      if (!absolute) target = conn.copyWith(url: 'sqlite:$root/$p');
-    }
     try {
       // Delegado ao serviço (e não ao driver direto) porque testar precisa
       // exercitar o MESMO caminho da execução real — inclusive o túnel SSH.
       // Testar por fora do túnel validava um host que a query nunca usaria.
       await service.ping(
-        target,
+        conn,
         workspaceId: wsId,
         workspaceRoot: root,
         password: effective,

@@ -72,6 +72,64 @@ void main() {
     return (service: service, driver: driver, runner: runner, tunnel: tunnel);
   }
 
+  test('Grafeo resolve o mesmo arquivo no teste e na consulta', () async {
+    final graph = DbConnection.fromJson({
+      'name': 'graph',
+      'url': 'grafeo:./data/g.grafeo',
+    });
+    final f = build([graph]);
+    expect(
+      await f.service.openLocalFile(
+        '/ws',
+        '/ws/data/g.grafeo',
+        DbEngine.grafeo,
+      ),
+      same(graph),
+    );
+    await f.service.ping(graph, workspaceRoot: '/ws', workspaceId: 'w');
+    await f.service.neo4jQuery(
+      workspaceRoot: '/ws',
+      workspaceId: 'w',
+      connName: 'graph',
+      cypher: 'RETURN 1',
+    );
+    expect(f.runner.seen.map((c) => c.filePath), [
+      '/ws/data/g.grafeo',
+      '/ws/data/g.grafeo',
+    ]);
+    expect(graph.filePath, './data/g.grafeo');
+  });
+
+  test('clique cria conexões em memória por arquivo e workspace', () async {
+    final f = build([]);
+    final first = await f.service.openLocalFile(
+      '/ws',
+      '/ws/a/test.sqlite',
+      DbEngine.sqlite,
+    );
+    final second = await f.service.openLocalFile(
+      '/ws',
+      '/ws/b/test.sqlite',
+      DbEngine.sqlite,
+    );
+    expect(first.name, isNot(second.name));
+    expect(first.agents, isFalse);
+    expect(
+      await f.service.openLocalFile('/ws', 'a/test.sqlite', DbEngine.sqlite),
+      same(first),
+    );
+    expect(await f.service.localConnections('/ws'), hasLength(2));
+    expect(await f.service.localConnections('/other'), isEmpty);
+    expect(await f.service.connections('/ws', workspaceId: 'w'), isEmpty);
+    await f.service.query(
+      workspaceRoot: '/ws',
+      workspaceId: 'w',
+      connName: second.name,
+      sql: 'SELECT 1',
+    );
+    expect(f.driver.seen.single.filePath, '/ws/b/test.sqlite');
+  });
+
   group('sem túnel: nada muda', () {
     test('driver recebe o host real e o túnel nunca é acionado', () async {
       final f = build([pg()]);
@@ -427,7 +485,10 @@ class _SpyRunner implements NoSqlRunner {
     Map<String, dynamic> params, {
     String? password,
     String workspaceRoot = '',
-  }) async => throw UnimplementedError('neo4j');
+  }) async {
+    seen.add(conn);
+    return const [];
+  }
 
   final seen = <DbConnection>[];
 

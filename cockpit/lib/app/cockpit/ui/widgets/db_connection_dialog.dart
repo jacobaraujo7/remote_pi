@@ -271,7 +271,7 @@ class _DbConnectionDialogState extends State<DbConnectionDialog> {
   /// extraída da URL.
   String? get _passwordResult => _engine.isFile ? null : _uriPassword;
 
-  /// Só engines de arquivo (SQLite, LadybugDB, Grafeo) passam por aqui — rede é
+  /// Só engines de arquivo (SQLite, Grafeo) passam por aqui — rede é
   /// sempre connection string.
   DbConnection _build() => DbConnection.file(
     _engine,

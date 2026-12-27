@@ -283,7 +283,9 @@ class _CockpitPageState extends State<CockpitPage> {
         fingerprint: fingerprint,
       );
     };
-    final service = _dbService = context.read<DatabaseViewModel>().service;
+    final database = context.read<DatabaseViewModel>();
+    _vm.openLocalDatabase = database.openLocalFile;
+    final service = _dbService = database.service;
     service
       ..passphrasePrompt = (connectionName, keyPath) async {
         if (!mounted) return null;

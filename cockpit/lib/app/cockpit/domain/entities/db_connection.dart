@@ -10,8 +10,14 @@ enum DbEngine {
   redis,
   mongo,
   neo4j,
-  ladybug,
   grafeo;
+
+  static DbEngine? forLocalFile(String path) {
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.sqlite')) return sqlite;
+    if (lower.endsWith('.grafeo')) return grafeo;
+    return null;
+  }
 
   /// Label user-facing (inglês, regra do app).
   String get label => switch (this) {
@@ -22,7 +28,6 @@ enum DbEngine {
     DbEngine.redis => 'Redis',
     DbEngine.mongo => 'MongoDB',
     DbEngine.neo4j => 'Neo4j',
-    DbEngine.ladybug => 'LadybugDB',
     DbEngine.grafeo => 'Grafeo',
   };
 
@@ -35,7 +40,6 @@ enum DbEngine {
     DbEngine.redis => 6379,
     DbEngine.mongo => 27017,
     DbEngine.neo4j => 7687,
-    DbEngine.ladybug => 0,
     DbEngine.grafeo => 0,
   };
 
@@ -50,25 +54,17 @@ enum DbEngine {
     DbEngine.redis ||
     DbEngine.mongo ||
     DbEngine.neo4j ||
-    DbEngine.ladybug ||
     DbEngine.grafeo => false,
   };
 
   /// Engines de arquivo local (sem host/porta/senha): o dialog pede um path,
   /// relativo à raiz do workspace quando dentro dela.
-  bool get isFile =>
-      this == DbEngine.sqlite ||
-      this == DbEngine.ladybug ||
-      this == DbEngine.grafeo;
+  bool get isFile => this == DbEngine.sqlite || this == DbEngine.grafeo;
 
   /// Engines que falam Cypher (tab `.cyq`, `cockpit neo4j`, view de grafo).
-  bool get isCypher =>
-      this == DbEngine.neo4j ||
-      this == DbEngine.ladybug ||
-      this == DbEngine.grafeo;
+  bool get isCypher => this == DbEngine.neo4j || this == DbEngine.grafeo;
 
-  /// Engines que aceitam túnel SSH (plano 54): todos menos SQLite, que é
-  /// arquivo local — "SQLite remoto" seria sshfs, explicitamente não-objetivo.
+  /// Apenas conexões de rede aceitam túnel SSH.
   bool get supportsSshTunnel => !isFile;
 
   /// Scheme da URL (difere do [name] no Mongo: `mongodb://`; no Neo4j é o
@@ -122,12 +118,12 @@ enum DbAccess {
 
 /// De onde a conexão veio — decide o que o `save()` do store persiste e o
 /// chip do painel ("local"). Não há detecção automática de arquivos no
-/// workspace (removida em 2026-12-21): toda conexão é cadastrada.
+/// workspace (removida em 2026-12-21): arquivos locais também podem ser abertos por clique.
 enum DbConnectionOrigin {
   /// `.cockpit/databases.json` (versionado).
   registered,
 
-  /// `.cockpit/databases.local.json` (gitignored, merge por cima).
+  /// `.cockpit/databases.local.json` ou arquivo aberto na sessão.
   local,
 }
 
@@ -184,7 +180,7 @@ class DbConnection {
   );
 
   /// Conexão de engine de arquivo ([DbEngine.isFile]) a partir de um path:
-  /// URL `<scheme>:<path>` (`sqlite:./app.db`, `ladybug:./graph.lbug`,
+  /// URL `<scheme>:<path>` (`sqlite:./app.db`,
   /// `grafeo:./graph.grafeo`).
   factory DbConnection.file(
     DbEngine engine,
@@ -344,7 +340,7 @@ class DbConnection {
   /// dialog lê/escreve. A representação é por engine: query param (Postgres/
   /// MySQL/MSSQL/Mongo) ou scheme (`rediss://`); SRV implica TLS.
   bool get useTls => switch (engine) {
-    DbEngine.sqlite || DbEngine.ladybug || DbEngine.grafeo => false,
+    DbEngine.sqlite || DbEngine.grafeo => false,
     DbEngine.redis => url.startsWith('rediss://'),
     DbEngine.neo4j =>
       _uri.scheme.endsWith('+s') || _uri.scheme.endsWith('+ssc'),
@@ -461,7 +457,6 @@ class DbConnection {
     DbEngine.sqlite ||
     DbEngine.redis ||
     DbEngine.neo4j ||
-    DbEngine.ladybug ||
     DbEngine.grafeo => null,
   };
 
@@ -527,7 +522,6 @@ class DbConnection {
 
   static DbEngine _engineFromUrl(String url) {
     if (url.startsWith('sqlite:')) return DbEngine.sqlite;
-    if (url.startsWith('ladybug:')) return DbEngine.ladybug;
     if (url.startsWith('grafeo:')) return DbEngine.grafeo;
     final engine = DbEngine.fromScheme(Uri.parse(url).scheme);
     if (engine == null) {

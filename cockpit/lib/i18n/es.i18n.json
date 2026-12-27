@@ -627,7 +627,7 @@
       "runHint": "Ejecutar (⌘↵ / Ctrl+Enter)",
       "queryHint": "MATCH (n) RETURN n LIMIT 25",
       "saveQueryAs": "Guardar como",
-      "noConnections": "Sin conexiones Neo4j",
+      "noConnections": "Sin conexiones Neo4j o Grafeo",
       "selectConnection": "Seleccionar conexión",
       "unsaved": "Sin guardar",
       "saved": "Guardado",
@@ -707,8 +707,8 @@
       "keyPassphrase": "Frase de contraseña de la clave",
       "savePassphrase": "Guardar frase de contraseña",
       "passwordOnHost": "La contraseña se guarda en el host, no en esta máquina.",
-      "chooseGraphFileTitle": "Elegir base LadybugDB",
-      "chooseGraphFilePlaceholder": "Elige un archivo LadybugDB…"
+      "chooseGraphFileTitle": "Elegir base Grafeo",
+      "chooseGraphFilePlaceholder": "Elige un archivo Grafeo…"
     },
     "sshPrompts": {
       "unknownSshHostTitle": "Host SSH desconocido",
@@ -953,7 +953,7 @@
       },
       "cypherQuery": {
         "title": "Consulta Cypher",
-        "description": "Editor Cypher con grilla de resultados, usando una conexión Neo4j registrada."
+        "description": "Editor Cypher con grilla de resultados, usando una conexión Neo4j o Grafeo."
       },
       "kanban": {
         "title": "Tablero kanban",
@@ -989,7 +989,7 @@
       },
       "orchestration": {
         "title": "Agent Orchestration",
-        "description": "Gestiona terminales y sus conexiones en un documento portátil por worktree."
+        "description": "Organiza terminales en una lista, asigna funciones opcionales y cambia de sesión en una sola pestaña."
       }
     },
     "notebook": {
@@ -1514,6 +1514,8 @@
     }
   },
   "workspaceView": {
+    "horizontal": "Horizontal",
+    "vertical": "Vertical",
     "terminals": "Terminales",
     "boxes": "Lista",
     "graph": "Grafo",
@@ -1606,17 +1608,6 @@
     "connectedCli": "CLI conectada",
     "needsInput": "Necesita tu atención",
     "newActivity": "Nuevo resultado",
-    "roleMissing": "Sin función definida. Consulta al agente conectado para sugerir una función.",
-    "askRole": "Consultar función al agente",
-    "askingRole": "Esperando al agente…",
-    "roleSuggestion": "Función sugerida — revisa antes de guardar",
-    "useSuggestion": "Usar sugerencia",
-    "discardSuggestion": "Descartar",
-    "roleNoAgent": "Ninguna CLI detectada en este terminal.",
-    "roleBusy": "Espera a que el agente esté inactivo para consultar.",
-    "roleChanged": "El terminal o documento cambió. Consulta de nuevo.",
-    "roleTimeout": "El agente no respondió a tiempo. Reintenta o completa la función manualmente.",
-    "roleInvalid": "El agente devolvió una función no válida.",
-    "noBoxSelected": "Selecciona un terminal en la lista o el grafo para trabajar en él."
+    "noBoxSelected": "Selecciona un terminal de la lista."
   }
 }

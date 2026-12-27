@@ -5,12 +5,30 @@ import 'workspace_graph.dart';
 /// Portable configuration. Process IDs, transcripts and credentials never
 /// belong here; bindings to live sessions are stored in the local layout.
 class OrchestrationBox {
-  const OrchestrationBox({required this.box, this.directory = '.'});
+  const OrchestrationBox({
+    required this.box,
+    this.directory = '.',
+    this.titleLocked = false,
+  });
+
+  // Legacy documents stored generated names as "Terminal N". Preserve an
+  // explicit rename to the same pattern without locking the legacy defaults.
+  static final _numbered = RegExp(r'^Terminal [0-9]+$');
+  final bool titleLocked;
+  String? get manualTitle {
+    final title = box.title.trim();
+    if (title.isEmpty || (!titleLocked && _numbered.hasMatch(title))) {
+      return null;
+    }
+    return title;
+  }
+
   final GraphBox box;
   final String directory;
   Map<String, Object?> toJson() => {
     ...box.toJson()..remove('tabId'),
     'directory': directory,
+    if (titleLocked && _numbered.hasMatch(box.title)) 'titleLocked': true,
   };
 }
 
@@ -65,7 +83,9 @@ class OrchestrationDocument {
     final boxes = <OrchestrationBox>[];
     final ids = <String>{};
     for (final item in raw['boxes'] as List) {
-      final box = GraphBox.fromJson(item);
+      final box = GraphBox.fromJson(
+        item is Map && item['title'] == null ? {...item, 'title': ''} : item,
+      );
       if (box == null || box.id.isEmpty || !ids.add(box.id)) {
         throw const FormatException('Invalid or duplicate box ID');
       }
@@ -94,6 +114,7 @@ class OrchestrationDocument {
             position: Offset(box.position.dx, box.position.dy),
           ),
           directory: dir,
+          titleLocked: item['titleLocked'] == true,
         ),
       );
     }

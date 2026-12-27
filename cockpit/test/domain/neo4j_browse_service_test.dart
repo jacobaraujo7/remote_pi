@@ -107,20 +107,20 @@ void main() {
     expect(Neo4jBrowseService.labelQuery('Person'), contains('(n:Person)'));
   });
 
-  test('tabulate preserva a ordem das chaves para o LadybugDB', () {
+  test('tabulate preserva a ordem das chaves para o Grafeo', () {
     final rows = [
       {'z': 1, 'a': 2},
       {'z': 3, 'a': 4},
     ];
     final neo = Neo4jBrowseService.tabulate('RETURN z, a', rows);
     expect(neo.columns, ['z', 'a']); // recuperada do texto do RETURN
-    final lb = Neo4jBrowseService.tabulate(
+    final grafeo = Neo4jBrowseService.tabulate(
       'MATCH (n) RETURN *',
       rows,
-      engine: DbEngine.ladybug,
+      engine: DbEngine.grafeo,
     );
-    expect(lb.columns, ['z', 'a']); // ordem das chaves, sem reordenar
-    expect(lb.rows, [
+    expect(grafeo.columns, ['z', 'a']); // ordem das chaves, sem reordenar
+    expect(grafeo.rows, [
       [1, 2],
       [3, 4],
     ]);
