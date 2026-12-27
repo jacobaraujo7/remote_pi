@@ -24,6 +24,11 @@ body { overflow-y:scroll; font-variant-numeric:tabular-nums }
 .count { display:flex; align-items:center; gap:8px }
 .count span { font-size:11px; font-weight:500; color:var(--ckp-text-muted) }
 .warnText { color:var(--ckp-warn) }
+#probe { position:fixed; pointer-events:none; z-index:9999; width:16px; height:16px;
+  border:2px solid var(--ckp-warn); border-radius:50%; transform:translate(-50%,-50%) }
+#lines div { line-height:28px; text-align:center; border-bottom:1px solid var(--ckp-border) }
+#lines div:hover { background:var(--ckp-accent-soft); color:var(--ckp-accent) }
+#reading { min-height:3em; margin-top:8px }
 .log { height:205px; overflow:auto }
 table { white-space:nowrap; font-variant-numeric:tabular-nums }
 th { position:sticky; top:0; background:var(--ckp-bg-raised) }
@@ -32,6 +37,7 @@ th { position:sticky; top:0; background:var(--ckp-bg-raised) }
 </style>
 </head>
 <body>
+<div id="probe" hidden></div>
 <main class="page">
   <header class="toolbar">
     <h1>Teste de hover</h1>
@@ -39,6 +45,12 @@ th { position:sticky; top:0; background:var(--ckp-bg-raised) }
     <button id="mode" disabled>Bloquear repasse</button>
     <button id="reset">Zerar</button>
   </header>
+  <section class="card">
+    <h2>Posição do mouse</h2>
+    <p>Pare no centro de uma linha e clique. O círculo marca o último movimento recebido pela página.</p>
+    <div id="lines"></div>
+    <div id="reading" class="mono" aria-live="polite"></div>
+  </section>
   <section class="card">
     <p>Mova o mouse devagar no centro de cada área. Pare alguns segundos sem cruzar as bordas.</p>
     <div class="targets">
@@ -76,6 +88,45 @@ const cells = labels.map(label => {
   $('stats').append(card);
   return card.querySelectorAll('b');
 });
+const lines = $('lines'), probe = $('probe');
+for (let n = 1; n <= 6; n++) {
+  const row = document.createElement('div');
+  row.dataset.name = String(n);
+  row.textContent = 'Linha ' + n;
+  lines.append(row);
+}
+let movement = null;
+function hoveredRow() {
+  return lines.querySelector('div:hover')?.dataset.name ?? 'nenhuma';
+}
+function clearMovement() {
+  probe.hidden = true;
+  movement = null;
+}
+lines.addEventListener('mousemove', e => {
+  const row = e.target.dataset.name;
+  if (!row) return;
+  probe.hidden = false;
+  probe.style.left = e.clientX + 'px';
+  probe.style.top = e.clientY + 'px';
+  movement = {row, y:e.clientY, css:hoveredRow(), time:performance.now()};
+});
+lines.addEventListener('mouseleave', clearMovement);
+window.addEventListener('blur', clearMovement);
+window.addEventListener('scroll', clearMovement);
+window.addEventListener('resize', clearMovement);
+lines.addEventListener('mousedown', e => {
+  if (paused || !e.target.dataset.name) return;
+  const m = movement;
+  const css = m?.css ?? 'n/d';
+  const delta = m ? (m.y - e.clientY) + ' px' : 'n/d';
+  const age = m ? Math.round(performance.now() - m.time) + ' ms' : 'n/d';
+  const reading = 'Movimento ' + (m?.row ?? 'ausente') + ' · CSS anterior ' + css +
+    ' · Clique ' + e.target.dataset.name + ' · ΔY ' + delta + ' · Intervalo ' + age;
+  $('reading').textContent = reading;
+  log(e.target, reading, css !== e.target.dataset.name || m?.row !== e.target.dataset.name,
+    {x:e.clientX, y:e.clientY});
+});
 function count(index) {
   if (paused) return;
   const cell = cells[index][mode];
@@ -83,6 +134,8 @@ function count(index) {
   if (index === 1 || index === 2) cell.className = 'warnText';
 }
 function reset() {
+  clearMovement();
+  $('reading').textContent = '';
   counts = [labels.map(()=>0), labels.map(()=>0)];
   cells.flatMap(pair => [...pair]).forEach(c => { c.textContent = '0'; c.className = ''; });
   start = performance.now();
@@ -91,9 +144,9 @@ function reset() {
   $('events').hidden = true;
   $('empty').hidden = false;
 }
-function log(el, event, warning = false) {
+function log(el, event, warning = false, s = state.get(el)) {
   if (paused) return;
-  const now = performance.now(), s = state.get(el);
+  const now = performance.now();
   const row = $('rows').insertRow(0);
   if (warning) row.className = 'warnText';
   const values = [(now-start).toFixed(1), mode ? 'B' : 'A', el.dataset.name, event,
@@ -130,6 +183,7 @@ for (const el of targets) {
   });
 }
 function sample() {
+  if (movement) movement.css = hoveredRow();
   let live = 'Fora das áreas';
   for (const [el,s] of state) {
     if (!s.inside) continue;

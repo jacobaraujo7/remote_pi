@@ -261,6 +261,8 @@ class _Translations$workspaceView$es extends Translations$workspaceView$en {
 	final TranslationsEs _root; // ignore: unused_field
 
 	// Translations
+	@override String get horizontal => 'Horizontal';
+	@override String get vertical => 'Vertical';
 	@override String get terminals => 'Terminales';
 	@override String get boxes => 'Lista';
 	@override String get graph => 'Grafo';
@@ -367,18 +369,7 @@ class _Translations$orchestration$es extends Translations$orchestration$en {
 	@override String get connectedCli => 'CLI conectada';
 	@override String get needsInput => 'Necesita tu atención';
 	@override String get newActivity => 'Nuevo resultado';
-	@override String get roleMissing => 'Sin función definida. Consulta al agente conectado para sugerir una función.';
-	@override String get askRole => 'Consultar función al agente';
-	@override String get askingRole => 'Esperando al agente…';
-	@override String get roleSuggestion => 'Función sugerida — revisa antes de guardar';
-	@override String get useSuggestion => 'Usar sugerencia';
-	@override String get discardSuggestion => 'Descartar';
-	@override String get roleNoAgent => 'Ninguna CLI detectada en este terminal.';
-	@override String get roleBusy => 'Espera a que el agente esté inactivo para consultar.';
-	@override String get roleChanged => 'El terminal o documento cambió. Consulta de nuevo.';
-	@override String get roleTimeout => 'El agente no respondió a tiempo. Reintenta o completa la función manualmente.';
-	@override String get roleInvalid => 'El agente devolvió una función no válida.';
-	@override String get noBoxSelected => 'Selecciona un terminal en la lista o el grafo para trabajar en él.';
+	@override String get noBoxSelected => 'Selecciona un terminal de la lista.';
 }
 
 // Path: core.clipboard
@@ -2067,7 +2058,7 @@ class _Translations$cockpit$gallery$orchestration$es extends Translations$cockpi
 
 	// Translations
 	@override String get title => 'Agent Orchestration';
-	@override String get description => 'Gestiona terminales y sus conexiones en un documento portátil por worktree.';
+	@override String get description => 'Organiza terminales en una lista, asigna funciones opcionales y cambia de sesión en una sola pestaña.';
 }
 
 // Path: cockpit.notebook.format
@@ -2940,10 +2931,10 @@ extension on TranslationsEs {
 			'cockpit.kanbanView.notes' => 'Nota',
 			'cockpit.kanbanView.notesPlaceholder' => 'Escribe una nota',
 			'cockpit.kanbanView.comments' => 'Comentarios',
-			'cockpit.kanbanView.addComment' => 'Añadir comentario',
-			'cockpit.kanbanView.commentPlaceholder' => 'Escribe un comentario',
 			_ => null,
 		} ?? switch (path) {
+			'cockpit.kanbanView.addComment' => 'Añadir comentario',
+			'cockpit.kanbanView.commentPlaceholder' => 'Escribe un comentario',
 			'cockpit.kanbanView.noComments' => 'Aún no hay comentarios',
 			'cockpit.kanbanView.closeDetail' => 'Cerrar',
 			'cockpit.kanbanView.notABoard' => 'Este archivo aún no tiene columnas ## — se abre como markdown.',
@@ -3260,7 +3251,7 @@ extension on TranslationsEs {
 			'cockpit.gallery.panel.title' => 'Panel',
 			'cockpit.gallery.panel.description' => 'Una página HTML con puente a la app: sus botones ejecutan comandos de la CLI de Cockpit y del shell en esta máquina. Un playground para dashboards rápidos.',
 			'cockpit.gallery.orchestration.title' => 'Agent Orchestration',
-			'cockpit.gallery.orchestration.description' => 'Gestiona terminales y sus conexiones en un documento portátil por worktree.',
+			'cockpit.gallery.orchestration.description' => 'Organiza terminales en una lista, asigna funciones opcionales y cambia de sesión en una sola pestaña.',
 			'cockpit.notebook.notes' => 'Notas',
 			'cockpit.notebook.newNote' => 'Nueva nota',
 			'cockpit.notebook.searchPlaceholder' => 'Buscar notas',
@@ -3454,10 +3445,10 @@ extension on TranslationsEs {
 			'settings.page.general.updateFrequency.daily' => 'Diariamente',
 			'settings.page.general.updateFrequency.weekly' => 'Semanalmente',
 			'settings.page.general.updateFrequency.monthly' => 'Mensualmente',
-			'settings.page.general.updateFrequency.never' => 'Nunca',
-			'settings.page.general.developerModeTitle' => 'Modo desarrollador',
 			_ => null,
 		} ?? switch (path) {
+			'settings.page.general.updateFrequency.never' => 'Nunca',
+			'settings.page.general.developerModeTitle' => 'Modo desarrollador',
 			'settings.page.general.developerModeDesc' => 'Registra los errores y avisos del propio Cockpit en una base aparte de la Telemetría (chip “Cockpit”) y activa las métricas de rendimiento. Solo sirve a quien mantiene la app.',
 			'settings.page.diagnostics.sectionTitle' => 'Diagnóstico',
 			'settings.page.diagnostics.logFileTitle' => 'Archivo de registro',
@@ -3719,6 +3710,8 @@ extension on TranslationsEs {
 			'theme.error.badColor' => ({required Object value, required Object field}) => '"${value}" en "${field}" no es un color. Usa #RGB, #RRGGBB o #RRGGBBAA.',
 			'theme.error.unknownBase' => ({required Object value}) => 'Tema base "${value}" desconocido en "extends".',
 			'theme.error.noVariants' => 'El tema no declara ningún variant. Añade "dark", "light" o ambos en "variants".',
+			'workspaceView.horizontal' => 'Horizontal',
+			'workspaceView.vertical' => 'Vertical',
 			'workspaceView.terminals' => 'Terminales',
 			'workspaceView.boxes' => 'Lista',
 			'workspaceView.graph' => 'Grafo',
@@ -3807,18 +3800,7 @@ extension on TranslationsEs {
 			'orchestration.connectedCli' => 'CLI conectada',
 			'orchestration.needsInput' => 'Necesita tu atención',
 			'orchestration.newActivity' => 'Nuevo resultado',
-			'orchestration.roleMissing' => 'Sin función definida. Consulta al agente conectado para sugerir una función.',
-			'orchestration.askRole' => 'Consultar función al agente',
-			'orchestration.askingRole' => 'Esperando al agente…',
-			'orchestration.roleSuggestion' => 'Función sugerida — revisa antes de guardar',
-			'orchestration.useSuggestion' => 'Usar sugerencia',
-			'orchestration.discardSuggestion' => 'Descartar',
-			'orchestration.roleNoAgent' => 'Ninguna CLI detectada en este terminal.',
-			'orchestration.roleBusy' => 'Espera a que el agente esté inactivo para consultar.',
-			'orchestration.roleChanged' => 'El terminal o documento cambió. Consulta de nuevo.',
-			'orchestration.roleTimeout' => 'El agente no respondió a tiempo. Reintenta o completa la función manualmente.',
-			'orchestration.roleInvalid' => 'El agente devolvió una función no válida.',
-			'orchestration.noBoxSelected' => 'Selecciona un terminal en la lista o el grafo para trabajar en él.',
+			'orchestration.noBoxSelected' => 'Selecciona un terminal de la lista.',
 			_ => null,
 		};
 	}

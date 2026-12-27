@@ -1,10 +1,3 @@
-import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:cockpit/app/cockpit/ui/widgets/workspace_graph_view.dart';
-import 'package:cockpit/app/cockpit/domain/contracts/process_metrics_provider.dart';
-import 'package:cockpit/app/cockpit/domain/entities/process_metrics_snapshot.dart';
-import 'package:cockpit/app/core/ui/themes/themes.dart';
-import 'package:cockpit/i18n/strings.g.dart';
 import 'dart:async';
 import 'package:cockpit/app/cockpit/ui/states/pane_node.dart';
 import 'package:cockpit/app/core/domain/entities/harness.dart';
@@ -37,7 +30,6 @@ class _Document {
     this.id, {
     Future<Set<String>> Function(TerminalSession)? readAliases,
     bool remote = false,
-    bool attachTerminals = true,
   }) {
     mux = OrchestrationMultiplexer(instanceId: id, projectId: 'same-worktree');
     controller = OrchestrationController(
@@ -51,7 +43,6 @@ class _Document {
           OrchestrationTerminal(t.id, t.displayTitle, '.'),
       ],
       createShell: (box) async {
-        if (!attachTerminals) return '$id-session-${++created}';
         final t = TerminalSession(
           id: '$id-session-${++created}',
           owner: mux.owner,
@@ -115,100 +106,62 @@ class _Document {
   }
 }
 
-class _NoProcessMetrics implements ProcessMetricsProvider {
-  @override
-  Future<ProcessMetricsSnapshot> read(int pid) async => ProcessMetricsSnapshot(
-    pid: pid,
-    cpuPercent: null,
-    rssBytes: null,
-    collectedAt: DateTime.fromMillisecondsSinceEpoch(0),
-    source: 'test',
-  );
-}
-
 void main() {
-  testWidgets(
-    'graph clicks persist a planned connection only in its document',
-    (tester) async {
-      final a = _Document('graph-a', attachTerminals: false),
-          b = _Document('graph-b', attachTerminals: false);
-      addTearDown(() async {
-        await tester.pumpWidget(const SizedBox());
-        // This UI fixture has no native sessions; dispose its pure state here.
-        for (final doc in [a, b]) {
-          doc.context.dispose();
-          doc.controller.dispose();
-          doc.mux.dispose();
-        }
-        await tester.pump();
-      });
+  test(
+    'status changes do not invalidate the list or save its layout',
+    () async {
+      final a = _Document('status');
+      addTearDown(a.dispose);
+      await a.controller.load();
+      final tab = a.context.selectedWorkspaceBox!.tabId!;
+      final saves = a.saves;
+      var changes = 0;
+      a.context.addListener(() => changes++);
+      for (final status in ['working', 'waiting', 'idle']) {
+        a.context.applyHook(ClaudeStatusUpdate(paneId: tab, status: status));
+      }
+      expect(changes, 0);
+      expect(a.saves, saves);
+    },
+  );
+
+  test(
+    'selection survives legacy layouts and follows removals in list order',
+    () async {
+      final a = _Document('select');
+      addTearDown(a.dispose);
       a.disk = OrchestrationDocument(
         boxes: [
-          for (final (i, id) in ['shared', 'second'].indexed)
-            OrchestrationBox(
-              box: _box(id).box.copyWith(position: Offset(80 + i * 300, 190)),
-            ),
+          for (final id in ['a', 'b', 'c', 'd']) _box(id),
         ],
       ).encode();
       await a.controller.load();
-      await b.controller.load();
-      final otherDisk = b.disk;
-      final opened = <String>[];
-      tester.view.physicalSize = const Size(1100, 700);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(
-        TranslationProvider(
-          child: ShadcnApp(
-            theme: buildTheme(brightness: Brightness.dark),
-            home: Scaffold(
-              child: ListenableBuilder(
-                listenable: a.context,
-                builder: (context, _) => WorkspaceGraphView(
-                  vm: a.context,
-                  processMetrics: _NoProcessMetrics(),
-                  embedded: true,
-                  selectedBoxId: a.context.selectedWorkspaceBox?.id,
-                  onSelectBox: (id) {
-                    a.context.selectWorkspaceBox(id);
-                    a.context.revealBox(id, focus: false);
-                  },
-                  onExit: () {},
-                  onOpenTab: opened.add,
-                ),
-              ),
-            ),
-          ),
-        ),
+      expect(a.context.selectedWorkspaceBox?.id, 'a');
+      a.context.restorePresentation(const OrchestrationPresentation());
+      expect(a.context.presentation.selectedBoxId, 'a');
+      a.context.restorePresentation(
+        const OrchestrationPresentation(selectedBoxId: 'missing'),
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.link), kind: PointerDeviceKind.mouse);
-      await tester.pump();
-      await tester.tap(find.text('shared'), kind: PointerDeviceKind.mouse);
-      await tester.pump(const Duration(milliseconds: 16));
-      // Repeating the source must neither cancel linking nor open its terminal.
-      await tester.tap(find.text('shared'), kind: PointerDeviceKind.mouse);
-      // Pausing on the source must not open a tooltip over the target click.
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.tap(find.text('second'), kind: PointerDeviceKind.mouse);
-      await tester.pumpAndSettle();
-      await a.controller.settle();
-      expect(a.context.graphLinks.map((l) => (l.from, l.to)), [
-        ('shared', 'second'),
-      ]);
-      expect(OrchestrationDocument.parse(a.disk).links.length, 1);
-      expect(b.disk, otherDisk);
-      expect(a.created, 2);
-      expect(a.starts + b.starts, 0);
-      expect(opened, isEmpty);
-      await tester.tap(find.text('second'), kind: PointerDeviceKind.mouse);
-      await tester.pump(const Duration(milliseconds: 80));
-      await tester.tap(find.text('second'), kind: PointerDeviceKind.mouse);
-      await tester.pumpAndSettle();
-      expect(opened, [a.controller.bindings['second']]);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
+      expect(a.context.presentation.selectedBoxId, 'a');
+      await a.controller.load();
+      a.context.openBoxInTerminals('b');
+      Future<void> remove(String id) async {
+        final tab = a.controller.bindings[id]!;
+        await a.controller.forgetTerminal(tab);
+        await a.mux.detach(tab)?.dispose();
+      }
+
+      await remove('b');
+      expect(a.context.selectedWorkspaceBox?.id, 'c');
+      expect(a.mux.keyboardTabId, a.controller.bindings['c']);
+      await remove('a');
+      expect(a.context.selectedWorkspaceBox?.id, 'c');
+      a.context.openBoxInTerminals('d');
+      await remove('d');
+      expect(a.context.selectedWorkspaceBox?.id, 'c');
+      await remove('c');
+      expect(a.context.selectedWorkspaceBox, isNull);
+      expect(a.context.presentation.selectedBoxId, isNull);
     },
   );
 
@@ -605,8 +558,7 @@ void main() {
       a.context.moveGraphBox('shared', const Offset(80, 150));
       await a.controller.settle();
       expect(a.context.selectedWorkspaceBox!.id, 'second');
-      // Nothing was selected in the other document: no fallback to its first box.
-      expect(b.context.selectedWorkspaceBox, isNull);
+      expect(b.context.selectedWorkspaceBox?.id, 'shared');
       expect(b.disk, diskB);
       expect(b.saves, savedB);
       expect(a.context.graphBoxes.first.title, 'Renamed');
@@ -781,28 +733,80 @@ void main() {
   );
 
   test(
-    'mode and panel dimensions belong to local presentation, not the portable file',
+    'editing visible fields preserves legacy tool, model and links',
+    () async {
+      final a = _Document('keep');
+      addTearDown(a.dispose);
+      a.disk = OrchestrationDocument(
+        boxes: [
+          OrchestrationBox(
+            box: _box('one').box.copyWith(harness: 'codex', model: 'old'),
+          ),
+          _box('two'),
+        ],
+        links: const [GraphLink(from: 'one', to: 'two')],
+      ).encode();
+      await a.controller.load();
+      await a.context.configureBox(
+        'one',
+        title: 'API',
+        role: '',
+        directory: 'src',
+      );
+      final saved = OrchestrationDocument.parse(a.disk);
+      expect(saved.boxes.first.box.title, 'API');
+      expect(saved.boxes.first.box.harness, 'codex');
+      expect(saved.boxes.first.box.model, 'old');
+      expect(saved.boxes.first.directory, 'src');
+      expect(saved.links.single.to, 'two');
+    },
+  );
+
+  test('automatic titles follow the shell until explicitly renamed', () async {
+    final a = _Document('a');
+    addTearDown(a.dispose);
+    await a.controller.load();
+    await a.context.newTerminal();
+    final box = a.context.selectedWorkspaceBox!;
+    final terminal = a.mux.session(box.tabId!)!;
+    expect(terminal.titleLocked, isFalse);
+    terminal.rename('Building API');
+    expect(a.context.selectedWorkspaceBox!.title, 'Building API');
+    expect(a.disk, isNot(contains('Building API')));
+    await a.context.renameBox(box.id, 'Terminal 42');
+    await a.controller.load();
+    terminal.rename('Tests');
+    expect(a.context.selectedWorkspaceBox!.title, 'Terminal 42');
+    expect(terminal.displayTitle, 'Terminal 42');
+    await a.context.renameBox(box.id, '');
+    expect(terminal.titleLocked, isFalse);
+    expect(a.context.selectedWorkspaceBox!.title, 'Tests');
+  });
+
+  test(
+    'orientation and panel dimensions belong to local presentation, not the portable file',
     () async {
       final a = _Document('a'), b = _Document('b');
       await Future.wait([a.controller.load(), b.controller.load()]);
       final disk = a.disk;
       a.context.updatePresentation(
         a.context.presentation.copyWith(
-          mode: OrchestrationViewMode.graph,
           inspectorOpen: true,
-          inspectorWidth: 420,
-          graphTerminalFraction: .45,
+          boxesTerminalFraction: .37,
+          terminalBesideOverview: true,
+          sideTerminalFraction: .63,
+          selectedBoxId: 'shared',
         ),
       );
-      expect(a.context.presentation.terminalFraction, .45);
-      expect(b.context.presentation.terminalFraction, .6);
-      expect(b.context.presentation.inspectorOpen, isFalse);
-      expect(
-        OrchestrationPresentation.fromJson(
-          a.context.presentation.toJson(),
-        ).terminalFraction,
-        .45,
+      final restored = OrchestrationPresentation.fromJson(
+        a.context.presentation.toJson(),
       );
+      expect(restored.terminalBesideOverview, isTrue);
+      expect(restored.sideTerminalFraction, .63);
+      expect(restored.boxesTerminalFraction, .37);
+      expect(restored.selectedBoxId, 'shared');
+      expect(b.context.presentation.boxesTerminalFraction, .6);
+      expect(b.context.presentation.inspectorOpen, isFalse);
       expect(a.disk, disk);
       await a.dispose();
       await b.dispose();

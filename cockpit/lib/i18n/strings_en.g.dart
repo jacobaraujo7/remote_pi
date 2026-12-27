@@ -396,6 +396,12 @@ class Translations$workspaceView$en {
 
 	// Translations
 
+	/// en: 'Horizontal'
+	String get horizontal => 'Horizontal';
+
+	/// en: 'Vertical'
+	String get vertical => 'Vertical';
+
 	/// en: 'Terminals'
 	String get terminals => 'Terminals';
 
@@ -678,41 +684,8 @@ class Translations$orchestration$en {
 	/// en: 'New result'
 	String get newActivity => 'New result';
 
-	/// en: 'No role defined. Ask the connected agent for a suggestion.'
-	String get roleMissing => 'No role defined. Ask the connected agent for a suggestion.';
-
-	/// en: 'Ask agent for role'
-	String get askRole => 'Ask agent for role';
-
-	/// en: 'Waiting for agent…'
-	String get askingRole => 'Waiting for agent…';
-
-	/// en: 'Suggested role — review before saving'
-	String get roleSuggestion => 'Suggested role — review before saving';
-
-	/// en: 'Use suggestion'
-	String get useSuggestion => 'Use suggestion';
-
-	/// en: 'Discard'
-	String get discardSuggestion => 'Discard';
-
-	/// en: 'No CLI detected in this terminal.'
-	String get roleNoAgent => 'No CLI detected in this terminal.';
-
-	/// en: 'Wait until the agent is idle before asking.'
-	String get roleBusy => 'Wait until the agent is idle before asking.';
-
-	/// en: 'The terminal or document changed. Ask again.'
-	String get roleChanged => 'The terminal or document changed. Ask again.';
-
-	/// en: 'The agent did not return a suggestion in time. You can try again or fill the role manually.'
-	String get roleTimeout => 'The agent did not return a suggestion in time. You can try again or fill the role manually.';
-
-	/// en: 'The agent returned an invalid role suggestion.'
-	String get roleInvalid => 'The agent returned an invalid role suggestion.';
-
-	/// en: 'Select a terminal in the list or graph to work in it.'
-	String get noBoxSelected => 'Select a terminal in the list or graph to work in it.';
+	/// en: 'Select a terminal in the list.'
+	String get noBoxSelected => 'Select a terminal in the list.';
 }
 
 // Path: core.clipboard
@@ -4432,8 +4405,8 @@ class Translations$cockpit$gallery$orchestration$en {
 	/// en: 'Agent Orchestration'
 	String get title => 'Agent Orchestration';
 
-	/// en: 'Manage terminal boxes and their connections in a portable worktree document.'
-	String get description => 'Manage terminal boxes and their connections in a portable worktree document.';
+	/// en: 'Organize terminals in a list, assign optional roles and switch between sessions in one tab.'
+	String get description => 'Organize terminals in a list, assign optional roles and switch between sessions in one tab.';
 }
 
 // Path: cockpit.notebook.format
@@ -5734,10 +5707,10 @@ extension on Translations {
 			'cockpit.kanbanView.advanceHold' => 'Move to next column (hold: move to last column)',
 			'cockpit.kanbanView.advanceBack' => 'Move back a column',
 			'cockpit.kanbanView.emptyColumn' => 'No cards',
-			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 card', other: '${n} cards', ), 
-			'cockpit.kanbanView.notes' => 'Note',
 			_ => null,
 		} ?? switch (path) {
+			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 card', other: '${n} cards', ), 
+			'cockpit.kanbanView.notes' => 'Note',
 			'cockpit.kanbanView.notesPlaceholder' => 'Write a note',
 			'cockpit.kanbanView.comments' => 'Comments',
 			'cockpit.kanbanView.addComment' => 'Add comment',
@@ -6058,7 +6031,7 @@ extension on Translations {
 			'cockpit.gallery.panel.title' => 'Panel',
 			'cockpit.gallery.panel.description' => 'An HTML page with a bridge to the app: its buttons run Cockpit CLI and shell commands on this machine. A playground for quick dashboards.',
 			'cockpit.gallery.orchestration.title' => 'Agent Orchestration',
-			'cockpit.gallery.orchestration.description' => 'Manage terminal boxes and their connections in a portable worktree document.',
+			'cockpit.gallery.orchestration.description' => 'Organize terminals in a list, assign optional roles and switch between sessions in one tab.',
 			'cockpit.notebook.notes' => 'Notes',
 			'cockpit.notebook.newNote' => 'New note',
 			'cockpit.notebook.searchPlaceholder' => 'Search notes',
@@ -6248,10 +6221,10 @@ extension on Translations {
 			'settings.page.general.launchAtStartupDesc' => 'Start Cockpit automatically when you sign in to your computer.',
 			'settings.page.general.sectionUpdates' => 'Updates',
 			'settings.page.general.checkUpdatesTitle' => 'Check for updates',
-			'settings.page.general.checkUpdatesDesc' => 'How often Cockpit should look for new versions.',
-			'settings.page.general.updateFrequency.daily' => 'Daily',
 			_ => null,
 		} ?? switch (path) {
+			'settings.page.general.checkUpdatesDesc' => 'How often Cockpit should look for new versions.',
+			'settings.page.general.updateFrequency.daily' => 'Daily',
 			'settings.page.general.updateFrequency.weekly' => 'Weekly',
 			'settings.page.general.updateFrequency.monthly' => 'Monthly',
 			'settings.page.general.updateFrequency.never' => 'Never',
@@ -6517,6 +6490,8 @@ extension on Translations {
 			'theme.error.badColor' => ({required Object value, required Object field}) => '"${value}" at "${field}" is not a color. Use #RGB, #RRGGBB or #RRGGBBAA.',
 			'theme.error.unknownBase' => ({required Object value}) => 'Unknown base theme "${value}" in "extends".',
 			'theme.error.noVariants' => 'The theme declares no variant. Add "dark", "light" or both under "variants".',
+			'workspaceView.horizontal' => 'Horizontal',
+			'workspaceView.vertical' => 'Vertical',
 			'workspaceView.terminals' => 'Terminals',
 			'workspaceView.boxes' => 'List',
 			'workspaceView.graph' => 'Graph',
@@ -6605,18 +6580,7 @@ extension on Translations {
 			'orchestration.connectedCli' => 'Connected CLI',
 			'orchestration.needsInput' => 'Needs your input',
 			'orchestration.newActivity' => 'New result',
-			'orchestration.roleMissing' => 'No role defined. Ask the connected agent for a suggestion.',
-			'orchestration.askRole' => 'Ask agent for role',
-			'orchestration.askingRole' => 'Waiting for agent…',
-			'orchestration.roleSuggestion' => 'Suggested role — review before saving',
-			'orchestration.useSuggestion' => 'Use suggestion',
-			'orchestration.discardSuggestion' => 'Discard',
-			'orchestration.roleNoAgent' => 'No CLI detected in this terminal.',
-			'orchestration.roleBusy' => 'Wait until the agent is idle before asking.',
-			'orchestration.roleChanged' => 'The terminal or document changed. Ask again.',
-			'orchestration.roleTimeout' => 'The agent did not return a suggestion in time. You can try again or fill the role manually.',
-			'orchestration.roleInvalid' => 'The agent returned an invalid role suggestion.',
-			'orchestration.noBoxSelected' => 'Select a terminal in the list or graph to work in it.',
+			'orchestration.noBoxSelected' => 'Select a terminal in the list.',
 			_ => null,
 		};
 	}

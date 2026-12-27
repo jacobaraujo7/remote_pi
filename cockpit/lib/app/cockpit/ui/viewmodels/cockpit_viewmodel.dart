@@ -18,8 +18,6 @@ import '../services/orchestration_controller.dart';
 import '../services/layout_scrollback_keys.dart';
 import '../services/orchestration_restore_state.dart';
 import '../services/orchestration_ownership_migration.dart';
-import '../services/agent_role_suggestion_service.dart';
-import '../../data/terminal/local_terminal_attachments.dart';
 import '../../domain/entities/orchestration_document.dart';
 import 'dart:convert';
 import 'dart:io'
@@ -734,6 +732,8 @@ class CockpitViewModel extends ChangeNotifier
   final Map<String, Map<String, Map<String, String>>> _orchestrationBindings =
       {};
   final Map<String, String> _orchestrationLastTerminalPane = {};
+  final Map<String, Map<String, OrchestrationPresentation>> _closedOrcViews =
+      {};
   final Map<String, OrchestrationPresentation> _presentations = {};
 
   OrchestrationPresentation presentationFor(String projectId) =>
@@ -754,23 +754,12 @@ class CockpitViewModel extends ChangeNotifier
     // Discrete presentation changes must enter the store before window-close
     // flushAll runs. A layout debounce alone can lose a just-dropped order.
     if (!isSystemTerminal(id) &&
-        (previous.mode != value.mode ||
-            !listEquals(previous.boxOrder, value.boxOrder))) {
+        !listEquals(previous.boxOrder, value.boxOrder)) {
       final doc = _serializeLayout(id);
       if (doc.isNotEmpty) unawaited(_layoutStore.save(id, doc));
     }
     _scheduleSave(id);
     notifyListeners();
-  }
-
-  void setWorkspaceView(OrchestrationViewMode mode) {
-    final id = _selectedProjectId;
-    if (id == null) return;
-    final box = selectedWorkspaceBox;
-    updatePresentation(
-      presentation.copyWith(mode: mode, selectedBoxId: box?.id),
-    );
-    if (mode == OrchestrationViewMode.graph) reconcileClaudeGraphIdentities(id);
   }
 
   @override
@@ -1005,6 +994,15 @@ class CockpitViewModel extends ChangeNotifier
   }
 
   void _loadGraph(String projectId, Map<String, dynamic>? doc) {
+    _closedOrcViews.putIfAbsent(projectId, () {
+      final raw = doc?['closedOrcViews'];
+      if (raw is! Map) return {};
+      return {
+        for (final e in raw.entries)
+          if (e.key is String && e.value is Map)
+            e.key as String: OrchestrationPresentation.fromJson(e.value),
+      };
+    });
     _orchestrationBindings.putIfAbsent(projectId, () {
       final raw = doc?['orchestrationBindings'];
       if (raw is! Map) return {};
@@ -7732,6 +7730,12 @@ class CockpitViewModel extends ChangeNotifier
   PaneItem? _detachSession(String id) {
     final orchestrationItem = _sessions[id];
     if (orchestrationItem is OrchestrationSession) {
+      final views = _closedOrcViews.putIfAbsent(
+        orchestrationItem.projectId,
+        () => {},
+      );
+      views[orchestrationItem.path] = orchestrationItem.context.presentation
+          .copyWith(inspectorOpen: false, boxOrder: const []);
       for (final child in orchestrationItem.terminals.sessions.values) {
         _clearGraphRole(child.id);
       }
@@ -8183,6 +8187,9 @@ class CockpitViewModel extends ChangeNotifier
           file,
           id: id,
           startWatching: false,
+          presentation: OrchestrationPresentation.fromJson(
+            desc['presentation'],
+          ),
         );
         owner.pendingRestoration = Map<String, dynamic>.from(desc);
         _prepareOrchestrationRestore(owner, project, reservedIds);
@@ -8337,6 +8344,10 @@ class CockpitViewModel extends ChangeNotifier
       kWorktreesExpandedKey: worktreesExpanded(projectId),
       kSidebarPanelKey: sidebarPanelFor(projectId).name,
       'presentation': presentationFor(projectId).toJson(),
+      if (_closedOrcViews[projectId] case final views? when views.isNotEmpty)
+        'closedOrcViews': {
+          for (final entry in views.entries) entry.key: entry.value.toJson(),
+        },
       'graph': {
         'boxes': [
           for (final box in _graphBoxes[projectId] ?? const <GraphBox>[])
