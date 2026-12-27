@@ -35,8 +35,8 @@ abstract class AutomationModelCatalog {
   /// Os `\b` importam: sem eles `mini` casa dentro de "gemini" e um Gemini Pro
   /// entraria como modelo barato.
   static final RegExp _cheap = RegExp(
-    r'\b(haiku|flash|mini|lite|nano|small|spark|free|composer)\b|'
-    r'-low(-fast)?$|:low$',
+    r'\b(haiku|flash|mini|lite|nano|small|spark|free|composer|luna)\b|'
+    r'-(none|minimal|low)(-fast)?$|:low$',
     caseSensitive: false,
   );
 
@@ -45,6 +45,21 @@ abstract class AutomationModelCatalog {
     r'opus|ultra|-pro\b|pro-|thinking|reasoner|-xhigh|-max|:high$|-high$',
     caseSensitive: false,
   );
+
+  // Only select a model automatically within a known account. In particular
+  // a provider/model from Pi or OpenCode may bill a different account.
+  static String? recommend(HarnessKind kind, List<AutomationModel> models) {
+    final family = switch (kind) {
+      HarnessKind.codex => RegExp(r'^gpt-[\d.]+-(luna|mini|nano)$'),
+      HarnessKind.cursor => RegExp(
+        r'^(gemini-[\d.]+-flash|gpt-[\d.]+-(mini|luna)|claude-haiku-[\d-]+)-(none|minimal|low)$',
+      ),
+      HarnessKind.antigravity => RegExp(r'^gemini-[\d.]+-flash(-low)?$'),
+      _ => null,
+    };
+    if (family == null) return null;
+    return models.where((m) => family.hasMatch(m.id)).firstOrNull?.id;
+  }
 
   /// Aplica descarte + ordenação. Estável: empates preservam a ordem em que o
   /// CLI devolveu (que costuma ser a preferência do próprio vendor).
@@ -78,10 +93,8 @@ abstract class AutomationModelCatalog {
   static int _cost(AutomationModel model) {
     final id = model.id;
     if (id == kAutomationAutoModelId || id.endsWith('/auto')) return 0;
-    // "gemini-3.7-flash-high" é barato apesar do sufixo `-high`: a família
-    // manda mais que o nível de esforço.
-    if (_cheap.hasMatch(id)) return 1;
     if (_expensive.hasMatch(id)) return 3;
+    if (_cheap.hasMatch(id)) return 1;
     return 2;
   }
 }

@@ -10,10 +10,13 @@ class _Gateway implements AutomationGateway {
   List<AutomationHarness> discovered = const <AutomationHarness>[];
   Completer<GeneratedCommitMessage>? generation;
   int discoverCalls = 0;
+  HarnessKind? onlyKind;
+  String? lastModel;
   bool cancelled = false;
 
   @override
-  Future<List<AutomationHarness>> discover() async {
+  Future<List<AutomationHarness>> discover({HarnessKind? only}) async {
+    onlyKind = only;
     discoverCalls++;
     return discovered;
   }
@@ -22,11 +25,13 @@ class _Gateway implements AutomationGateway {
   Future<GeneratedCommitMessage> generate({
     required AutomationSelection selection,
     required AutomationRequest request,
-  }) =>
-      generation?.future ??
-      Future.value(
-        const GeneratedCommitMessage(message: 'fix: generated message'),
-      );
+  }) {
+    lastModel = selection.modelId;
+    return generation?.future ??
+        Future.value(
+          const GeneratedCommitMessage(message: 'fix: generated message'),
+        );
+  }
 
   @override
   Future<void> cancel() async {
@@ -48,6 +53,38 @@ void main() {
   );
   const selection = AutomationSelection(harnessId: HarnessKind.codex);
   const request = AutomationRequest(prompt: 'prompt', repositoryPath: '/repo');
+
+  test(
+    'cold generation discovers just one CLI and respects explicit models',
+    () async {
+      final gateway = _Gateway()
+        ..discovered = const [
+          AutomationHarness(
+            id: HarnessKind.codex,
+            executablePath: 'codex',
+            recommendedModelId: 'gpt-6-luna',
+            models: [
+              AutomationModel(id: 'gpt-6-luna', label: 'Luna'),
+              AutomationModel(id: 'custom', label: 'Other'),
+            ],
+          ),
+        ];
+      final controller = AutomationController(gateway);
+      await controller.generate(selection: selection, request: request);
+      expect(gateway.onlyKind, HarnessKind.codex);
+      expect(gateway.lastModel, 'gpt-6-luna');
+      await controller.generate(
+        selection: selection.withModel('custom'),
+        request: request,
+      );
+      expect(gateway.lastModel, 'custom');
+      expect(gateway.discoverCalls, 1);
+      await controller.ensureInitialized();
+      expect(gateway.onlyKind, isNull);
+      expect(gateway.discoverCalls, 2);
+      controller.dispose();
+    },
+  );
 
   test('discovers installed harnesses and exposes them by id', () async {
     final gateway = _Gateway()..discovered = const [harness];

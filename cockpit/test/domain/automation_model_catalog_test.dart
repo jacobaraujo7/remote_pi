@@ -6,6 +6,28 @@ List<String> _ids(List<AutomationModel> models) =>
     models.map((model) => model.id).toList();
 
 void main() {
+  test('only recommends advertised lightweight models for known accounts', () {
+    const models = [
+      AutomationModel(id: 'auto', label: 'Auto'),
+      AutomationModel(id: 'gpt-6-luna', label: 'Luna'),
+      AutomationModel(id: 'gemini-3.8-flash-low', label: 'Flash'),
+    ];
+    expect(
+      AutomationModelCatalog.recommend(HarnessKind.codex, models),
+      'gpt-6-luna',
+    );
+    for (final kind in [HarnessKind.cursor, HarnessKind.antigravity]) {
+      expect(
+        AutomationModelCatalog.recommend(kind, models),
+        'gemini-3.8-flash-low',
+      );
+    }
+    for (final kind in [HarnessKind.openCode, HarnessKind.pi]) {
+      expect(AutomationModelCatalog.recommend(kind, models), isNull);
+    }
+    expect(AutomationModelCatalog.recommend(HarnessKind.codex, []), isNull);
+  });
+
   test('drops models that cannot write a commit message', () {
     final curated = AutomationModelCatalog.curate(const [
       AutomationModel(id: 'google/gemini-embedding-001', label: 'Embedding'),
@@ -48,17 +70,17 @@ void main() {
     ]);
   });
 
-  test('family wins over the effort suffix', () {
-    // `gemini-3.7-flash-high` é da família rápida apesar do `-high`; já
-    // `claude-opus-4-6-thinking` é caro apesar de não ter sufixo de esforço.
+  test('high effort variants rank after inexpensive models', () {
     final curated = AutomationModelCatalog.curate(const [
       AutomationModel(id: 'claude-opus-4-6-thinking', label: 'Opus thinking'),
       AutomationModel(id: 'gemini-3.7-flash-high', label: 'Flash high'),
+      AutomationModel(id: 'gemini-3.7-flash-low', label: 'Flash low'),
     ]);
 
     expect(_ids(curated), [
-      'gemini-3.7-flash-high',
+      'gemini-3.7-flash-low',
       'claude-opus-4-6-thinking',
+      'gemini-3.7-flash-high',
     ]);
   });
 

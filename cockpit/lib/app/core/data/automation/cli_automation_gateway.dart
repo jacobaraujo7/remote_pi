@@ -18,12 +18,14 @@ class CliAutomationGateway implements AutomationGateway {
   /// modelos do provider `antigravity` (registrado por uma extensão npm) e a
   /// geração rodava com `--no-extensions`, derrubando o provider e devolvendo
   /// `Model "antigravity/…" not found`. Sem `--no-extensions` aqui: as tools
-  /// continuam desligadas por `--no-tools`, então extensão carregada não
-  /// reintroduz risco de escrita.
+  /// ficam desligadas por `--no-tools`. Extensões ainda executam código local.
   static const List<String> piIsolationFlags = <String>[
     '--no-session',
     '--no-tools',
     '--no-skills',
+    '--no-mcp',
+    '--no-prompt-templates',
+    '--no-themes',
     '--no-context-files',
     '--no-approve',
   ];
@@ -33,9 +35,9 @@ class CliAutomationGateway implements AutomationGateway {
   bool _cancelRequested = false;
 
   @override
-  Future<List<AutomationHarness>> discover() async {
+  Future<List<AutomationHarness>> discover({HarnessKind? only}) async {
     final discovered = await Future.wait(
-      HarnessKind.values.map(_discoverHarness),
+      (only == null ? HarnessKind.values : [only]).map(_discoverHarness),
     );
     return discovered.whereType<AutomationHarness>().toList();
   }
@@ -44,10 +46,12 @@ class CliAutomationGateway implements AutomationGateway {
     try {
       final executable = await _resolve(id);
       if (!await isExecutableAvailable(executable)) return null;
+      final models = await _discoverModels(id, executable);
       return AutomationHarness(
         id: id,
         executablePath: executable,
-        models: await _discoverModels(id, executable),
+        models: models,
+        recommendedModelId: AutomationModelCatalog.recommend(id, models),
       );
     } catch (_) {
       return null;
@@ -103,14 +107,24 @@ class CliAutomationGateway implements AutomationGateway {
   }
 
   Future<String> _runForDiscovery(String executable, List<String> args) async {
-    final result = await Process.run(
+    final process = await Process.start(
       executable,
       args,
       environment: await envWithNodeOnPath(),
       runInShell: Platform.isWindows,
-    ).timeout(const Duration(seconds: 20));
-    if (result.exitCode != 0) return '';
-    return result.stdout?.toString() ?? '';
+    );
+    try {
+      final (code, output, _, _) = await (
+        process.exitCode,
+        process.stdout.transform(utf8.decoder).join(),
+        process.stderr.drain<void>(),
+        process.stdin.close(),
+      ).wait.timeout(const Duration(seconds: 20));
+      return code == 0 ? output : '';
+    } on TimeoutException {
+      process.kill();
+      rethrow;
+    }
   }
 
   Future<List<AutomationModel>> _discoverCodexModels(String executable) async {
@@ -122,48 +136,55 @@ class CliAutomationGateway implements AutomationGateway {
     );
     unawaited(process.stderr.drain<void>());
     final result = Completer<List<AutomationModel>>();
-    late final StreamSubscription<String> subscription;
-    subscription = process.stdout
+    void finishEmpty() {
+      if (!result.isCompleted) result.complete(const []);
+    }
+
+    final subscription = process.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())
-        .listen((line) {
-          try {
-            final value = jsonDecode(line);
-            if (value is! Map) return;
-            if (value['id'] == 1) {
-              process.stdin.writeln(jsonEncode({'method': 'initialized'}));
-              process.stdin.writeln(
-                jsonEncode({
-                  'method': 'model/list',
-                  'id': 2,
-                  'params': {'limit': 100, 'includeHidden': false},
-                }),
-              );
-            } else if (value['id'] == 2 && !result.isCompleted) {
-              final data = (value['result'] as Map?)?['data'];
-              final models = <AutomationModel>[];
-              if (data is List) {
-                for (final raw in data.whereType<Map>()) {
-                  final id = raw['id']?.toString().trim() ?? '';
-                  if (id.isEmpty) continue;
-                  models.add(
-                    AutomationModel(
-                      id: id,
-                      label:
-                          raw['displayName']?.toString().trim().isNotEmpty ==
-                              true
-                          ? raw['displayName'].toString().trim()
-                          : id,
-                    ),
-                  );
+        .listen(
+          (line) {
+            try {
+              final value = jsonDecode(line);
+              if (value is! Map) return;
+              if (value['id'] == 1) {
+                process.stdin.writeln(jsonEncode({'method': 'initialized'}));
+                process.stdin.writeln(
+                  jsonEncode({
+                    'method': 'model/list',
+                    'id': 2,
+                    'params': {'limit': 100, 'includeHidden': false},
+                  }),
+                );
+              } else if (value['id'] == 2 && !result.isCompleted) {
+                final data = (value['result'] as Map?)?['data'];
+                final models = <AutomationModel>[];
+                if (data is List) {
+                  for (final raw in data.whereType<Map>()) {
+                    final id = raw['id']?.toString().trim() ?? '';
+                    if (id.isEmpty) continue;
+                    models.add(
+                      AutomationModel(
+                        id: id,
+                        label:
+                            raw['displayName']?.toString().trim().isNotEmpty ==
+                                true
+                            ? raw['displayName'].toString().trim()
+                            : id,
+                      ),
+                    );
+                  }
                 }
+                result.complete(models);
               }
-              result.complete(models);
+            } catch (_) {
+              // Linhas que não sejam respostas JSON-RPC são ignoradas.
             }
-          } catch (_) {
-            // Linhas que não sejam respostas JSON-RPC são ignoradas.
-          }
-        });
+          },
+          onDone: finishEmpty,
+          onError: (Object _) => finishEmpty(),
+        );
     process.stdin.writeln(
       jsonEncode({
         'method': 'initialize',
@@ -189,10 +210,6 @@ class CliAutomationGateway implements AutomationGateway {
     if (_activeProcess != null) {
       throw const AutomationError(AutomationErrorKind.busy);
     }
-    // Zerado **antes** do primeiro await: resolver o executável e escrever o
-    // system prompt do codex leva tempo suficiente para o usuário cancelar, e
-    // reciclar a flag depois desses awaits descartava esse cancel — o CLI
-    // acabava spawnado mesmo com a UI já de volta ao estado ocioso.
     _cancelRequested = false;
     final harnessId = selection.harnessId;
     final executable = await _resolve(harnessId);
@@ -203,31 +220,18 @@ class CliAutomationGateway implements AutomationGateway {
       );
     }
 
-    // Diretório descartável: system prompt do Codex e, no Copilot, o
-    // `COPILOT_HOME` inteiro (a CLI não tem flag de "não persistir sessão").
-    Directory? scratch;
-    String? codexSystemPromptPath;
+    // Avoid loading project rules and trusting the repository for a text-only
+    // request. Pi isolates its context via flags. OpenCode may need a local
+    // provider definition, so keep its project directory.
+    final scratch = switch (harnessId) {
+      HarnessKind.pi || HarnessKind.openCode => null,
+      _ => await Directory.systemTemp.createTemp('cockpit_commit_'),
+    };
     final environment = Map<String, String>.of(await envWithNodeOnPath());
-    if (harnessId == HarnessKind.codex ||
-        harnessId == HarnessKind.gitHubCopilot) {
-      scratch = await Directory.systemTemp.createTemp('cockpit_commit_');
-      if (harnessId == HarnessKind.codex) {
-        final systemPromptFile = File(
-          '${scratch.path}${Platform.pathSeparator}SYSTEM.md',
-        );
-        await systemPromptFile.writeAsString(CommitMessagePrompt.systemPrompt);
-        codexSystemPromptPath = systemPromptFile.path;
-      } else {
-        environment['COPILOT_HOME'] = scratch.path;
-      }
+    if (harnessId == HarnessKind.gitHubCopilot) {
+      environment['COPILOT_HOME'] = scratch!.path;
     }
-
-    final command = buildCommand(
-      selection,
-      request.prompt,
-      codexSystemPromptPath: codexSystemPromptPath,
-      timeout: timeout,
-    );
+    final command = buildCommand(selection, request.prompt, timeout: timeout);
     if (_cancelRequested) {
       await _deleteTemporaryDirectory(scratch);
       throw const AutomationError(AutomationErrorKind.cancelled);
@@ -237,7 +241,7 @@ class CliAutomationGateway implements AutomationGateway {
       process = await Process.start(
         executable,
         command.args,
-        workingDirectory: request.repositoryPath,
+        workingDirectory: scratch?.path ?? request.repositoryPath,
         environment: environment,
         runInShell: Platform.isWindows,
       );
@@ -252,14 +256,19 @@ class CliAutomationGateway implements AutomationGateway {
     _activeProcess = process;
 
     try {
+      if (_cancelRequested) {
+        process.kill();
+        throw const AutomationError(AutomationErrorKind.cancelled);
+      }
       final stdoutFuture = process.stdout.transform(utf8.decoder).join();
       final stderrFuture = process.stderr.transform(utf8.decoder).join();
       if (command.stdin != null) process.stdin.write(command.stdin);
-      await process.stdin.close();
-
-      final exitCode = await process.exitCode.timeout(timeout);
-      final stdout = await stdoutFuture;
-      final stderr = await stderrFuture;
+      final (exitCode, stdout, stderr, _) = await (
+        process.exitCode,
+        stdoutFuture,
+        stderrFuture,
+        process.stdin.close(),
+      ).wait.timeout(timeout);
       if (_cancelRequested) {
         throw const AutomationError(AutomationErrorKind.cancelled);
       }
@@ -296,7 +305,6 @@ class CliAutomationGateway implements AutomationGateway {
   static ({List<String> args, String? stdin}) buildCommand(
     AutomationSelection selection,
     String prompt, {
-    String? codexSystemPromptPath,
     Duration timeout = const Duration(seconds: 60),
   }) {
     final harnessId = selection.harnessId;
@@ -312,12 +320,13 @@ class CliAutomationGateway implements AutomationGateway {
           '--mode',
           'json',
           ...piIsolationFlags,
+          '--thinking',
+          'off',
           '--system-prompt',
           CommitMessagePrompt.systemPrompt,
           ...modelArgs,
-          prompt,
         ],
-        stdin: null,
+        stdin: prompt,
       ),
       HarnessKind.claudeCode => (
         args: <String>[
@@ -326,6 +335,7 @@ class CliAutomationGateway implements AutomationGateway {
           'json',
           '--tools',
           '',
+          '--strict-mcp-config',
           '--no-session-persistence',
           '--disable-slash-commands',
           '--system-prompt',
@@ -342,12 +352,18 @@ class CliAutomationGateway implements AutomationGateway {
           'read-only',
           '--skip-git-repo-check',
           '--json',
-          '-c',
-          'model_instructions_file=${jsonEncode(_requiredCodexSystemPromptPath(codexSystemPromptPath))}',
+          '--no-subagents',
+          '--no-read-memories',
+          '--web-search',
+          'disabled',
+          if (model != null && RegExp(r'^gpt-[56](\.|-)').hasMatch(model)) ...[
+            '--effort',
+            'low',
+          ],
           ...modelArgs,
           '-',
         ],
-        stdin: prompt,
+        stdin: promptWithInstructions,
       ),
       // O `run` re-envolve cada argumento posicional em aspas literais e escapa
       // as internas — o diff chegava corrompido no modelo. Por stdin o texto
@@ -355,6 +371,9 @@ class CliAutomationGateway implements AutomationGateway {
       HarnessKind.openCode => (
         args: <String>[
           'run',
+          '--archived',
+          '--title',
+          'Git commit message',
           '--format',
           'json',
           '--agent',
@@ -379,9 +398,7 @@ class CliAutomationGateway implements AutomationGateway {
         ],
         stdin: null,
       ),
-      // Diferente do pi e do cursor-agent, aqui `-p` **recebe** o prompt
-      // (`flag needs an argument: -p`) em vez de ligar o modo print e ler um
-      // posicional.
+      // O agy exige o texto como argumento de -p.
       HarnessKind.antigravity => (
         args: <String>[
           '-p',
@@ -394,48 +411,44 @@ class CliAutomationGateway implements AutomationGateway {
           // "--mode plan has no effect while slash command expansion is
           // disabled", e o modo read-only vale mais aqui do que bloquear a
           // expansão.
+          if (model == null ||
+              !RegExp(
+                r'-(none|minimal|low|medium|high|xhigh|max)$',
+              ).hasMatch(model)) ...[
+            '--effort',
+            'low',
+          ],
           '--print-timeout',
           '${timeout.inSeconds}s',
           ...modelArgs,
         ],
         stdin: null,
       ),
-      // `-s` só esconde o rodapé de estatísticas; o isolamento real vem de
-      // `--available-tools` sem valores (o modelo não enxerga tool nenhuma).
-      // `--allow-all-tools` é exigido pelo modo não-interativo e, sem tools
-      // visíveis, não concede nada na prática.
+      // Piped input starts non-interactive mode without putting the patch
+      // in the process list.
       HarnessKind.gitHubCopilot => (
         args: <String>[
-          '-p',
-          promptWithInstructions,
           '--output-format',
           'json',
           '--stream',
           'off',
-          '--allow-all-tools',
+          '--deny-tool',
+          'shell',
+          'write',
           '--available-tools',
           '--disable-builtin-mcps',
           '--no-custom-instructions',
           '--no-ask-user',
-          '--no-remote-export',
+          '--sync-session=off',
           '--no-auto-update',
           '--no-color',
           '--log-level',
           'none',
           ...modelArgs,
         ],
-        stdin: null,
+        stdin: promptWithInstructions,
       ),
     };
-  }
-
-  static String _requiredCodexSystemPromptPath(String? path) {
-    if (path == null || path.isEmpty) {
-      throw ArgumentError(
-        'codexSystemPromptPath is required for the Codex harness.',
-      );
-    }
-    return path;
   }
 
   static Future<void> _deleteTemporaryDirectory(Directory? directory) async {
@@ -495,6 +508,7 @@ class CliAutomationGateway implements AutomationGateway {
   static String _resultField(String stdout) {
     final single = _decodeSingleJson(stdout);
     if (single is Map) {
+      if (single['is_error'] == true) return '';
       final value = single['result'] ?? single['response'];
       if (value is String) return value;
     }
@@ -502,6 +516,7 @@ class CliAutomationGateway implements AutomationGateway {
     for (final line in stdout.split('\n')) {
       final raw = _decodeSingleJson(line);
       if (raw is! Map) continue;
+      if (raw['is_error'] == true) return '';
       final value = raw['result'] ?? raw['response'];
       if (value is String && value.isNotEmpty) result = value;
     }
@@ -519,18 +534,36 @@ class CliAutomationGateway implements AutomationGateway {
     for (final line in stdout.split('\n')) {
       final raw = _decodeSingleJson(line);
       if (raw is! Map) continue;
+      if (const [
+        'error',
+        'turn.failed',
+        'session.error',
+      ].contains(raw['type'])) {
+        return '';
+      }
       if (pi && raw['type'] == 'message_end') {
         // O Pi fecha a mensagem do **usuário** com um `message_end` também —
         // sem filtrar o papel, o prompt inteiro viraria a mensagem de commit
         // se o turno terminasse sem resposta.
         final message = raw['message'] as Map?;
-        if (message?['role'] == 'user') continue;
+        if (message?['role'] != 'assistant') continue;
+        if (const [
+          'error',
+          'aborted',
+          'length',
+        ].contains(message?['stopReason'])) {
+          return '';
+        }
         result = _contentText(message?['content']);
       } else if (codex && raw['type'] == 'item.completed') {
         final item = raw['item'];
-        if (item is Map && item['type'] == 'agent_message') {
+        if (item is Map &&
+            item['type'] == 'agent_message' &&
+            item['phase'] != 'commentary') {
           result = item['text']?.toString() ?? '';
         }
+      } else if (openCode && raw['type'] == 'step_start') {
+        result = '';
       } else if (openCode && raw['type'] == 'text') {
         // Só o evento `text`: `tool_use`/`step_*` também carregam um `part`, e
         // concatenar todos misturava passos intermediários na mensagem.
@@ -538,6 +571,7 @@ class CliAutomationGateway implements AutomationGateway {
         final candidate = part is Map ? part['text']?.toString() : null;
         if (candidate != null && candidate.isNotEmpty) result += candidate;
       } else if (copilot) {
+        if (raw['type'] == 'result' && (raw['exitCode'] ?? 0) != 0) return '';
         final candidate = _copilotText(raw);
         if (candidate != null && candidate.isNotEmpty) result = candidate;
       }
@@ -553,6 +587,9 @@ class CliAutomationGateway implements AutomationGateway {
     if (raw['type'] != 'assistant.message') return null;
     final data = raw['data'];
     if (data is! Map) return null;
+    if (data['toolRequests'] case final List tools when tools.isNotEmpty) {
+      return null;
+    }
     final content = data['content'];
     if (content is String) return content;
     return _contentText(content);

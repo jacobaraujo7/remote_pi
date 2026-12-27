@@ -748,11 +748,9 @@ class _AutomationModelDropdown extends StatelessWidget {
     final models = harness?.models ?? const <AutomationModel>[];
     final defaultId = harness?.defaultModelId;
     final known = models.where((model) => model.id == value).firstOrNull;
-    // Sem escolha explícita o rótulo mostra para onde o harness vai cair:
-    // "Auto" quando ele roteia sozinho, "CLI default" quando não.
-    final fallbackLabel = defaultId == kAutomationAutoModelId
-        ? tr.modelAuto
-        : tr.modelCliDefault;
+    final fallbackLabel =
+        models.where((m) => m.id == defaultId).firstOrNull?.label ??
+        tr.modelCliDefault;
     return _DropdownChip(
       label: known?.label ?? value ?? fallbackLabel,
       // Harness com modelo fixo (Copilot em `auto`) não oferece escolha.
@@ -767,18 +765,15 @@ class _AutomationModelDropdown extends StatelessWidget {
                 items: [
                   AppMenuItem<String>(
                     value: '',
-                    label: fallbackLabel,
+                    label: defaultId == null
+                        ? fallbackLabel
+                        : '$fallbackLabel · ${tr.recommendedSuffix}',
                     selected: value == null,
                   ),
                   for (final model in models)
                     AppMenuItem<String>(
                       value: model.id,
-                      // O "· Recomendado" é texto de UI, não faz parte do nome
-                      // do modelo — por isso mora aqui e não no label da
-                      // entidade.
-                      label: model.id == defaultId
-                          ? '${model.label} · ${tr.recommendedSuffix}'
-                          : model.label,
+                      label: model.label,
                       selected: value == model.id,
                     ),
                 ],

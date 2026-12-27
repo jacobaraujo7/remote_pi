@@ -14,6 +14,7 @@ class AutomationController extends ChangeNotifier {
   bool _initialized = false;
   bool _discovering = false;
   bool _generating = false;
+  bool _cancelled = false;
   AutomationError? _error;
 
   List<AutomationHarness> get harnesses => _harnesses;
@@ -86,38 +87,45 @@ class AutomationController extends ChangeNotifier {
     if (_generating) {
       return const Failure(AutomationError(AutomationErrorKind.busy));
     }
-    await ensureInitialized();
-    final harness = harnessFor(selection.harnessId);
-    if (harness == null) {
-      return Failure(
-        AutomationError(
-          AutomationErrorKind.unavailable,
-          harness: selection.harnessId.label,
-        ),
-      );
-    }
-    final modelId = selection.modelId?.trim();
-    if (modelId != null &&
-        modelId.isNotEmpty &&
-        harness.models.isNotEmpty &&
-        !harness.models.any((model) => model.id == modelId)) {
-      return Failure(
-        AutomationError(
-          AutomationErrorKind.unavailable,
-          harness: harness.label,
-          model: modelId,
-        ),
-      );
-    }
-    // Sem escolha explícita, cai no padrão do harness — `auto` quando ele
-    // roteia sozinho, senão o modelo que o próprio CLI já usa.
-    final effective = modelId == null || modelId.isEmpty
-        ? selection.withModel(harness.defaultModelId)
-        : selection;
     _generating = true;
+    _cancelled = false;
     _error = null;
     notifyListeners();
     try {
+      if (!_initialized && harnessFor(selection.harnessId) == null) {
+        final found = await _gateway.discover(only: selection.harnessId);
+        if (!_initialized && found.isNotEmpty) {
+          _harnesses = [..._harnesses, ...found];
+        }
+      }
+      if (_cancelled) {
+        return const Failure(AutomationError(AutomationErrorKind.cancelled));
+      }
+      final harness = harnessFor(selection.harnessId);
+      if (harness == null) {
+        return Failure(
+          AutomationError(
+            AutomationErrorKind.unavailable,
+            harness: selection.harnessId.label,
+          ),
+        );
+      }
+      final modelId = selection.modelId?.trim();
+      if (modelId != null &&
+          modelId.isNotEmpty &&
+          harness.models.isNotEmpty &&
+          !harness.models.any((model) => model.id == modelId)) {
+        return Failure(
+          AutomationError(
+            AutomationErrorKind.unavailable,
+            harness: harness.label,
+            model: modelId,
+          ),
+        );
+      }
+      final effective = modelId == null || modelId.isEmpty
+          ? selection.withModel(harness.defaultModelId)
+          : selection;
       return Success(
         await _gateway.generate(selection: effective, request: request),
       );
@@ -138,7 +146,10 @@ class AutomationController extends ChangeNotifier {
     }
   }
 
-  Future<void> cancelGeneration() => _gateway.cancel();
+  Future<void> cancelGeneration() {
+    _cancelled = true;
+    return _gateway.cancel();
+  }
 
   @override
   void dispose() {
