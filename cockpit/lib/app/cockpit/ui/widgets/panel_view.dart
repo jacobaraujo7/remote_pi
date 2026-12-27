@@ -307,7 +307,10 @@ class _PanelViewState extends State<PanelView> {
 
   Future<Object?> _handleCall(List<dynamic> args) async {
     final line = args.isEmpty ? '' : args.first.toString();
-    return widget.onCall(line, _cwd);
+    final reply = await widget.onCall(line, _cwd);
+    // WPE 2.54 serializa objetos do JSCContext auxiliar como {}. Transfere
+    // o JSON como texto e recompõe o objeto no contexto da própria página.
+    return Platform.isLinux ? jsonEncode(reply) : reply;
   }
 
   @override
@@ -442,7 +445,7 @@ class _PanelViewState extends State<PanelView> {
   }
 }
 
-/// Linux (sem webview inline): explica e oferece o navegador do SO ou o HTML.
+/// Sem webview inline: explica e oferece o navegador do SO ou o HTML.
 class _Unavailable extends StatelessWidget {
   const _Unavailable({
     required this.message,

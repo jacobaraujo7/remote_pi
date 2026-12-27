@@ -1574,7 +1574,7 @@ class _Translations$cockpit$panelView$zh extends Translations$cockpit$panelView$
 	final TranslationsZh _root; // ignore: unused_field
 
 	// Translations
-	@override String get unavailable => '面板需要内嵌 web 视图，目前在 Linux 上尚不可用。';
+	@override String get unavailable => '本次会话中无法使用面板所需的内嵌网页视图。';
 	@override String get openInBrowser => '在浏览器中打开';
 	@override String get openAsHtml => '以 HTML 打开';
 }
@@ -3281,7 +3281,7 @@ extension on TranslationsZh {
 			'cockpit.telemetry.caseTabTitle' => ({required Object type, required Object file}) => '${type} · ${file}',
 			'cockpit.telemetry.srcApp' => '应用',
 			'cockpit.telemetry.chipApp' => 'Cockpit',
-			'cockpit.panelView.unavailable' => '面板需要内嵌 web 视图，目前在 Linux 上尚不可用。',
+			'cockpit.panelView.unavailable' => '本次会话中无法使用面板所需的内嵌网页视图。',
 			'cockpit.panelView.openInBrowser' => '在浏览器中打开',
 			'cockpit.panelView.openAsHtml' => '以 HTML 打开',
 			'cockpit.cloneRepoDialog.menuItem' => '克隆仓库',

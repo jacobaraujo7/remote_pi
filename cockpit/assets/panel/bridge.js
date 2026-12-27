@@ -25,7 +25,10 @@
 
   function cockpit(line) {
     return ready().then(function () {
-      return window.flutter_inappwebview.callHandler('cockpit', String(line));
+      return window.flutter_inappwebview.callHandler('cockpit', String(line))
+        .then(function (reply) {
+          return typeof reply === 'string' ? JSON.parse(reply) : reply;
+        });
     });
   }
 

@@ -279,8 +279,8 @@ class CockpitViewModel extends ChangeNotifier
   StreamSubscription<ClaudeStatusUpdate>? _sidecarTurnSub;
 
   /// Task emitiu URL local (`npm run dev` etc.): abre o navegador embutido
-  /// nela — reusando a aba já aberta na mesma origem — ou, sem webview inline
-  /// (Linux), o browser do SO.
+  /// nela — reusando a aba já aberta na mesma origem — ou, sem webview inline,
+  /// o browser do SO.
   void _onTaskPreviewUrl(TaskPreviewUrl preview) {
     final url = normalizeBrowserUrl(preview.url);
     if (BrowserCapability.resolve().isInline) {
@@ -3011,7 +3011,7 @@ class CockpitViewModel extends ChangeNotifier
   }
 
   /// Abre [url] no browser do SO — fallback das plataformas sem webview
-  /// inline (plano 58) e caminho do auto-open de task no Linux.
+  /// inline (plano 58).
   Future<bool> openUrlExternally(String url) async {
     final uri = Uri.tryParse(url);
     if (uri == null) return false;
@@ -3026,7 +3026,7 @@ class CockpitViewModel extends ChangeNotifier
   }
 
   /// Abre a URL de sessão de uma task (DevTools). Mesmo destino do auto-open
-  /// de preview: painel embutido no macOS/Windows, browser do SO no Linux.
+  /// de preview: painel embutido quando disponível ou navegador do SO.
   /// Não usa o reuse por origem — duas apps em `127.0.0.1:9100` com `?uri=`
   /// diferente ficam em painéis separados. O segundo clique na mesma task
   /// foca o painel e só navega se a URL mudou (restart).

@@ -8,6 +8,27 @@ Android clients for remote hosts.
 - Downloads (dmg, exe, deb, rpm, apk): https://github.com/jacobaraujo7/remote_pi/releases?q=cockpit-v
 - Packaging and release runbook: [packaging/README.md](packaging/README.md)
 
+## Embedded browser on Linux
+
+Install WPE WebKit with the headless WPEPlatform backend **before building**.
+On Arch and Omarchy the package is `wpewebkit`. The build also needs the
+development files for libsecret, libepoxy and Wayland.
+
+```sh
+pkg-config --modversion wpe-webkit-2.0 wpe-platform-2.0 wpe-platform-headless-2.0
+flutter pub get
+flutter build linux
+```
+
+The first build downloads pinned native sources. Keep WPE WebKit and its
+process helpers installed at runtime. The app uses the system browser and
+Flutter Markdown preview when built without WPE, when the backend cannot
+load, or when launched with `COCKPIT_DISABLE_LINUX_WEBVIEW=1`. Rebuild after
+adding WPE to a machine that built the fallback version.
+
+Run `flutter run -d linux -t tool/linux_webview_smoke.dart` from a graphical
+session to check navigation, HTML, Markdown, Mermaid, isolated panels, JS replies and screenshots.
+
 ## cockpit-server on a Linux host (VPS)
 
 Remote workspaces run a small headless `cockpit-server` on the host, reached

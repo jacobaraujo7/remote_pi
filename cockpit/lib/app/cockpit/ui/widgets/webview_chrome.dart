@@ -186,9 +186,9 @@ const List<String> kCockpitWebViewSchemes = ['ckp-res', 'ckp-panel'];
 
 Future<WebViewEnvironment?>? _sharedEnvironment;
 
-/// Ambiente de webview compartilhado por **todas** as webviews do app.
+/// Ambiente da webview, compartilhado apenas no Windows.
 ///
-/// Só existe no Windows: lá o WebView2 só entrega um pedido de scheme
+/// No Windows o WebView2 só entrega um pedido de scheme
 /// customizado ao `onLoadResourceWithCustomScheme` se o scheme foi registrado
 /// no ambiente (`CoreWebView2CustomSchemeRegistration`). Sem isso `ckp-res:` e
 /// `ckp-panel:` morrem no Chromium como "scheme desconhecido" e o handler do
@@ -200,9 +200,11 @@ Future<WebViewEnvironment?>? _sharedEnvironment;
 /// a próxima de nascer com eles. Se a criação falhar (runtime do WebView2
 /// ausente), devolve `null` e as webviews seguem no ambiente default.
 ///
-/// Fora do Windows devolve `null` na hora: WKWebView resolve os schemes pelo
+/// No Linux cada aba precisa de seu próprio contexto para isolar os handlers
+/// dos schemes. WKWebView resolve os schemes pelo
 /// `resourceCustomSchemes` da própria webview.
 Future<WebViewEnvironment?> cockpitWebViewEnvironment() {
+  if (Platform.isLinux) return WebViewEnvironment.create();
   if (!Platform.isWindows) return Future<WebViewEnvironment?>.value(null);
   return _sharedEnvironment ??= _createEnvironment();
 }
@@ -238,7 +240,7 @@ Future<WebViewEnvironment?> _createEnvironment() async {
 String get webViewTextEncoding => Platform.isWindows ? '' : 'utf-8';
 
 /// Segura a webview até o [cockpitWebViewEnvironment] resolver, pra nenhuma
-/// nascer no ambiente default (ver lá). Fora do Windows constrói na hora.
+/// nascer no ambiente default (ver lá). Em Apple e Android constrói na hora.
 class WebViewEnvironmentGate extends StatefulWidget {
   const WebViewEnvironmentGate({super.key, required this.builder});
 
@@ -251,19 +253,28 @@ class WebViewEnvironmentGate extends StatefulWidget {
 
 class _WebViewEnvironmentGateState extends State<WebViewEnvironmentGate> {
   WebViewEnvironment? _environment;
-  bool _ready = !Platform.isWindows;
+  bool _ready = !Platform.isWindows && !Platform.isLinux;
 
   @override
   void initState() {
     super.initState();
     if (_ready) return;
     cockpitWebViewEnvironment().then((environment) {
-      if (!mounted) return;
+      if (!mounted) {
+        if (Platform.isLinux) environment?.dispose();
+        return;
+      }
       setState(() {
         _environment = environment;
         _ready = true;
       });
     });
+  }
+
+  @override
+  void dispose() {
+    if (Platform.isLinux) _environment?.dispose();
+    super.dispose();
   }
 
   @override
