@@ -37,6 +37,26 @@ class _Transport implements HttpRequestRunner {
 }
 
 void main() {
+  test('faker é chamado no QuickJS antes de preparar a URL', () async {
+    final doc = HttpDocument.parse('''
+< {%
+request.variables.set("id", faker.uuid());
+request.variables.set("email", faker.internet.email());
+%}
+GET https://host/{{id}}?email={{email}}
+''');
+    final transport = _Transport();
+    final result = await HttpScriptSession().run(
+      transport,
+      doc,
+      doc.requests.single,
+      baseDir: '.',
+    );
+    expect(result.failed, isFalse, reason: result.logs.join());
+    expect(result.variables['id'], hasLength(36));
+    expect(transport.sent.single.url, contains('%40'));
+  });
+
   test(
     'executa arquivos grandes relativos e absolutos com a API e escopo compartilhados',
     () async {

@@ -14,6 +14,11 @@ List<String> _names(String source, {Object? body}) => [
 ];
 
 void main() {
+  test('descobre métodos Faker por categoria', () {
+    expect(_names('< {% faker.'), containsAll(['person', 'uuid']));
+    expect(_names('< {% faker.person.fu'), ['fullName']);
+  });
+
   test('sugere todas as entradas da API conforme o contexto do script', () {
     expect(_names('< {%\n  '), containsAll(['request', 'client', 'console']));
     expect(_names('< {%\n  '), isNot(contains('response')));

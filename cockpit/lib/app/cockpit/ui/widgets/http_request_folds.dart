@@ -103,7 +103,8 @@ class HttpRequestFolds {
         final urlContinuation = lines
             .sublist(line + 1, end)
             .map((s) => s.trim())
-            .where((s) => s.startsWith('?') || s.startsWith('&'))
+            .where((s) => !s.startsWith('//') && !s.startsWith('#'))
+            .takeWhile(HttpDocument.isUrlContinuation)
             .join();
         visible.add(
           urlContinuation.isEmpty

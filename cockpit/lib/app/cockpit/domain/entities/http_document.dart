@@ -23,6 +23,9 @@
 /// `> saida.json`, blocos gRPC/GraphQL/WebSocket.
 library;
 
+import 'package:cockpit/app/cockpit/domain/services/http_encoding.dart';
+import 'package:cockpit/app/cockpit/domain/services/http_faker.dart';
+
 /// Um par header, preservando a ordem e permitindo repetição (`Set-Cookie`).
 typedef HttpHeader = ({String name, String value});
 
@@ -128,8 +131,13 @@ class HttpDocument {
   static final _headerLine = RegExp(
     r'^\s*([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)$',
   );
+  static bool isUrlContinuation(String line) =>
+      line.startsWith('/') && !line.startsWith('//') ||
+      line.startsWith('?') ||
+      line.startsWith('&');
+
   static final _requestLine = RegExp(
-    r'^\s*(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE)\s+(\S+)(?:\s+HTTP/[\d.]+)?\s*$',
+    r'^\s*(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE)\s+(\S.*?)(?:\s+HTTP/[\d.]+)?\s*$',
     caseSensitive: false,
   );
 
@@ -278,7 +286,7 @@ class HttpDocument {
       final continuation = line.trim();
       if (headers.isEmpty &&
           bodyFile == null &&
-          (continuation.startsWith('?') || continuation.startsWith('&'))) {
+          isUrlContinuation(continuation)) {
         url = '${url!}$continuation';
         continue;
       }
@@ -333,22 +341,36 @@ class HttpDocument {
     Map<String, String> requestVariables = const {},
     Map<String, String> overrides = const {},
   }) {
-    final resolved = <String, String>{
-      ...extra,
-      ...requestVariables,
-      ...overrides,
-    };
+    final values = _values(extra, requestVariables, overrides, generate: false);
+    return _expand(input, values, generate: false);
+  }
+
+  Map<String, String> _values(
+    Map<String, String> extra,
+    Map<String, String> requestVariables,
+    Map<String, String> overrides, {
+    required bool generate,
+  }) {
+    final values = {...extra, ...requestVariables, ...overrides};
     for (final e in variables.entries) {
       if (!requestVariables.containsKey(e.key) &&
           !overrides.containsKey(e.key)) {
-        resolved[e.key] = _expand(e.value, resolved);
+        values[e.key] = _expand(e.value, values, generate: generate);
       }
     }
-    return _expand(input, resolved);
+    return values;
   }
 
-  static String _expand(String input, Map<String, String> vars) => input
-      .replaceAllMapped(interpolation, (m) => vars[m.group(1)!] ?? m.group(0)!);
+  static String _expand(
+    String input,
+    Map<String, String> values, {
+    required bool generate,
+  }) => input.replaceAllMapped(interpolation, (match) {
+    final name = match[1]!;
+    return values[name] ??
+        (generate ? HttpFaker.generators[name]?.call().toString() : null) ??
+        match[0]!;
+  });
 
   /// [spec] com URL, headers e body já interpolados.
   HttpRequestSpec resolveRequest(
@@ -358,25 +380,31 @@ class HttpDocument {
     Map<String, String> requestVariables = const {},
     Map<String, String> overrides = const {},
   }) {
-    final values = <String, String>{
-      ...environment,
-      ...globals,
-      ...requestVariables,
-      ...overrides,
-    };
-    for (final e in variables.entries) {
-      if (!requestVariables.containsKey(e.key) &&
-          !overrides.containsKey(e.key)) {
-        values[e.key] = _expand(e.value, values);
-      }
-    }
-    String resolve(String input) => _expand(input, values);
+    final values = _values(
+      {...environment, ...globals},
+      requestVariables,
+      overrides,
+      generate: true,
+    );
+    String resolve(String input) => _expand(input, values, generate: true);
+    final headers = [
+      for (final h in spec.headers) (name: h.name, value: resolve(h.value)),
+    ];
+    final form = headers.any(
+      (h) =>
+          h.name.toLowerCase() == 'content-type' &&
+          h.value.split(';').first.trim().toLowerCase() ==
+              'application/x-www-form-urlencoded',
+    );
+    final body = spec.body;
     return spec.copyWith(
-      url: resolve(spec.url),
-      headers: [
-        for (final h in spec.headers) (name: h.name, value: resolve(h.value)),
-      ],
-      body: spec.body == null ? null : resolve(spec.body!),
+      url: HttpEncoding.url(spec.url, interpolation, resolve),
+      headers: headers,
+      body: body == null
+          ? null
+          : form
+          ? HttpEncoding.form(body, interpolation, resolve)
+          : resolve(body),
     );
   }
 
@@ -418,13 +446,14 @@ class HttpDocument {
       if (!inScript && !trimmed.startsWith('#') && !trimmed.startsWith('//')) {
         for (final match in interpolation.allMatches(line)) {
           final token = match.group(0)!;
-          if (doc.interpolate(
-                token,
-                extra: {...environment, ...globals},
-                requestVariables: requestVariables,
-                overrides: overrides,
-              ) ==
-              token) {
+          if (!HttpFaker.generators.containsKey(match[1]) &&
+              doc.interpolate(
+                    token,
+                    extra: {...environment, ...globals},
+                    requestVariables: requestVariables,
+                    overrides: overrides,
+                  ) ==
+                  token) {
             missing.add((
               start: lineStart + match.start,
               end: lineStart + match.end,

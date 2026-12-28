@@ -9,6 +9,7 @@ import 'package:cockpit/app/cockpit/domain/entities/http_response_result.dart';
 import 'package:cockpit/app/cockpit/domain/exceptions/http_request_error.dart';
 import 'package:cockpit/app/core/domain/result.dart';
 import 'package:flutter/foundation.dart';
+import 'package:cockpit/app/cockpit/domain/services/http_faker.dart';
 import 'package:path/path.dart' as p;
 import 'package:quickjs_engine/quickjs_engine.dart';
 
@@ -268,8 +269,17 @@ void _scriptWorker(List<dynamic> args) {
     stackSize: 512 * 1024,
   );
   try {
+    js.onMessage('HttpFaker', (name) => HttpFaker.generators[name]?.call());
     final setup =
         '''
+      globalThis.faker = {};
+      for (const name of ${jsonEncode(HttpFaker.generators.keys.toList())}) {
+        const parts = name.split('.').slice(1);
+        const method = parts.pop();
+        let target = globalThis.faker;
+        for (const part of parts) target = target[part] ??= {};
+        target[method] = () => sendMessage('HttpFaker', JSON.stringify(name));
+      }
       globalThis.__state = {
         globals: ${jsonEncode(globals)}, variables: ${jsonEncode(variables)},
         environment: ${jsonEncode(environment)}, overrides: ${jsonEncode(overrides)},

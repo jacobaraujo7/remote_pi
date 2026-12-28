@@ -130,20 +130,7 @@ class _HttpVariableOverridePopoverState
       HttpRuntimeValidationError.invalidJson => tr.overrideInvalidJson,
       null => null,
     };
-    return Container(
-      padding: const EdgeInsets.all(9),
-      decoration: BoxDecoration(
-        color: colors.panel2,
-        border: Border.all(color: colors.border),
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: [
-          BoxShadow(
-            color: colors.text.withValues(alpha: 0.12),
-            blurRadius: 16,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
+    return _PopoverFrame(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -305,6 +292,93 @@ class _HttpVariableOverridePopoverState
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PopoverFrame extends StatelessWidget {
+  const _PopoverFrame({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        color: colors.panel2,
+        border: Border.all(color: colors.border),
+        borderRadius: BorderRadius.circular(8),
+        boxShadow: [
+          BoxShadow(
+            color: colors.text.withValues(alpha: 0.12),
+            blurRadius: 16,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+}
+
+class HttpFakerDocumentation extends StatelessWidget {
+  const HttpFakerDocumentation({super.key, required this.name});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final typo = context.typo;
+    final description =
+        context.t.cockpit.httpView.fakerDocs[name.split('.').last]!;
+    final type = switch (name) {
+      'faker.number.int' => 'number',
+      'faker.datatype.boolean' => 'boolean',
+      _ => 'string',
+    };
+    final json = type == 'string' ? '"{{$name}}"' : '{{$name}}';
+    final code = typo.mono.copyWith(color: colors.text, fontSize: 12);
+    return _PopoverFrame(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(name, style: code.copyWith(color: colors.accent)),
+              ),
+              Text(
+                type,
+                style: typo.label.copyWith(color: colors.text2, fontSize: 11),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            description,
+            style: typo.label.copyWith(color: colors.text, fontSize: 12),
+          ),
+          const SizedBox(height: 8),
+          for (final (language, example) in [('JSON', json), ('JS', '$name()')])
+            Row(
+              children: [
+                SizedBox(
+                  width: 40,
+                  child: Text(
+                    language,
+                    style: typo.label.copyWith(
+                      color: colors.text2,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+                Expanded(child: Text(example, style: code)),
+              ],
+            ),
         ],
       ),
     );

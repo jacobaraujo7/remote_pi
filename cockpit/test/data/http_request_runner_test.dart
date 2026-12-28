@@ -30,6 +30,7 @@ void main() {
           req.response.write(
             jsonEncode({
               'method': req.method,
+              'query': req.uri.queryParameters,
               'body': body,
               'contentType': req.headers.value('content-type'),
               'auth': req.headers.value('authorization'),
@@ -77,6 +78,27 @@ void main() {
     expect(res.elapsed, greaterThanOrEqualTo(Duration.zero));
     expect(res.truncated, isFalse);
   });
+
+  test(
+    'servidor recebe query e formulário sem separar dados da variável',
+    () async {
+      final res = await ok('''
+@value = café & +/=%
+POST $base/echo
+  ?q={{value}}
+Content-Type: application/x-www-form-urlencoded
+
+id=123
+&secret={{value}}
+''');
+      final echoed = jsonDecode(res.bodyText);
+      expect(echoed['query'], {'q': 'café & +/=%'});
+      expect(Uri.splitQueryString(echoed['body'] as String), {
+        'id': '123',
+        'secret': 'café & +/=%',
+      });
+    },
+  );
 
   test('POST manda body e headers do arquivo', () async {
     final res = await ok(

@@ -1,3 +1,4 @@
+import 'package:cockpit/app/cockpit/domain/services/http_faker.dart';
 import 'package:flutter/services.dart';
 
 enum HttpScriptPhase { pre, post }
@@ -104,6 +105,7 @@ class HttpScriptCompletion {
   }) {
     final candidates = switch (slot.receiver) {
       null => [
+        const HttpScriptSuggestion('faker', 'Faker'),
         const HttpScriptSuggestion(
           'request',
           'Request and environment variables',
@@ -233,12 +235,30 @@ class HttpScriptCompletion {
         const HttpScriptSuggestion('now', 'now() · milliseconds', method: true),
         const HttpScriptSuggestion('parse', 'parse(text)', method: true),
       ],
+      final String receiver
+          when receiver == 'faker' || receiver.startsWith('faker.') =>
+        _fakerMembers(receiver),
       _ => _bodyFields(slot.receiver, responseBody),
     };
     final query = slot.prefix.toLowerCase();
     return candidates
         .where((item) => item.name.toLowerCase().startsWith(query))
         .toList(growable: false);
+  }
+
+  static List<HttpScriptSuggestion> _fakerMembers(String receiver) {
+    final members = <String, HttpScriptSuggestion>{};
+    for (final key in HttpFaker.generators.keys) {
+      if (!key.startsWith('$receiver.')) continue;
+      final name = key.substring(receiver.length + 1).split('.').first;
+      final method = key == '$receiver.$name';
+      members[name] = HttpScriptSuggestion(
+        name,
+        method ? '$key()' : '$receiver.$name',
+        method: method,
+      );
+    }
+    return members.values.toList();
   }
 
   static List<HttpScriptSuggestion> _bodyFields(

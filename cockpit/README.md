@@ -7,6 +7,7 @@ Android clients for remote hosts.
 - Site and docs: https://remote-pi.jacobmoura.work/cockpit
 - Downloads (dmg, exe, deb, rpm, apk): https://github.com/jacobaraujo7/remote_pi/releases?q=cockpit-v
 - Packaging and release runbook: [packaging/README.md](packaging/README.md)
+- [HTTP client examples](docs/http-client.md)
 
 ## cockpit-server on a Linux host (VPS)
 

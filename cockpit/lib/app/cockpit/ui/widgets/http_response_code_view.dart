@@ -10,12 +10,14 @@ class HttpResponseCodeView extends StatefulWidget {
   const HttpResponseCodeView({
     super.key,
     required this.text,
+    this.wordWrap = false,
     required this.language,
     required this.foldSyntax,
     required this.foldedStarts,
   });
 
   final String text;
+  final bool wordWrap;
   final String? language;
   final HttpResponseFoldSyntax? foldSyntax;
   final Set<int> foldedStarts;
@@ -99,6 +101,8 @@ class _HttpResponseCodeViewState extends State<HttpResponseCodeView> {
       controller: folded ? _folded : _source,
       focusNode: _focus,
       readOnly: true,
+      wordWrap: widget.wordWrap,
+      autoScrollSelection: true,
       compactGutter: true,
       scrollAnchor: _scrollAnchor,
       lineNumbers: folded ? _projection.lineNumbers : null,

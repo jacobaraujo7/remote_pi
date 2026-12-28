@@ -7,6 +7,7 @@ import 'package:cockpit/app/cockpit/domain/entities/file_view.dart';
 import 'package:cockpit/app/cockpit/domain/entities/http_document.dart';
 import 'package:cockpit/app/cockpit/domain/entities/http_response_result.dart';
 import 'package:cockpit/app/cockpit/domain/services/http_environment_catalog.dart';
+import 'package:cockpit/app/cockpit/domain/services/http_faker.dart';
 import 'package:cockpit/app/cockpit/domain/services/http_curl.dart';
 import 'package:cockpit/app/cockpit/domain/services/http_script_session.dart';
 import 'package:cockpit/app/cockpit/domain/services/http_code_navigation.dart';
@@ -336,6 +337,7 @@ class _HttpRequestViewState extends State<HttpRequestView> {
     if (slot == null && _plainCompletionOffset == null) return const [];
     final requestIndex = _doc.requestIndexAtLine(_cursorLine);
     final names = <String>{
+      ...HttpFaker.generators.keys,
       ..._catalog.valuesFor(widget.session.httpEnvironment).keys,
       ...HttpScriptSession.shared.globals.keys,
       ..._doc.variables.keys,
@@ -624,6 +626,9 @@ class _HttpRequestViewState extends State<HttpRequestView> {
   }
 
   Widget _variablePopover(String name, int displayOffset) {
+    if (HttpFaker.generators.containsKey(name)) {
+      return HttpFakerDocumentation(name: name);
+    }
     final tr = context.t.cockpit.httpView;
     final environmentName = widget.session.httpEnvironment;
     final overrides = _view.runtimeValuesFor(environmentName);
@@ -1501,43 +1506,24 @@ class _HttpRequestViewState extends State<HttpRequestView> {
       HttpResponsePane.headers => 'http',
       HttpResponsePane.tests => null,
     };
-    if (_view.pane == HttpResponsePane.headers ||
-        format != HttpResponseFormat.hex &&
-            format != HttpResponseFormat.base64) {
-      final foldSyntax = _view.pane == HttpResponsePane.headers
-          ? null
-          : switch (format) {
-              HttpResponseFormat.json when result.prettyJson != null =>
-                HttpResponseFoldSyntax.json,
-              HttpResponseFormat.xml => HttpResponseFoldSyntax.xml,
-              HttpResponseFormat.html => HttpResponseFoldSyntax.html,
-              _ => null,
-            };
-      return HttpResponseCodeView(
-        key: ValueKey((outcome, result, _view.pane, format)),
-        text: text,
-        language: language,
-        foldSyntax: foldSyntax,
-        foldedStarts: foldSyntax == null
-            ? <int>{}
-            : outcome.responseFolds.putIfAbsent(format, () => <int>{}),
-      );
-    }
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      // O viewport dá ao filho a largura da pane, mas sem isto o texto de uma
-      // linha só encolhe e o `SingleChildScrollView` o centraliza — era o que
-      // deixava a resposta boiando no meio. Largura cheia + alinhamento
-      // explícito prendem tudo à esquerda.
-      child: SizedBox(
-        width: double.infinity,
-        child: SelectableText(
-          text,
-          textAlign: TextAlign.start,
-          style: typo.mono.copyWith(fontSize: 12, color: colors.text2),
-        ),
-      ),
+    final foldSyntax = _view.pane == HttpResponsePane.headers
+        ? null
+        : switch (format) {
+            HttpResponseFormat.json when result.prettyJson != null =>
+              HttpResponseFoldSyntax.json,
+            HttpResponseFormat.xml => HttpResponseFoldSyntax.xml,
+            HttpResponseFormat.html => HttpResponseFoldSyntax.html,
+            _ => null,
+          };
+    return HttpResponseCodeView(
+      key: ValueKey((outcome, result, _view.pane, format)),
+      text: text,
+      wordWrap: _view.responseWordWrap,
+      language: language,
+      foldSyntax: foldSyntax,
+      foldedStarts: foldSyntax == null
+          ? <int>{}
+          : outcome.responseFolds.putIfAbsent(format, () => <int>{}),
     );
   }
 
@@ -1632,13 +1618,47 @@ class _HttpRequestViewState extends State<HttpRequestView> {
                 ),
               ),
             ),
-          const Spacer(),
+          if (result != null && _view.pane == HttpResponsePane.response)
+            const SizedBox(width: 4),
+          if (result != null && _view.pane != HttpResponsePane.tests)
+            AppTooltip(
+              message: context.t.settings.page.general.wordWrapTitle,
+              child: Semantics(
+                toggled: _view.responseWordWrap,
+                button: true,
+                child: HoverTap(
+                  key: const ValueKey('http-response-word-wrap'),
+                  onTap: () => setState(
+                    () => _view.responseWordWrap = !_view.responseWordWrap,
+                  ),
+                  color: _view.responseWordWrap
+                      ? colors.accentSoft
+                      : colors.panel3,
+                  hoverColor: colors.accent.withValues(alpha: 0.2),
+                  borderRadius: const BorderRadius.all(Radius.circular(4)),
+                  padding: const EdgeInsets.all(5),
+                  child: Icon(
+                    LucideIcons.wrapText,
+                    size: 15,
+                    color: _view.responseWordWrap
+                        ? colors.accent
+                        : colors.text2,
+                  ),
+                ),
+              ),
+            ),
+          if (result == null) const Spacer(),
           if (result != null) ...[
-            Text(
-              '${result.statusCode} ${result.reasonPhrase}'.trim(),
-              style: typo.label.copyWith(
-                fontSize: 10.5,
-                color: _statusColor(context, result.statusCode),
+            Expanded(
+              child: Text(
+                '${result.statusCode} ${result.reasonPhrase}'.trim(),
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: typo.label.copyWith(
+                  fontSize: 10.5,
+                  color: _statusColor(context, result.statusCode),
+                ),
               ),
             ),
             const SizedBox(width: 9),

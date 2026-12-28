@@ -27,6 +27,77 @@ PUT {{baseUrl}}/users/1
 ''';
 
 void main() {
+  test('preserva escapes, + de espaço e erros em placeholders desconhecidos', () {
+    const source =
+        'POST https://host?a=x+y&b={{missing}}\nContent-Type: application/x-www-form-urlencoded\n\na=x+y\nb=%2b\nc={{faker.uuid}}';
+    final doc = HttpDocument.parse(source);
+    final request = doc.resolveRequest(doc.requests.single);
+    expect(request.url, 'https://host?a=x+y&b={{missing}}');
+    expect(request.body, startsWith('a=x+y&b=%2b&c='));
+    expect(HttpDocument.unresolvedIn(request), ['missing']);
+    expect(HttpDocument.unresolvedPlaceholders(source).single.name, 'missing');
+  });
+
+  test('codifica segmentos, query e form sem alterar a fonte', () {
+    final doc = HttpDocument.parse('''
+@base = https://example.test:8080
+POST {{base}}/São Paulo
+  /{{id}}
+  ?a b={{id}}
+  &x=100%&x=%2F
+Content-Type: Application/X-Www-Form-Urlencoded; charset=utf-8
+
+grant_type=client_credentials
+  &client_secret={{id}}
+  &scope=ação livre
+  &a=%20%2B
+''');
+    final spec = doc.requests.single;
+    const id = 'A/B &+#=é%2F';
+    const encoded = 'A%2FB%20%26%2B%23%3D%C3%A9%2F';
+    final result = doc.resolveRequest(spec, environment: {'id': id});
+    expect(
+      result.url,
+      'https://example.test:8080/S%C3%A3o%20Paulo/$encoded?a%20b=$encoded&x=100%25&x=%2F',
+    );
+    expect(
+      result.body,
+      'grant_type=client_credentials&client_secret=${encoded.replaceAll('%20', '+')}&scope=a%C3%A7%C3%A3o+livre&a=%20%2B',
+    );
+    expect(spec.body, contains('\n  &client_secret={{id}}'));
+  });
+  test('mantém corpos literais e versão HTTP fora da URL', () {
+    for (final type in ['application/json', 'application/xml']) {
+      final doc = HttpDocument.parse(
+        'POST https://host/a b HTTP/1.1\nContent-Type: $type\n\nx={{x}}\n&y=2',
+      );
+      final r = doc.resolveRequest(
+        doc.requests.single,
+        environment: {'x': 'a b/c'},
+      );
+      expect(r.url, 'https://host/a%20b');
+      expect(r.body, 'x=a b/c\n&y=2');
+    }
+  });
+  test('faker gera por execução e reutiliza variáveis declaradas', () {
+    final doc = HttpDocument.parse('''
+@id = {{faker.uuid}}
+POST https://host/{{id}}?email={{faker.internet.email}}
+X-ID: {{id}}
+
+{{id}} {{faker.person.fullName}}
+''');
+    HttpRequestSpec run() => doc.resolveRequest(doc.requests.single);
+    final r = run();
+    final id = r.headers.single.value;
+    expect(id, hasLength(36));
+    expect(r.url, contains('/$id?email='));
+    expect(r.url, contains('%40'));
+    expect(r.body, startsWith('$id '));
+    expect(HttpDocument.unresolvedIn(r), isEmpty);
+    expect(run().headers.single.value, isNot(id));
+  });
+
   test('scripts externos e inline mantêm ordem sem contaminar o body', () {
     final doc = HttpDocument.parse('''
 ### Upload

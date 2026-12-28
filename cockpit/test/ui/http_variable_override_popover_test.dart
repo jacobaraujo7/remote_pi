@@ -1,3 +1,4 @@
+import 'package:cockpit/app/cockpit/domain/services/http_faker.dart';
 import 'package:cockpit/app/cockpit/domain/entities/http_runtime_variable.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/http_variable_override_popover.dart';
 import 'package:cockpit/app/core/ui/themes/themes.dart';
@@ -7,6 +8,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 void main() {
+  test('todos os geradores têm documentação em cada idioma', () {
+    for (final locale in AppLocale.values) {
+      final docs = locale.buildSync().cockpit.httpView.fakerDocs;
+      for (final name in HttpFaker.generators.keys) {
+        expect(docs[name.split('.').last], isNotEmpty, reason: '$locale $name');
+      }
+    }
+  });
+
+  testWidgets('hover Faker mostra exemplos sem controles de edição', (
+    tester,
+  ) async {
+    LocaleSettings.setLocale(AppLocale.ptBr);
+    Future<void> show(String name) => tester.pumpWidget(
+      TranslationProvider(
+        child: ShadcnApp(
+          theme: buildTheme(brightness: Brightness.light),
+          home: Scaffold(
+            child: Center(
+              child: SizedBox(
+                width: 340,
+                child: HttpFakerDocumentation(name: name),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await show('faker.person.firstName');
+    expect(find.text('Gera um primeiro nome.'), findsOneWidget);
+    expect(find.text('"{{faker.person.firstName}}"'), findsOneWidget);
+    expect(find.text('faker.person.firstName()'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('undefined'), findsNothing);
+    await show('faker.datatype.boolean');
+    expect(find.text('{{faker.datatype.boolean}}'), findsOneWidget);
+  });
+
   testWidgets('undefined abre campo vazio, aplica valor e permite restaurar', (
     tester,
   ) async {

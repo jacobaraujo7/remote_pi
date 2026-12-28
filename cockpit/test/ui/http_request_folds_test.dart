@@ -2,6 +2,14 @@ import 'package:cockpit/app/cockpit/ui/widgets/http_request_folds.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('resumo inclui o caminho sem expor os campos do formulário', () {
+    const source = 'POST https://host\n /token\n ?x=1\n\na=b\n&secret=value';
+    expect(
+      HttpRequestFolds.build(source, {0}).text,
+      'POST https://host    /token?x=1',
+    );
+  });
+
   const source = '''### first
 GET https://example.com/a
 Accept: application/json

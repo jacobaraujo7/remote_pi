@@ -2153,6 +2153,31 @@ class Translations$cockpit$httpView$en {
 	/// en: 'Temporary'
 	String get overrideTemporary => 'Temporary';
 
+	Map<String, String> get fakerDocs => {
+		'uuid': 'Generates a random UUID v4.',
+		'firstName': 'Generates a first name.',
+		'lastName': 'Generates a surname.',
+		'fullName': 'Generates a full name.',
+		'email': 'Generates an email address.',
+		'username': 'Generates a username.',
+		'domainName': 'Generates a domain name.',
+		'ipv4': 'Generates an IPv4 address.',
+		'url': 'Generates an HTTPS URL.',
+		'number': 'Generates a US phone number.',
+		'streetAddress': 'Generates a building number and street name.',
+		'city': 'Generates a city name.',
+		'state': 'Generates a US state name.',
+		'country': 'Generates a country name.',
+		'zipCode': 'Generates a US ZIP code.',
+		'name': 'Generates a company name.',
+		'dateTime': 'Generates an ISO 8601 date and time.',
+		'time': 'Generates a time in HH:mm format.',
+		'int': 'Generates an integer from 0 to 999999.',
+		'boolean': 'Generates true or false.',
+		'word': 'Generates a random word.',
+		'sentence': 'Generates a random sentence.',
+	};
+
 	/// en: 'HTTP file'
 	String get overrideFile => 'HTTP file';
 
@@ -5614,6 +5639,28 @@ extension on Translations {
 			'cockpit.httpView.running' => 'Running…',
 			'cockpit.httpView.noEnvironment' => 'No Environment',
 			'cockpit.httpView.overrideTemporary' => 'Temporary',
+			'cockpit.httpView.fakerDocs.uuid' => 'Generates a random UUID v4.',
+			'cockpit.httpView.fakerDocs.firstName' => 'Generates a first name.',
+			'cockpit.httpView.fakerDocs.lastName' => 'Generates a surname.',
+			'cockpit.httpView.fakerDocs.fullName' => 'Generates a full name.',
+			'cockpit.httpView.fakerDocs.email' => 'Generates an email address.',
+			'cockpit.httpView.fakerDocs.username' => 'Generates a username.',
+			'cockpit.httpView.fakerDocs.domainName' => 'Generates a domain name.',
+			'cockpit.httpView.fakerDocs.ipv4' => 'Generates an IPv4 address.',
+			'cockpit.httpView.fakerDocs.url' => 'Generates an HTTPS URL.',
+			'cockpit.httpView.fakerDocs.number' => 'Generates a US phone number.',
+			'cockpit.httpView.fakerDocs.streetAddress' => 'Generates a building number and street name.',
+			'cockpit.httpView.fakerDocs.city' => 'Generates a city name.',
+			'cockpit.httpView.fakerDocs.state' => 'Generates a US state name.',
+			'cockpit.httpView.fakerDocs.country' => 'Generates a country name.',
+			'cockpit.httpView.fakerDocs.zipCode' => 'Generates a US ZIP code.',
+			'cockpit.httpView.fakerDocs.name' => 'Generates a company name.',
+			'cockpit.httpView.fakerDocs.dateTime' => 'Generates an ISO 8601 date and time.',
+			'cockpit.httpView.fakerDocs.time' => 'Generates a time in HH:mm format.',
+			'cockpit.httpView.fakerDocs.int' => 'Generates an integer from 0 to 999999.',
+			'cockpit.httpView.fakerDocs.boolean' => 'Generates true or false.',
+			'cockpit.httpView.fakerDocs.word' => 'Generates a random word.',
+			'cockpit.httpView.fakerDocs.sentence' => 'Generates a random sentence.',
 			'cockpit.httpView.overrideFile' => 'HTTP file',
 			'cockpit.httpView.overrideEnvironment' => 'Environment',
 			'cockpit.httpView.overrideGlobal' => 'Global',
@@ -5669,6 +5716,8 @@ extension on Translations {
 			'cockpit.kanbanView.manageLabels' => 'Labels',
 			'cockpit.kanbanView.labelsTitle' => 'Labels in this board',
 			'cockpit.kanbanView.labelNamePlaceholder' => 'label name',
+			_ => null,
+		} ?? switch (path) {
 			'cockpit.kanbanView.labelUsage' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 card', other: '${n} cards', ), 
 			'cockpit.kanbanView.deleteLabel' => 'Delete label',
 			'cockpit.kanbanView.newCard' => 'new card',
@@ -5691,8 +5740,6 @@ extension on Translations {
 			'cockpit.kanbanView.emptyColumn' => 'No cards',
 			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 card', other: '${n} cards', ), 
 			'cockpit.kanbanView.notes' => 'Note',
-			_ => null,
-		} ?? switch (path) {
 			'cockpit.kanbanView.notesPlaceholder' => 'Write a note',
 			'cockpit.kanbanView.comments' => 'Comments',
 			'cockpit.kanbanView.addComment' => 'Add comment',
@@ -6183,6 +6230,8 @@ extension on Translations {
 			'settings.page.explorer.patternsTitle' => 'Patterns',
 			'settings.page.explorer.patternsDesc' => 'Parent pattern on the left; comma-separated child patterns on the right. Use * in the parent; child patterns may use:',
 			'settings.page.explorer.parentPlaceholder' => 'Parent pattern',
+			_ => null,
+		} ?? switch (path) {
 			'settings.page.explorer.childrenPlaceholder' => 'Nested files',
 			'settings.page.explorer.remove' => 'Remove pattern',
 			'settings.page.general.sectionEditor' => 'Editor',
@@ -6205,8 +6254,6 @@ extension on Translations {
 			'settings.page.general.checkUpdatesTitle' => 'Check for updates',
 			'settings.page.general.checkUpdatesDesc' => 'How often Cockpit should look for new versions.',
 			'settings.page.general.updateFrequency.daily' => 'Daily',
-			_ => null,
-		} ?? switch (path) {
 			'settings.page.general.updateFrequency.weekly' => 'Weekly',
 			'settings.page.general.updateFrequency.monthly' => 'Monthly',
 			'settings.page.general.updateFrequency.never' => 'Never',
