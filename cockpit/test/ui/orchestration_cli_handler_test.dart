@@ -534,6 +534,38 @@ void main() {
     },
   );
 
+  test('Neo4j and Grafeo queries stay in the originating worktree', () async {
+    const args = {
+      'db': 'graph',
+      'cypher': r'RETURN $x AS x',
+      'params': '{"x":1}',
+    };
+    expect((await call('neo4j-cmd', args: args)).ok, isTrue);
+    final forwarded = delegated.single;
+    expect(forwarded.cmd, 'neo4j-cmd');
+    expect(forwarded.tabId, a.first);
+    expect(forwarded.callerTabId, a.first);
+    expect(forwarded.args, {...args, 'workspace': 'worktree'});
+
+    final other = await call(
+      'neo4j-cmd',
+      args: {...args, 'workspace': 'other'},
+    );
+    expect(other.ok, isFalse);
+    expect(delegated, hasLength(1));
+
+    const file = {'path': '/worktree/graph.cyq'};
+    expect((await call('neo4j-run', args: file)).ok, isTrue);
+    expect(delegated.last.callerTabId, a.first);
+    expect(delegated.last.args, {...file, 'workspace': 'worktree'});
+    final outside = await call(
+      'neo4j-run',
+      args: {...file, 'workspace': 'other'},
+    );
+    expect(outside.ok, isFalse);
+    expect(delegated, hasLength(2));
+  });
+
   test(
     'data tools are pinned to the sender worktree and global UI commands are refused',
     () async {

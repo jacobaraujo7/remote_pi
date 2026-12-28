@@ -1,9 +1,9 @@
 ---
 name: cockpit-db
-description: Query and inspect the workspace's databases from a Cockpit terminal: SQL (SQLite, Postgres, MySQL, MSSQL) through registered connections or `.dbq` files, Redis commands, MongoDB runCommand, Neo4j Cypher, listing connections and schemas, registering a connection in `.cockpit/databases.json`, and reaching a database through an SSH bastion. Use whenever the task mentions a database, a table, a query, a cache key, a collection, or a connection string.
+description: Query and inspect the workspace's databases from a Cockpit terminal: SQL (SQLite, Postgres, MySQL, MSSQL) through registered connections or `.dbq` files, Redis commands, MongoDB runCommand, Cypher for Neo4j and Grafeo, listing connections and schemas, registering a connection in `.cockpit/databases.json`, and reaching a database through an SSH bastion. Use whenever the task mentions a database, a table, a query, a cache key, a collection, or a connection string.
 ---
 
-# cockpit db / redis / mongo / neo4j
+# cockpit db / redis / mongo / cypher
 
 The app executes every query for you: you never see credentials, and
 **connections are read-only for agents by default**. Output is always **one
@@ -58,15 +58,16 @@ query tab and re-runs it on save (format in cockpit-design, `references/dbq.md`)
     Running `listCollections` without knowing the database is the classic
     mistake: you get `system.users`/`system.roles`/`system.version` back, which
     is the `admin` database answering — not an empty deployment.
-- `cockpit neo4j --db <conn> --query '<cypher>' [--params '<json>']` — Neo4j
-  Cypher statement with named parameters (`$name`) from `--params`, e.g.
-  `cockpit neo4j --db graph --query 'MATCH (p:Person) WHERE p.age > $min RETURN p.name AS name' --params '{"min": 30}'`.
+- `cockpit cypher --db <conn> --query '<cypher>' [--params '<json>']` runs Cypher
+  on Neo4j and Grafeo. Choose the connection by name from `cockpit db list`.
+  Pass named parameters (`$name`) in a JSON object. For example,
+  `cockpit cypher --db graph --query 'MATCH (p:Person) WHERE p.age > $min RETURN p.name AS name' --params '{"min": 30}'`.
   Output: one JSON line `{"ok":{columns,rows,rowCount,elapsedMs}}`; rows are
   arrays in `columns` order. Nodes, relationships and paths come as tagged
   maps: `{"$type":"node","id":…,"labels":[…],"properties":{…}}`,
   `{"$type":"relationship","id":…,"startNodeId":…,"endNodeId":…,"type":…,"properties":{…}}`.
-  Ids are integers (no `elementId`). **Always alias columns with `AS`**: the
-  connector returns them alphabetically, not in `RETURN` order.
+  Ids are integers (no `elementId`). **Alias columns with `AS`**.
+  Neo4j returns columns alphabetically. Grafeo keeps `RETURN` order.
   Schema discovery: `CALL db.labels()`, `CALL db.relationshipTypes()`,
   `CALL db.propertyKeys()`, `SHOW INDEXES`, `SHOW CONSTRAINTS`. On a
   read-only connection any `CREATE/MERGE/SET/DELETE/REMOVE/DROP/LOAD/CALL`
@@ -74,8 +75,8 @@ query tab and re-runs it on save (format in cockpit-design, `references/dbq.md`)
   `read_only_connection`. Prefer writing a `.cyq` file (`// db: <conn>` +
   Cypher, see cockpit-design `references/cyq.md`) when the human should see
   the result: the app shows it as a query tab and re-runs it on every save;
-  `cockpit neo4j run <file.cyq>` runs it from a terminal.
-- **Grafeo** (embedded graph file, Rust, schema-free) also uses `cockpit neo4j`
+  `cockpit cypher run <file.cyq>` runs it from a terminal.
+- **Grafeo** (embedded graph file, Rust, schema-free) also uses `cockpit cypher`
   and `.cyq`: register `{"name": "graph", "url": "grafeo:./data/graph.grafeo"}`
   (macOS/Linux/Windows). Behaves like Neo4j: no schema to declare, nodes may have
   several labels, `CALL db.labels()`, `db.relationshipTypes()`, `db.propertyKeys()`,

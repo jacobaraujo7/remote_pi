@@ -21,7 +21,7 @@ result with `cockpit open <file>` so they see it.
 | terminals to open for a project | `.ckp` | `references/ckp.md` |
 | an API call the human can re-run | `.http` | `references/http.md` |
 | a query the human can re-run | `.dbq` | `references/dbq.md` |
-| a Cypher (Neo4j) query the human can re-run | `.cyq` | `references/cyq.md` |
+| a Cypher query for Neo4j or Grafeo the human can re-run | `.cyq` | `references/cyq.md` |
 
 ## Start from a template, then look at it
 

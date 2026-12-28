@@ -37,6 +37,9 @@ USAGE:
   cockpit redis [browse] --db <conn> ...       Redis command / open key table
   cockpit mongo [browse] --db <conn> [--database <name>] ...
                                                MongoDB runCommand / open browser
+  cockpit cypher --db <conn> --query <query> [--params <json>]
+                                               query Neo4j or Grafeo
+  cockpit cypher run <file.cyq>                run a Cypher query file
   cockpit http <list|run> <file.http>          run HTTP requests from a .http
                                                file (see `cockpit http --help`)
   cockpit exec [--cwd <dir>] [--timeout <s>] [--json] [--] <command...>

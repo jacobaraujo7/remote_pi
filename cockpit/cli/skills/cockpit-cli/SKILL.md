@@ -39,9 +39,11 @@ before using a verb for the first time.
 
 Other skills, when the task is one of these:
 - Flowcharts and Gallery Canvas documents: **cockpit-canvas**.
-- Agent Orchestration `.orc` documents, Boxes/Graph and owned terminals:
+- Agent Orchestration `.orc` documents, terminal lists and owned sessions:
   **cockpit-orchestration** (distinct from `.ckp` pane layouts).
-- SQL / Redis / Mongo / `.dbq` / connections: **cockpit-db**.
+- SQL, Redis, MongoDB and Cypher for Neo4j or Grafeo: **cockpit-db**.
+  Use `cockpit cypher --db graph --query 'RETURN 1 AS x'` or
+  `cockpit cypher run query.cyq`. Find connection names with `cockpit db list`.
 - Errors, logs, "why did it fail", instrumenting a project: **cockpit-telemetry**.
 - Writing a `.panel`, `.html`, `.kanban`, `.notebook`, `.ckp` or `.http` the
   human will open: **cockpit-design**.

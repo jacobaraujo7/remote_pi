@@ -1,6 +1,6 @@
 ---
 name: cockpit-orchestration
-description: Explain, create or edit Cockpit Agent Orchestration .orc documents and use their Boxes, Graph and owned terminals. Use for the Gallery orchestration app, portable agent layouts and optional terminal roles. The .ckp pane-layout format is a separate feature.
+description: Explain, create or edit Cockpit Agent Orchestration .orc documents and use their terminal lists and owned sessions. Use for the Gallery orchestration app, portable agent layouts and optional terminal roles. The .ckp pane-layout format is a separate feature.
 ---
 
 # Agent Orchestration in Cockpit
@@ -25,31 +25,16 @@ editing files, starting tools or creating sessions.
 - Each file owns its terminals. Several files may be open in the same worktree.
   Reopening the same file reveals its existing tab. Workspace terminals and
   other orchestrations are not captured or imported.
-- The top area offers **Boxes | Graph**, with internal terminal tabs and splits
-  below. Move the whole app tab between outer docks to keep the orchestration
-  beside ordinary workspace terminals. Internal terminal tabs stay in their app.
-- Inside a terminal, Ctrl-Tab / Ctrl-Shift-Tab cycles that internal pane.
-  Contextual New Terminal/Split and tab-selection menu actions stay in the app.
-- In Boxes, a row click reveals/focuses its terminal. Use the drag handle to
-  reorder rows. In Graph, one click selects/reveals; double-click or **Go to
-  terminal** gives keyboard focus. Configuration stays in the app's inspector.
+- Select a row to focus its terminal. Drag the handle to reorder the list.
+  Use the layout icons to put the terminal beside or below the list.
+  Cockpit remembers the orientation, split sizes and selected terminal locally.
 
 ## Configure and run
 
-A terminal is a box even without a role. Name, role, tool and model are optional
-configuration; saving them or loading the file does not run a CLI. **Start CLI**,
-restart, compact and handoff are explicit actions. **New terminal** adds an owned
-blank shell and definition without changing the outer workspace dock tree.
-
-If a role is missing, the user can ask the agent already running in that terminal
-for a suggestion. Keep the suggestion uncommitted until the user accepts it and
-saves. Do not start an agent or submit a role question just because a field is
-empty. Connected CLI/status comes from that terminal, not the configured tool.
-
-Notifications, unread acknowledgements, observed activity and temporary subagents
-belong to this app instance. Temporary children are linked to their parent terminal
-and are not permanent terminal definitions. Do not use a workspace-wide tab list
-to populate or resolve an orchestration document.
+**New terminal** opens a blank shell with keyboard focus. Right-click a row
+or press and hold on touchscreens to configure or remove it. The name and
+role are optional. Clear a manual name to follow the shell title again.
+Start an agent explicitly in the shell only when requested.
 
 ## Existing CLI inside an owned terminal
 
@@ -62,8 +47,14 @@ role or configured agent until the user chooses them.
 The CLI carries its originating tab independently of its destination. Do not
 change `COCKPIT_TAB_ID` to impersonate another terminal or use a global tab list
 to populate this document. A closed or unknown origin is rejected rather than selecting another
-workspace. Project data tools use the sender's worktree and host. Commands that
-replace global layouts or manage other workspaces are outside this app's scope.
+workspace. Commands that replace global layouts or manage other workspaces
+are outside this app's scope.
+
+Project data tools use the sender's worktree and host. For Neo4j or Grafeo,
+find the connection with `cockpit db list`, then use
+`cockpit cypher --db graph --query 'RETURN 1 AS x'` or
+`cockpit cypher run query.cyq`. The same connection permissions apply as in
+a regular terminal. See **cockpit-db** for parameters and access rules.
 
 ## Portable file
 
@@ -82,10 +73,9 @@ subdirectories. This is the default three-terminal shape:
 }
 ```
 
-Array order is the Boxes order. `x`/`y` are Graph positions. A planned connection
-is `{"from":"terminal-1","to":"terminal-2"}` in `links`; endpoints must exist.
-Preserve existing IDs while editing. Leave `harness` and `model` blank unless
-requested; use the inspector for supported tool/model options.
+Array order determines the terminal list order. Preserve existing IDs,
+positions, links, harnesses and models when editing a document. Leave
+`harness` and `model` blank for new shells.
 
 Directories resolve against the destination worktree, not the source machine.
 Use `.` for its root; absolute paths and `..` are rejected. Copying the file to
@@ -99,8 +89,7 @@ app state. Do not add startup commands to the JSON.
 ## Save, close and recover
 
 Edits synchronize automatically; Reload retries errors. Adding a definition
-creates its missing owned shell without starting its tool. Closing an internal
-terminal with X removes its definition and planned links. An external edit that
+creates its missing owned shell without starting its tool. Removing a terminal from the list removes its definition and planned links. An external edit that
 removes a live definition asks whether to end the terminal or restore it.
 
 Closing the app tab confirms ending its owned terminals. Closing Cockpit preserves

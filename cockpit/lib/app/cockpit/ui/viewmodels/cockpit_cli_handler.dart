@@ -1379,7 +1379,7 @@ class CockpitCliHandler {
           return CockpitCommandResult.ok(reply);
         });
 
-      // `cockpit neo4j` — Cypher com parâmetros nomeados; resposta tabular
+      // `cockpit cypher` aceita parâmetros nomeados e devolve resposta tabular
       // (`columns`/`rows`) como o `db query`, só que as células de grafo são
       // mapas marcados (`{"$type":"node",…}`).
       case 'neo4j-cmd':
@@ -1514,7 +1514,7 @@ class CockpitCliHandler {
           });
         });
 
-      // `cockpit neo4j run <file.cyq>` — executa o arquivo (frontmatter
+      // `cockpit cypher run <file.cyq>` executa o arquivo (frontmatter
       // decide conexão e parâmetros), espelho do `db run`.
       case 'neo4j-run':
         return _dbCommand(c, (project, root) async {

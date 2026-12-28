@@ -61,7 +61,7 @@ enum DbEngine {
   /// relativo à raiz do workspace quando dentro dela.
   bool get isFile => this == DbEngine.sqlite || this == DbEngine.grafeo;
 
-  /// Engines que falam Cypher (tab `.cyq`, `cockpit neo4j`, view de grafo).
+  /// Engines que falam Cypher (tab `.cyq`, `cockpit cypher`, view de grafo).
   bool get isCypher => this == DbEngine.neo4j || this == DbEngine.grafeo;
 
   /// Apenas conexões de rede aceitam túnel SSH.

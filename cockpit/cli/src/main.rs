@@ -77,7 +77,9 @@ fn main() {
         "http" => commands::http(args),
         "redis" => commands::redis(args),
         "mongo" => commands::mongo(args),
-        "neo4j" => commands::neo4j(args),
+        "cypher" => commands::cypher(args),
+        // Avoid treating the retired command as a file to open.
+        "neo4j" => commands::db_fail("error", "use cockpit cypher instead"),
         "new-tab" => commands::new_tab(args),
         "close-tab" => commands::close_tab(args),
         "new-workspace" | "open-workspace" | "new-remote-workspace" => {

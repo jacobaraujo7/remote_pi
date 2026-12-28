@@ -29,7 +29,7 @@ class Neo4jQueryResult {
 }
 
 /// Operações da tab Cypher (Neo4j) sobre o [DbQueryService.neo4jQuery] —
-/// o mesmo caminho que o `cockpit neo4j` do agente usa (paridade agent-first,
+/// o mesmo caminho que o `cockpit cypher` do agente usa (paridade agent-first,
 /// como no Mongo). Também as leituras de schema do painel (labels, tipos de
 /// relacionamento, chaves de propriedade).
 class Neo4jBrowseService {

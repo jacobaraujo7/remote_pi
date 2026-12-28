@@ -1346,23 +1346,22 @@ pub fn mongo(args: &[String]) -> ! {
     nosql_request("mongo-cmd", cmd_args, tab_id)
 }
 
-const NEO4J_HELP: &str = concat!(
-    "cockpit neo4j --db <conn> --query '<cypher>' [--params '<json>']\n",
-    "  e.g. cockpit neo4j --db graph --query 'MATCH (p:Person) RETURN p.name AS name LIMIT 10'\n",
-    "  Cypher with named parameters ($name) taken from --params (a JSON object).\n",
+const CYPHER_HELP: &str = concat!(
+    "cockpit cypher --db <conn> --query '<cypher>' [--params '<json>']\n",
+    "  e.g. cockpit cypher --db graph --query 'MATCH (p:Person) RETURN p.name AS name LIMIT 10'\n",
+    "  Query a Neo4j or Grafeo connection. Pass named parameters ($name) as a JSON object.\n",
     "  Output: one JSON line {\"ok\":{columns,rows,rowCount,elapsedMs}}. Rows are arrays\n",
     "  in `columns` order; nodes/relationships/paths come as tagged maps\n",
-    "  ({\"$type\":\"node\",id,labels,properties}). Name columns with AS: the connector\n",
-    "  returns them alphabetically, not in RETURN order.\n",
-    "  Also works for Grafeo (embedded graph file, `grafeo:<path>`): schema-free like Neo4j,\n",
-    "  RETURN order kept, integer ids, CALL db.labels() works.\n",
-    "cockpit neo4j run <file.cyq>\n",
+    "  ({\"$type\":\"node\",id,labels,properties}). Alias columns with AS.\n",
+    "  Neo4j returns columns alphabetically. Grafeo keeps RETURN order.\n",
+    "cockpit cypher run <file.cyq>\n",
     "  Runs a .cyq file (Cypher with `// db:` / `// params:` comment frontmatter). Same output."
 );
 
-pub fn neo4j(args: &[String]) -> ! {
+// Keep the existing socket verbs so older app versions can serve the new CLI.
+pub fn cypher(args: &[String]) -> ! {
     if args.is_empty() || args[0] == "--help" || args[0] == "-h" {
-        println!("{NEO4J_HELP}");
+        println!("{CYPHER_HELP}");
         std::process::exit(if args.is_empty() { 2 } else { 0 });
     }
     if args[0] == "run" {

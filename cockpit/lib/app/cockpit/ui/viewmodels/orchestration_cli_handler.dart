@@ -137,6 +137,8 @@ class OrchestrationCliHandler {
     'http-run',
     'redis-cmd',
     'mongo-cmd',
+    'neo4j-cmd',
+    'neo4j-run',
     'list-tasks',
     'read-task',
     'run-task',

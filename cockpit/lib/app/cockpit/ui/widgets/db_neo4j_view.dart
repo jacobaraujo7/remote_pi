@@ -31,7 +31,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 /// embaixo, split arrastável — a mesma anatomia da `.dbq`. O arquivo persiste
 /// conexão e parâmetros como frontmatter (`// db:` / `// params:`); o editor
 /// mostra **só o Cypher**. Save externo (agente) re-executa automaticamente.
-/// Roda pelo mesmo [Neo4jBrowseService] que o `cockpit neo4j` usa.
+/// Roda pelo mesmo [Neo4jBrowseService] que o `cockpit cypher` usa.
 class Neo4jQueryView extends StatefulWidget {
   const Neo4jQueryView({
     super.key,

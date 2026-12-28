@@ -178,6 +178,59 @@ fn db_erro_desconhecido_cai_no_kind_generico() {
 }
 
 #[test]
+fn cypher_forwards_query_and_parameters() {
+    let (req, _, _, code) = run_against_fake_app(
+        &[
+            "cypher",
+            "--db",
+            "graph",
+            "--query",
+            "RETURN $x AS x",
+            "--params",
+            r#"{"x":1}"#,
+        ],
+        r#"{"ok":true,"data":{"columns":["x"],"rows":[[1]]}}"#,
+    );
+    assert_eq!(code, 0);
+    assert_eq!(req["cmd"], "neo4j-cmd");
+    assert_eq!(req["args"]["db"], "graph");
+    assert_eq!(req["args"]["cypher"], "RETURN $x AS x");
+    assert_eq!(req["args"]["params"], r#"{"x":1}"#);
+}
+
+#[test]
+fn cypher_run_resolves_file_path() {
+    let (req, _, _, code) =
+        run_against_fake_app(&["cypher", "run", "graph.cyq"], r#"{"ok":true,"data":{}}"#);
+    assert_eq!(code, 0);
+    assert_eq!(req["cmd"], "neo4j-run");
+    assert_eq!(
+        req["args"]["path"],
+        std::env::current_dir()
+            .unwrap()
+            .join("graph.cyq")
+            .to_str()
+            .unwrap()
+    );
+}
+
+#[test]
+fn retired_neo4j_command_does_not_open_a_file_or_run_a_query() {
+    let out = Command::new(env!("CARGO_BIN_EXE_cockpit"))
+        .args(["neo4j", "--db", "graph", "--query", "RETURN 1"])
+        .env_remove("COCKPIT_STATUS_SOCK")
+        .env_remove("COCKPIT_STATUS_PORT")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let reply: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(reply["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("cockpit cypher"));
+}
+
+#[test]
 fn redis_manda_as_partes_do_comando() {
     let (req, _, _, _) = run_against_fake_app(
         &["redis", "--db", "cache", "GET", "session:42"],

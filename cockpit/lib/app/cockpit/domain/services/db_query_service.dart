@@ -412,9 +412,9 @@ class DbQueryService {
     );
   }
 
-  /// Neo4j: roda [cypher] com [params] e devolve as linhas-mapa cruas. Serve
-  /// a tab Cypher e o `cockpit neo4j` do agente — mesmo caminho, mesma
-  /// resolução de conexão/senha/túnel.
+  /// Executa [cypher] com [params] no Neo4j ou Grafeo e devolve linhas brutas.
+  /// A aba Cypher e o `cockpit cypher` usam a mesma resolução de conexão,
+  /// senha e túnel.
   Future<List<Object?>> neo4jQuery({
     required String workspaceRoot,
     required String workspaceId,
