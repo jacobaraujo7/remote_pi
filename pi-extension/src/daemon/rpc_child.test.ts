@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RpcChild, busyTransition, resolvePiBin, resolvePiSpawn, _npmShimTarget, rpcSpawnArgs, type RpcChildExitEvent } from "./rpc_child.js";
@@ -43,6 +43,28 @@ describe("RpcChild — deliberate stop is not a crash", () => {
 
   afterEach(() => {
     try { rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort */ }
+  });
+
+  test.skipIf(process.platform === "win32")("passes the configured model on every resume", async () => {
+    dir = mkdtempSync(join(tmpdir(), "pi-model-"));
+    const bin = join(dir, "capture.sh");
+    writeFileSync(bin, '#!/bin/sh\nprintf "%s\\n" "$@" > args.txt\n');
+    chmodSync(bin, 0o755);
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const child = new RpcChild({
+        piBin: bin, extensionPath: "/no/such.js", cwd: dir,
+        env: { REMOTE_PI_DAEMON_MODEL: "example/model-a" },
+      });
+      const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+      child.spawn();
+      await exited;
+      const args = readFileSync(join(dir, "args.txt"), "utf8").trim().split("\n");
+      expect(args).toContain("--continue");
+      expect(args).toContain("--model");
+      expect(args[args.indexOf("--model") + 1]).toBe("example/model-a");
+      rmSync(join(dir, "args.txt"));
+    }
   });
 
   // POSIX-only: uses a `.sh` stub + SIGTERM/SIGKILL semantics. The RpcChild
