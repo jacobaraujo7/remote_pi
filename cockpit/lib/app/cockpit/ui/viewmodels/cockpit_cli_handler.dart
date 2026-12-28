@@ -1433,7 +1433,7 @@ class CockpitCliHandler {
             return const CockpitCommandResult.fail('missing url');
           }
           final url = normalizeBrowserUrl(raw);
-          // Sem webview inline (Linux): browser do SO, e o JSON diz isso.
+          // Sem webview inline: browser do SO, e o JSON diz isso.
           if (!BrowserCapability.resolve().isInline) {
             final ok = await _vm.openUrlExternally(url);
             if (!ok) {

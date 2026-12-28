@@ -1109,7 +1109,7 @@
       "chipApp": "Cockpit"
     },
     "panelView": {
-      "unavailable": "面板需要内嵌 web 视图，目前在 Linux 上尚不可用。",
+      "unavailable": "本次会话中无法使用面板所需的内嵌网页视图。",
       "openInBrowser": "在浏览器中打开",
       "openAsHtml": "以 HTML 打开"
     },

@@ -193,10 +193,11 @@ dependencies:
   url_launcher: ^6.3.0
 
   # Plano 58 — navegador embutido + preview de markdown/HTML via webview.
-  # WKWebView (macOS) / WebView2 (Windows) inline na árvore de widgets. Sem
-  # implementação Linux: lá o BrowserCapability degrada pra url_launcher
-  # (browser do SO) e o preview de .md segue no gpt_markdown.
+  # WKWebView (Apple), WebView2 (Windows) e WPE WebKit (Linux, opcional).
+  # A integração nativa em plugins/flutter_inappwebview_linux acompanha a versão da beta.
   flutter_inappwebview: ^6.1.5
+  flutter_inappwebview_linux:
+    path: plugins/flutter_inappwebview_linux
 
   # Plano 47 — self-update nativo: Sparkle (macOS) + WinSparkle (Windows) via o
   # plugin federado auto_updater. No Linux é no-op (NoopSelfUpdater) e o caminho

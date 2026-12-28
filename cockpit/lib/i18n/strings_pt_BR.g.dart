@@ -1648,7 +1648,7 @@ class _Translations$cockpit$panelView$pt_BR extends Translations$cockpit$panelVi
 	final TranslationsPtBr _root; // ignore: unused_field
 
 	// Translations
-	@override String get unavailable => 'Painéis precisam da web view embutida, que ainda não existe no Linux.';
+	@override String get unavailable => 'A visualização web necessária para abrir painéis está indisponível nesta sessão.';
 	@override String get openInBrowser => 'Abrir no navegador';
 	@override String get openAsHtml => 'Abrir como HTML';
 }
@@ -3362,7 +3362,7 @@ extension on TranslationsPtBr {
 			'cockpit.telemetry.caseTabTitle' => ({required Object type, required Object file}) => '${type} · ${file}',
 			'cockpit.telemetry.srcApp' => 'App',
 			'cockpit.telemetry.chipApp' => 'Cockpit',
-			'cockpit.panelView.unavailable' => 'Painéis precisam da web view embutida, que ainda não existe no Linux.',
+			'cockpit.panelView.unavailable' => 'A visualização web necessária para abrir painéis está indisponível nesta sessão.',
 			'cockpit.panelView.openInBrowser' => 'Abrir no navegador',
 			'cockpit.panelView.openAsHtml' => 'Abrir como HTML',
 			'cockpit.cloneRepoDialog.menuItem' => 'Clonar repositório',

@@ -3585,8 +3585,8 @@ class Translations$cockpit$panelView$en {
 
 	// Translations
 
-	/// en: 'Panels need the embedded web view, which is not available on Linux yet.'
-	String get unavailable => 'Panels need the embedded web view, which is not available on Linux yet.';
+	/// en: 'The embedded web view required for panels is unavailable in this session.'
+	String get unavailable => 'The embedded web view required for panels is unavailable in this session.';
 
 	/// en: 'Open in browser'
 	String get openInBrowser => 'Open in browser';
@@ -6130,7 +6130,7 @@ extension on Translations {
 			'cockpit.telemetry.caseTabTitle' => ({required Object type, required Object file}) => '${type} · ${file}',
 			'cockpit.telemetry.srcApp' => 'App',
 			'cockpit.telemetry.chipApp' => 'Cockpit',
-			'cockpit.panelView.unavailable' => 'Panels need the embedded web view, which is not available on Linux yet.',
+			'cockpit.panelView.unavailable' => 'The embedded web view required for panels is unavailable in this session.',
 			'cockpit.panelView.openInBrowser' => 'Open in browser',
 			'cockpit.panelView.openAsHtml' => 'Open as HTML',
 			'cockpit.cloneRepoDialog.menuItem' => 'Clone repository',

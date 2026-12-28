@@ -181,7 +181,7 @@ class _FileViewerState extends State<FileViewer> {
     );
   }
 
-  /// Webview inline disponível (macOS/Windows)? No Linux o preview de markdown
+  /// Webview inline disponível? Sem ela o preview de markdown
   /// segue no gpt_markdown e HTML não tem modo renderizado (plano 58).
   static final bool _inlineBrowser = BrowserCapability.resolve().isInline;
   bool get _webPreview => widget.allowLocalFileSystem && _inlineBrowser;
@@ -987,7 +987,7 @@ class _FileViewerState extends State<FileViewer> {
                   ? _editor()
                   // Com webview (macOS/Win): pipeline VS Code — HTML embutido,
                   // tabelas complexas etc. renderizam de verdade (plano 58). Sem
-                  // webview (Linux): gpt_markdown, como antes. SelectionArea vive
+                  // webview: gpt_markdown, como antes. SelectionArea vive
                   // DENTRO do scroll (SelectableScroll) — em volta dela a seleção
                   // escorrega ao rolar com Interface size != 14.
                   : _webPreview

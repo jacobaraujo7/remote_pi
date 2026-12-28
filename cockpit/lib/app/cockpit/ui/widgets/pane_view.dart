@@ -590,7 +590,7 @@ class _TabStripState extends State<_TabStrip> {
                 cwd: widget.vm.treeRootPath,
                 inPane: widget.pane.id,
               ),
-              // Sem webview na plataforma (Linux) o botão nem aparece — regra
+              // Sem webview na plataforma o botão nem aparece — regra
               // de "zero UI órfã" do plano 58.
               onOpenBrowser: BrowserCapability.resolve().isInline
                   ? () => widget.vm.openWebBrowser('', inPane: widget.pane.id)
@@ -1492,7 +1492,7 @@ class _PaneTools extends StatelessWidget {
   /// Abre um terminal na pane (item do kebab mobile).
   final VoidCallback onOpenTerminal;
 
-  /// `null` = plataforma sem webview inline (Linux) — botão oculto.
+  /// `null` = plataforma sem webview inline — botão oculto.
   final VoidCallback? onOpenBrowser;
   final VoidCallback onClosePane;
 

@@ -1116,7 +1116,7 @@
       "chipApp": "Cockpit"
     },
     "panelView": {
-      "unavailable": "Panels need the embedded web view, which is not available on Linux yet.",
+      "unavailable": "The embedded web view required for panels is unavailable in this session.",
       "openInBrowser": "Open in browser",
       "openAsHtml": "Open as HTML"
     },
