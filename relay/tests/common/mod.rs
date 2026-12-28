@@ -7,8 +7,8 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use ed25519_dalek::{Signer, SigningKey};
 use futures_util::{SinkExt, StreamExt};
 use relay::{
-    AppState, FirehoseMetrics, MeshAuthCache, MeshStore, PeerRegistry, PresenceManager,
-    RoomManager, build_router,
+    AppState, FirehoseMetrics, HandshakeTimeouts, MeshAuthCache, MeshStore, PeerRegistry,
+    PresenceManager, RoomManager, build_router,
 };
 use serde_json::json;
 use tokio::net::TcpListener;
@@ -20,6 +20,12 @@ pub type WsStream = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 /// port and returns that port. Mesh storage is `:memory:` for these tests —
 /// use the helper in `tests/mesh_test.rs` when you need a persistent DB.
 pub async fn start_relay() -> u16 {
+    start_relay_with_timeouts(HandshakeTimeouts::default()).await
+}
+
+/// [`start_relay`] with shortened pre-auth waits, so the handshake timeout paths
+/// can be exercised in milliseconds rather than ten seconds.
+pub async fn start_relay_with_timeouts(timeouts: HandshakeTimeouts) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let mesh = Arc::new(MeshStore::open_in_memory().unwrap());
@@ -39,6 +45,7 @@ pub async fn start_relay() -> u16 {
         mesh,
         mesh_auth,
         metrics,
+        timeouts,
     };
     let app = build_router(state);
     tokio::spawn(async move {
