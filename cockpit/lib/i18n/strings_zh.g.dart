@@ -112,6 +112,7 @@ class _Translations$cockpit$zh extends Translations$cockpit$en {
 	@override late final _Translations$cockpit$worktreeCreateDialog$zh worktreeCreateDialog = _Translations$cockpit$worktreeCreateDialog$zh._(_root);
 	@override late final _Translations$cockpit$branchSwitchDialog$zh branchSwitchDialog = _Translations$cockpit$branchSwitchDialog$zh._(_root);
 	@override late final _Translations$cockpit$commitMessageDialog$zh commitMessageDialog = _Translations$cockpit$commitMessageDialog$zh._(_root);
+	@override late final _Translations$cockpit$workspaceEmpty$zh workspaceEmpty = _Translations$cockpit$workspaceEmpty$zh._(_root);
 	@override late final _Translations$cockpit$tasksPanel$zh tasksPanel = _Translations$cockpit$tasksPanel$zh._(_root);
 	@override late final _Translations$cockpit$cockpitPage$zh cockpitPage = _Translations$cockpit$cockpitPage$zh._(_root);
 	@override late final _Translations$cockpit$welcomeView$zh welcomeView = _Translations$cockpit$welcomeView$zh._(_root);
@@ -537,6 +538,17 @@ class _Translations$cockpit$commitMessageDialog$zh extends Translations$cockpit$
 	@override String generateWith({required Object harness}) => '使用 ${harness} 生成';
 	@override String get generating => '生成中…';
 	@override String get cancelGeneration => '取消生成';
+}
+
+// Path: cockpit.workspaceEmpty
+class _Translations$cockpit$workspaceEmpty$zh extends Translations$cockpit$workspaceEmpty$en {
+	_Translations$cockpit$workspaceEmpty$zh._(TranslationsZh root) : this._root = root, super.internal(root);
+
+	final TranslationsZh _root; // ignore: unused_field
+
+	// Translations
+	@override String get agentSessions => '代理会话';
+	@override String get openTerminal => '打开新终端';
 }
 
 // Path: cockpit.tasksPanel
@@ -2478,6 +2490,8 @@ extension on TranslationsZh {
 			'cockpit.commitMessageDialog.generateWith' => ({required Object harness}) => '使用 ${harness} 生成',
 			'cockpit.commitMessageDialog.generating' => '生成中…',
 			'cockpit.commitMessageDialog.cancelGeneration' => '取消生成',
+			'cockpit.workspaceEmpty.agentSessions' => '代理会话',
+			'cockpit.workspaceEmpty.openTerminal' => '打开新终端',
 			'cockpit.tasksPanel.reloadTasksTooltip' => '重新加载任务',
 			'cockpit.tasksPanel.restartTooltip' => '重启',
 			'cockpit.tasksPanel.stopTooltip' => '停止',
@@ -2847,10 +2861,10 @@ extension on TranslationsZh {
 			'cockpit.kanbanView.addComment' => '添加评论',
 			'cockpit.kanbanView.commentPlaceholder' => '写条评论',
 			'cockpit.kanbanView.noComments' => '暂无评论',
-			'cockpit.kanbanView.closeDetail' => '关闭',
-			'cockpit.kanbanView.notABoard' => '此文件还没有 ## 列——将以 Markdown 打开。',
 			_ => null,
 		} ?? switch (path) {
+			'cockpit.kanbanView.closeDetail' => '关闭',
+			'cockpit.kanbanView.notABoard' => '此文件还没有 ## 列——将以 Markdown 打开。',
 			'cockpit.kanbanView.startBoard' => '创建看板',
 			'cockpit.kanbanView.couldNotSave' => '无法保存看板',
 			'cockpit.kanbanView.unrecognizedBlock' => '解析器无法识别——只能整体拖动，不支持内联编辑。',
@@ -3361,10 +3375,10 @@ extension on TranslationsZh {
 			'settings.page.general.wordWrap.byLanguage' => 'Markdown 和纯文本',
 			'settings.page.general.wordWrap.always' => '所有文件',
 			'settings.page.general.wordWrap.off' => '关闭',
-			'settings.page.diagnostics.sectionTitle' => '诊断',
-			'settings.page.diagnostics.logFileTitle' => '日志文件',
 			_ => null,
 		} ?? switch (path) {
+			'settings.page.diagnostics.sectionTitle' => '诊断',
+			'settings.page.diagnostics.logFileTitle' => '日志文件',
 			'settings.page.diagnostics.logFileDesc' => ({required Object days, required Object path}) => '错误和启动事件记录在这里，保留 ${days} 天。\n${path}',
 			'settings.page.diagnostics.unavailable' => '不可用',
 			'settings.page.diagnostics.reveal' => '显示',

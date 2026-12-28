@@ -14,6 +14,24 @@ import 'package:cockpit/app/cockpit/domain/entities/task_run.dart';
 import 'package:cockpit/app/cockpit/data/tasks/compose_tasks.dart';
 import 'package:flutter/foundation.dart';
 
+typedef _TaskContext = (String?, String, TaskRunnerGateway);
+
+class _TaskCache {
+  int generation = 0;
+  List<TaskDefinition>? tasks;
+  bool hasConfig = false;
+  Future<void>? pending;
+  final watches = <StreamSubscription<FileSystemEvent>>[];
+  Timer? debounce;
+
+  void dispose() {
+    debounce?.cancel();
+    for (final watch in watches) {
+      watch.cancel();
+    }
+  }
+}
+
 enum TaskImportNotice { sourceMissing, failed }
 
 /// ViewModel page-scoped do subpane de Tasks. Descobre as tasks do projeto
@@ -56,8 +74,8 @@ class TasksViewModel extends ChangeNotifier {
     _sessionSub = _runner.sessionUrls().listen(_onSession);
   }
 
-  StreamSubscription<FileSystemEvent>? _configWatch;
-  Timer? _reloadDebounce;
+  final _cache = <_TaskContext, _TaskCache>{};
+  _TaskContext get _key => (_workspaceId, _cwd, _runner);
 
   String _cwd = '';
   String? _workspaceId;
@@ -75,6 +93,9 @@ class TasksViewModel extends ChangeNotifier {
 
   List<TaskDefinition> get tasks => _tasks;
   bool get loading => _loading;
+
+  bool isLoadedFor(String workspaceId, String cwd) =>
+      _workspaceId == workspaceId && _cwd == cwd;
   bool get importing => _importing;
   TaskImportNotice? get importNotice => _importNotice;
   bool get canImport =>
@@ -113,7 +134,6 @@ class TasksViewModel extends ChangeNotifier {
         .map((s) => generator.taskMap(engine, compose.path, s, _cwd))
         .toList();
     final result = await const ComposeTasksWriter().write(_cwd, maps);
-    _watchConfig(_cwd);
     await reload();
     return result.conflicts;
   }
@@ -137,6 +157,8 @@ class TasksViewModel extends ChangeNotifier {
         workspaceId == _workspaceId &&
         sourceWorkspaceCwd == _sourceWorkspaceCwd &&
         identical(remote?.runner, _remote?.runner)) {
+      final pending = _cache[_key]?.pending;
+      if (pending != null) await pending;
       return;
     }
     _contextVersion++;
@@ -149,43 +171,77 @@ class TasksViewModel extends ChangeNotifier {
     // estados e reaponta a descoberta.
     if (!identical(remote?.runner, _remote?.runner)) {
       _remote = remote;
+      _states.clear();
       _sessionUrls.clear();
       _subscribeRuns();
     }
-    _watchConfig(cwd);
-    await _runDiscovery();
+    // Keep recently selected workspaces when evicting old file watchers.
+    final entry = _cache.remove(_key);
+    if (entry != null) _cache[_key] = entry;
+    _tasks = entry?.tasks ?? const [];
+    _hasConfig = entry?.hasConfig ?? false;
+    _loading = entry?.tasks == null;
+    notifyListeners();
+    if (_loading) await _runDiscovery();
   }
 
-  /// Redescobre as tasks do cwd atual (botão de refresh / watch do tasks.json).
-  Future<void> reload() => _runDiscovery();
+  Future<void> reload() => _runDiscovery(refresh: true);
 
-  Future<void> _runDiscovery() async {
-    final cwd = _cwd;
-    final version = _contextVersion;
-    _loading = true;
-    notifyListeners();
-    final found = cwd.isEmpty
-        ? const <TaskDefinition>[]
-        : await _discovery.discover(cwd, workspaceId: _workspaceId);
-    if (_closed || version != _contextVersion) return;
-    _tasks = found;
-    final reconciled = _runner;
-    if (reconciled is ReconciledTaskRunnerGateway) {
-      await (reconciled as ReconciledTaskRunnerGateway).reconcileDefinitions(
-        found,
-        projectRoot: cwd,
-        workspaceId: _workspaceId,
-      );
+  Future<void> _runDiscovery({bool refresh = false}) {
+    final key = _key;
+    final entry = _cache.putIfAbsent(key, _TaskCache.new);
+    if (!refresh && entry.pending != null) return entry.pending!;
+    if (_cache.length > 32) {
+      _cache.remove(_cache.keys.firstWhere((k) => k != key))?.dispose();
     }
-    // Remoto: o tasks.json vive no host — não dá pra `File.existsSync` aqui;
-    // a presença é inferida por ter descoberto tasks.
-    _hasConfig = _remote != null
-        ? found.isNotEmpty
-        : (cwd.isNotEmpty && File(_configPath(cwd)).existsSync());
-    _loading = false;
-    notifyListeners();
-    if (cwd != _cwd || _closed) return;
-    await _syncDevices();
+    _watchConfig(_cwd);
+    entry.debounce?.cancel();
+    late final Future<void> request;
+    request = _discover(key, entry, _discovery).whenComplete(() {
+      if (entry.pending == request) entry.pending = null;
+    });
+    entry.pending = request;
+    return request;
+  }
+
+  Future<void> _discover(
+    _TaskContext key,
+    _TaskCache entry,
+    TaskDiscovery discovery,
+  ) async {
+    final (workspace, cwd, runner) = key;
+    final generation = ++entry.generation;
+    bool current() =>
+        !_closed && _cache[key] == entry && generation == entry.generation;
+    try {
+      final found = cwd.isEmpty
+          ? const <TaskDefinition>[]
+          : await discovery.discover(cwd, workspaceId: workspace);
+      if (!current()) return;
+      if (runner is ReconciledTaskRunnerGateway) {
+        await (runner as ReconciledTaskRunnerGateway).reconcileDefinitions(
+          found,
+          projectRoot: cwd,
+          workspaceId: workspace,
+        );
+      }
+      if (!current()) return;
+      entry.tasks = found;
+      entry.hasConfig = identical(runner, _localRunner)
+          ? cwd.isNotEmpty && File(_configPath(cwd)).existsSync()
+          : found.isNotEmpty;
+      if (key != _key) return;
+      _tasks = found;
+      _hasConfig = entry.hasConfig;
+      _loading = false;
+      notifyListeners();
+      await _syncDevices();
+    } finally {
+      if (current() && key == _key && _loading) {
+        _loading = false;
+        notifyListeners();
+      }
+    }
   }
 
   /// `true` quando o workspace ativo é remoto (o painel esconde ações que só
@@ -220,7 +276,6 @@ class TasksViewModel extends ChangeNotifier {
       if (!_closed && version == _contextVersion) {
         _importing = false;
         _importNotice = notice;
-        _watchConfig(cwd);
         await reload();
       }
     }
@@ -246,7 +301,6 @@ class TasksViewModel extends ChangeNotifier {
       if (!_closed && version == _contextVersion) {
         _importing = false;
         _importNotice = notice;
-        _watchConfig(cwd);
         await reload();
       }
     }
@@ -255,23 +309,47 @@ class TasksViewModel extends ChangeNotifier {
   /// Observa o `.cockpit/tasks.json` do projeto e redescobre (debounced) quando
   /// ele muda — edições no arquivo refletem na hora, sem trocar de projeto.
   void _watchConfig(String cwd) {
-    _reloadDebounce?.cancel();
-    _configWatch?.cancel();
-    _configWatch = null;
-    // Remoto: sem watch de FS do host (o tasks.json muda no host). Refresh só
-    // manual pelo botão. Local segue com o watcher.
-    if (cwd.isEmpty || _remote != null) return;
-    final dir = Directory('$cwd${Platform.pathSeparator}.cockpit');
-    try {
-      if (!dir.existsSync()) return;
-      _configWatch = dir.watch().listen((e) {
-        // Our own write is rediscovered once the complete file is available.
-        if (_importing || !e.path.endsWith('tasks.json')) return;
-        _reloadDebounce?.cancel();
-        _reloadDebounce = Timer(const Duration(milliseconds: 250), reload);
+    final key = _key;
+    final entry = _cache[key];
+    if (entry == null || cwd.isEmpty || _remote != null) return;
+    for (final watch in entry.watches) {
+      watch.cancel();
+    }
+    entry.watches.clear();
+    void changed(FileSystemEvent event) {
+      if (_closed || _cache[key] != entry || (key == _key && _importing)) {
+        return;
+      }
+      if (event.isDirectory && event is FileSystemModifyEvent) return;
+      final files = [
+        event.path,
+        if (event is FileSystemMoveEvent) event.destination,
+      ];
+      if (!files.any(
+        (file) =>
+            file != null &&
+            const {
+              'tasks.json',
+              '.cockpit',
+              'package.json',
+              'pubspec.yaml',
+            }.contains(File(file).uri.pathSegments.last),
+      )) {
+        return;
+      }
+      entry.generation++;
+      entry.pending = null;
+      entry.tasks = null;
+      entry.debounce?.cancel();
+      entry.debounce = Timer(const Duration(milliseconds: 250), () {
+        if (key == _key && _cache[key] == entry) reload();
       });
-    } catch (_) {
-      // FS sem watch → fica só o refresh manual.
+    }
+
+    for (final dir in [Directory(cwd), File(_configPath(cwd)).parent]) {
+      if (dir.existsSync()) {
+        entry.watches.add(dir.watch().listen(changed, onError: (Object _) {}));
+      }
     }
   }
 
@@ -340,18 +418,22 @@ class TasksViewModel extends ChangeNotifier {
   /// `true` quando a task chegou a ser iniciada. `false` se não havia device
   /// compatível — o painel não abre a aba de output nesse caso.
   Future<bool> start(TaskDefinition def) async {
+    final version = _contextVersion;
+    final runner = _runner;
+    final profile = selectedProfile(def);
     final plan = await _devices.plan(
       def,
-      profileName: selectedProfile(def),
+      profileName: profile,
       remote: _remote != null,
     );
     if (plan.blocked) {
       if (!_closed) notifyListeners();
       return false;
     }
-    await _runner.start(
+    if (_closed || version != _contextVersion) return false;
+    await runner.start(
       def,
-      profileName: selectedProfile(def),
+      profileName: profile,
       argsOverride: plan.argsOverride,
     );
     return true;
@@ -433,8 +515,10 @@ class TasksViewModel extends ChangeNotifier {
     _closed = true;
     _sub?.cancel();
     _sessionSub?.cancel();
-    _configWatch?.cancel();
-    _reloadDebounce?.cancel();
+    for (final entry in _cache.values) {
+      entry.dispose();
+    }
+    _cache.clear();
     super.dispose();
   }
 }

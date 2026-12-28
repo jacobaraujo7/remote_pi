@@ -171,6 +171,10 @@
       "generating": "生成中…",
       "cancelGeneration": "取消生成"
     },
+    "workspaceEmpty": {
+      "agentSessions": "代理会话",
+      "openTerminal": "打开新终端"
+    },
     "tasksPanel": {
       "reloadTasksTooltip": "重新加载任务",
       "restartTooltip": "重启",

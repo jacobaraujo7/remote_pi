@@ -6,6 +6,7 @@ import '../../domain/entities/orchestration_document.dart';
 import '../session/orchestration_session.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'terminal_session_view.dart';
+import 'workspace_empty_view.dart';
 import 'file_manager_label.dart';
 import 'dart:async';
 import 'dart:io';
@@ -1653,10 +1654,6 @@ class _PaneBody extends StatefulWidget {
 class _PaneBodyState extends State<_PaneBody> {
   final FocusNode _terminalFocus = FocusNode();
 
-  /// Id da aba vazia já convertida em terminal — evita reentrar no
-  /// `onFillEmpty` a cada build.
-  String? _autoTerminalFor;
-
   /// Task logs keep their read-only focus here so Cmd/Ctrl+C reaches the
   /// terminal. Interactive sessions own their focus in TerminalSessionView.
   bool get _wantsTerminalFocus => widget.item is TaskOutputSession;
@@ -2032,14 +2029,13 @@ class _PaneBodyState extends State<_PaneBody> {
       );
     }
 
-    // Aba vazia ([EmptyTab]): vira **terminal direto**. O placeholder existe
-    // só pelo frame entre criar a pane e o shell subir. Guard por id (não
-    // reentra no build; cobre uma nova aba vazia criada depois na mesma pane).
-    if (_autoTerminalFor != item.id) {
-      _autoTerminalFor = item.id;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.onFillEmpty();
-      });
+    if (item is EmptyTab && widget.active) {
+      return WorkspaceEmptyView(
+        key: ValueKey(item.id),
+        projectId: item.projectId,
+        paneId: widget.paneId,
+        onOpenTerminal: widget.onFillEmpty,
+      );
     }
     return ColoredBox(color: context.colors.panel);
   }

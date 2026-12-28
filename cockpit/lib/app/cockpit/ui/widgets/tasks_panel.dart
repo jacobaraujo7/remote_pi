@@ -106,49 +106,13 @@ class _TasksPanelState extends State<TasksPanel> {
                     padding: const EdgeInsets.only(bottom: 6),
                     children: [
                       for (final def in vm.tasks)
-                        _TaskRow(
-                          key: ValueKey(def.id),
-                          def: def,
-                          run: vm.stateOf(def.id),
-                          profileName: vm.selectedProfile(def),
-                          canCycleProfile: def.profiles.length >= 2,
-                          commandPreview: vm.commandPreview(def),
-                          // Clicar abre a aba read-only de output no pane central.
-                          onTap: () {
-                            vm.attachOutput(def.id);
-                            context.read<CockpitViewModel>().openTaskOutput(
-                              def.id,
-                              def.label,
-                            );
-                          },
-                          // Play também já abre a aba dos logs — só se o start aconteceu.
-                          onStart: () => unawaited(_runTask(context, def)),
-                          device: vm.deviceState(def),
-                          onRefreshDevices: () => vm.refreshDevices(def),
-                          onSelectDevice: (id) => vm.selectDevice(def, id),
-                          onStop: () => vm.stop(def.id),
-                          onRestart: () => vm.restart(def.id),
-                          actions: vm.actionsFor(def),
-                          onAction: (action) => context
-                              .read<CockpitViewModel>()
-                              .openTaskSession(def.id, action.url),
-                          onCycleProfile: () => vm.cycleProfile(def),
-                          onKey: (k) => vm.sendKey(def.id, k),
-                        ),
+                        WorkspaceTaskRow(key: ValueKey(def.id), def: def),
                     ],
                   ),
           ),
         ],
       ),
     );
-  }
-
-  /// Inicia a task e abre o output. Sem device compatível o start não acontece
-  /// e a aba não abre — o ícone de device já explica o motivo.
-  Future<void> _runTask(BuildContext context, TaskDefinition def) async {
-    final started = await context.read<TasksViewModel>().start(def);
-    if (!context.mounted || !started) return;
-    context.read<CockpitViewModel>().openTaskOutput(def.id, def.label);
   }
 
   /// Estado vazio: mensagem + (se não há `.cockpit/tasks.json`) um botão que
@@ -370,10 +334,62 @@ class _TasksPanelState extends State<TasksPanel> {
   }
 }
 
-class _TaskRow extends StatelessWidget {
-  const _TaskRow({
+/// Row shared by the Tasks sidebar and the workspace empty pane.
+class WorkspaceTaskRow extends StatelessWidget {
+  const WorkspaceTaskRow({
     super.key,
     required this.def,
+    this.workspaceId,
+    this.paneId,
+  });
+
+  final TaskDefinition def;
+  final String? workspaceId;
+  final String? paneId;
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = context.watch<TasksViewModel>();
+    void openOutput() {
+      final cockpit = context.read<CockpitViewModel>();
+      if (workspaceId != null && cockpit.selectedProjectId != workspaceId) {
+        return;
+      }
+      cockpit.openTaskOutput(def.id, def.label, inPane: paneId);
+    }
+
+    return _TaskRow(
+      def: def,
+      inset: paneId == null ? 8 : 0,
+      run: vm.stateOf(def.id),
+      profileName: vm.selectedProfile(def),
+      canCycleProfile: def.profiles.length >= 2,
+      commandPreview: vm.commandPreview(def),
+      onTap: () {
+        vm.attachOutput(def.id);
+        openOutput();
+      },
+      onStart: () async {
+        if (await vm.start(def) && context.mounted) openOutput();
+      },
+      device: vm.deviceState(def),
+      onRefreshDevices: () => vm.refreshDevices(def),
+      onSelectDevice: (id) => vm.selectDevice(def, id),
+      onStop: () => vm.stop(def.id),
+      onRestart: () => vm.restart(def.id),
+      actions: vm.actionsFor(def),
+      onAction: (action) =>
+          context.read<CockpitViewModel>().openTaskSession(def.id, action.url),
+      onCycleProfile: () => vm.cycleProfile(def),
+      onKey: (key) => vm.sendKey(def.id, key),
+    );
+  }
+}
+
+class _TaskRow extends StatelessWidget {
+  const _TaskRow({
+    required this.def,
+    required this.inset,
     required this.run,
     required this.profileName,
     required this.canCycleProfile,
@@ -392,6 +408,7 @@ class _TaskRow extends StatelessWidget {
   });
 
   final TaskDefinition def;
+  final double inset;
   final TaskRun run;
   final String? profileName;
   final bool canCycleProfile;
@@ -414,7 +431,7 @@ class _TaskRow extends StatelessWidget {
     final active = run.isActive;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: EdgeInsets.symmetric(horizontal: inset, vertical: 3),
       child: Row(
         children: [
           _StatusDot(status: run.status),

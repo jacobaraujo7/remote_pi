@@ -171,6 +171,10 @@
       "generating": "Generating…",
       "cancelGeneration": "Cancel generation"
     },
+    "workspaceEmpty": {
+      "agentSessions": "AGENT SESSIONS",
+      "openTerminal": "Open New Terminal"
+    },
     "tasksPanel": {
       "reloadTasksTooltip": "Reload tasks",
       "restartTooltip": "Restart",

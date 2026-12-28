@@ -1,3 +1,5 @@
+import 'workspace_agent_history.dart';
+import '../../data/agent_history.dart';
 import 'package:cockpit/app/cockpit/ui/viewmodels/content_search_controller.dart';
 import 'package:cockpit/app/cockpit/ui/states/sidebar_panel.dart';
 import 'package:cockpit/app/cockpit/domain/dotnet/dotnet_solution.dart';
@@ -427,6 +429,126 @@ class CockpitViewModel extends ChangeNotifier
   final List<Project> _projectList = <Project>[];
   String? _selectedProjectId;
   final Map<String, PaneItem> _sessions = <String, PaneItem>{};
+  final _history = <String, WorkspaceAgentHistory>{};
+
+  ValueListenable<List<RecentAgentSession>> recentAgentSessions(String id) =>
+      _history.putIfAbsent(id, WorkspaceAgentHistory.new).rows;
+
+  Future<void> loadAgentHistory(String id) async {
+    if (_isRemote(id) || isSystemTerminal(id)) return;
+    final roots = {?projectRootOf(id), ...rootsOf(id)}..remove('');
+    if (roots.isEmpty) return;
+    await _history.putIfAbsent(id, WorkspaceAgentHistory.new).load(roots);
+  }
+
+  void startAgentSession(String projectId, String paneId, HarnessSpec agent) {
+    final tree = _activeTree;
+    if (projectId != _selectedProjectId ||
+        tree == null ||
+        !paneActiveIsEmpty(paneId)) {
+      return;
+    }
+    newTerminalTab(
+      workspaceId: projectId,
+      inPane: paneId,
+      cwd: isSystemTerminal(projectId)
+          ? userHome() ?? ''
+          : projectRootOf(projectId) ?? '',
+      startupCommand: agent.primaryEntryPoint,
+    );
+  }
+
+  void openRecentAgentSession(
+    String projectId,
+    String paneId,
+    RecentAgentSession session,
+  ) {
+    if (_selectedProjectId != projectId) return;
+    final tree = _activeTree;
+    if (tree == null || findLeaf(tree, paneId) == null) return;
+    final history = _history[projectId];
+    final tab = _sessions[session.tabId];
+    if (tab is TerminalSession &&
+        !tab.hasExited &&
+        history?.live[tab.id]?.id == session.id) {
+      final sourcePane = leafOfTab(projectId, tab.id);
+      if (sourcePane != null) selectTab(sourcePane, tab.id);
+      return;
+    }
+    final command = session.harness.resume(session.id);
+    if (command == null || history == null) return;
+    final result = newTerminalTab(
+      cwd: session.cwd,
+      inPane: paneId,
+      startupCommand: command,
+    );
+    if (result case Success(:final value)) {
+      final terminal = _sessions[value];
+      if (terminal is! TerminalSession) return;
+      if (session.harness.hook case final hook?) {
+        terminal.claudeSessionId = session.id;
+        terminal.agentHarness = hook;
+      }
+      _rememberRecentAgentSession(
+        terminal,
+        kind: session.harness,
+        sessionId: session.id,
+      );
+    }
+  }
+
+  void _forgetLiveAgent(TerminalSession terminal) {
+    final entry = _history[terminal.projectId];
+    if (entry != null && entry.live.remove(terminal.id) != null) {
+      entry.loadedAt = null;
+      entry.publish();
+    }
+  }
+
+  void _rememberRecentAgentSession(
+    TerminalSession terminal, {
+    bool ended = false,
+    HarnessKind? kind,
+    String? sessionId,
+    DateTime? activity,
+  }) {
+    final entry = _history.putIfAbsent(
+      terminal.projectId,
+      WorkspaceAgentHistory.new,
+    );
+    final harness = kind ?? terminal.agentHarness.kind;
+    final id =
+        sessionId ??
+        (terminal.agentHarness.kind == harness
+            ? terminal.claudeSessionId
+            : null);
+    final row = (
+      id: id == null || id == 'latest' ? '@${terminal.id}' : id,
+      harness: harness,
+      title: agentTitle(terminal.displayTitle, harness),
+      cwd: terminal.currentDirectory ?? terminal.workingDirectory,
+      tabId: ended ? null : terminal.id,
+      activity: activity ?? DateTime.now(),
+    );
+    final previous = entry.recent[(harness, row.id)];
+    if (previous != null && previous.activity.isAfter(row.activity)) return;
+    if (id != null && harness.resume(id) != null && id != 'latest') {
+      entry.recent[(harness, id)] = (
+        id: id,
+        harness: harness,
+        title: row.title,
+        cwd: row.cwd,
+        activity: row.activity,
+        tabId: null,
+      );
+    }
+    if (ended) {
+      entry.live.remove(terminal.id);
+    } else {
+      entry.live[terminal.id] = row;
+    }
+    entry.publish();
+  }
 
   /// Fila por workspace: dois cliques simultâneos nunca podem observar "sem
   /// Neovim" e criar duas instâncias.
@@ -1960,11 +2082,13 @@ class CockpitViewModel extends ChangeNotifier
   /// Abre (ou foca, se já aberta) a aba read-only de output da task [taskId] na
   /// pane focada. O buffer vive no `TaskTerminalStore` — fechar a aba não perde
   /// nada e não mexe na task.
-  void openTaskOutput(String taskId, String label) {
+  void openTaskOutput(String taskId, String label, {String? inPane}) {
     final projectId = _selectedProjectId;
     final tree = _activeTree;
-    final paneId = projectId == null ? null : _focused[projectId];
+    final paneId = inPane ?? _focused[projectId];
     if (projectId == null || tree == null || paneId == null) return;
+    final lf = findLeaf(tree, paneId);
+    if (lf == null) return;
 
     // Já aberta? só foca, na pane que DE FATO contém a aba. Gravar o id na
     // pane focada deixava esta com `active` órfão (aba de outra pane): todas
@@ -1994,15 +2118,18 @@ class CockpitViewModel extends ChangeNotifier
     );
     _sessions[session.id] = session;
 
-    final lf = findLeaf(tree, paneId);
-    final only = lf?.tabs.length == 1 ? _sessions[lf!.tabs.first] : null;
-    if (lf != null && only is EmptyTab) {
-      // Pane só com placeholder vazio → substitui.
-      final emptyId = lf.tabs.first;
+    final replaceEmpty =
+        (inPane != null || lf.tabs.length == 1) &&
+        _sessions[lf.active] is EmptyTab;
+    if (replaceEmpty) {
+      final emptyId = lf.active;
       _trees[projectId] = updateLeaf(
         tree,
         paneId,
-        (p) => p.copyWith(tabs: [session.id], active: session.id),
+        (p) => p.copyWith(
+          tabs: [for (final tab in p.tabs) tab == emptyId ? session.id : tab],
+          active: session.id,
+        ),
       );
       _disposeSession(emptyId);
     } else {
@@ -5008,6 +5135,7 @@ class CockpitViewModel extends ChangeNotifier
   /// **sem** mexer em persistência. Usado ao remover um workspace e ao detectar
   /// que uma worktree sumiu (mata `pi` + fecha panes — decisão 9).
   void _disposeProjectRuntime(String id) {
+    _history.remove(id)?.dispose();
     final tree = _trees.remove(id);
     if (tree != null) {
       for (final leaf in leaves(tree)) {
@@ -6106,9 +6234,7 @@ class CockpitViewModel extends ChangeNotifier
     focus(target);
   }
 
-  /// Abre uma aba "Novo" (placeholder vazio) na pane — o usuário escolhe ali
-  /// dentro se quer um agente ou um terminal (via [fillEmpty]). Mesma cara da
-  /// aba inicial de um workspace recém-aberto.
+  /// Abre uma aba com as ações iniciais do workspace na pane.
   void newEmptyTab(String paneId) {
     final projectId = _selectedProjectId;
     final tree = _activeTree;
@@ -6545,10 +6671,7 @@ class CockpitViewModel extends ChangeNotifier
     return active is TerminalSession;
   }
 
-  /// `true` se a aba ativa da pane [paneId] é um placeholder "Novo" (ainda não
-  /// virou agente nem terminal). O split usa isso pra criar outro placeholder
-  /// — que mostra o seletor Agent/Terminal — em vez de espelhar um tipo que
-  /// ainda não existe (o que hoje spawaria um agente indevidamente).
+  /// Indica se o split deve abrir outra pane com as ações iniciais.
   bool paneActiveIsEmpty(String paneId) {
     final tree = _activeTree;
     if (tree == null) return false;
@@ -6557,11 +6680,7 @@ class CockpitViewModel extends ChangeNotifier
     return active is EmptyTab;
   }
 
-  /// Divide a pane criando uma aba "Novo" (placeholder vazio) ao lado/abaixo.
-  /// Usada quando a aba ativa da pane de origem ainda é um placeholder (não é
-  /// agente nem terminal): o novo pane mostra o mesmo seletor Agent/Terminal
-  /// do "+" — ou cai direto em terminal quando `enableAgent` está off (a
-  /// conversão automática vive no [EmptyPane], então não precisa decidir aqui).
+  /// Divide a pane abrindo o estado vazio ao lado ou abaixo.
   void splitPaneEmpty(String paneId, SplitDir dir) {
     final projectId = _selectedProjectId;
     final tree = _activeTree;
@@ -6805,6 +6924,8 @@ class CockpitViewModel extends ChangeNotifier
   void fillEmpty(String paneId, String emptyId, String subRelative) {
     final tree = _activeTree;
     if (tree == null) return;
+    final pane = findLeaf(tree, paneId);
+    if (pane?.active != emptyId || _sessions[emptyId] is! EmptyTab) return;
     final s = _spawn(subRelative);
     _setActiveTree(
       updateLeaf(tree, paneId, (p) {
@@ -7248,6 +7369,23 @@ class CockpitViewModel extends ChangeNotifier
       return t;
     }
     _sessions[t.id] = t;
+    HarnessKind? detected;
+    t.addListener(() {
+      if (_sessions[id] != t) return;
+      final next = t.hasExited ? null : t.activeHarness;
+      if (next == detected && !t.hasExited) return;
+      detected = next;
+      if (next == null) {
+        _forgetLiveAgent(t);
+      } else {
+        final prior = _history[projectId]?.live[id];
+        _rememberRecentAgentSession(
+          t,
+          kind: next,
+          sessionId: prior?.harness == next ? prior?.id : null,
+        );
+      }
+    });
     _updateTerminalCount(projectId);
     _loadGraph(projectId, _savedLayouts[projectId]);
     final boxes = _graphBoxes[projectId]!;
@@ -7469,6 +7607,17 @@ class CockpitViewModel extends ChangeNotifier
       transcriptPath: u.transcriptPath,
       harness: AgentHarness.fromWire(u.harness),
     );
+    if (u.event == 'SessionStart' ||
+        u.event == 'UserPromptSubmit' ||
+        u.event == 'Stop' ||
+        u.event == 'SessionEnd' ||
+        s.claudeSessionId != hadSid) {
+      _rememberRecentAgentSession(
+        s,
+        ended: u.event == 'SessionEnd',
+        activity: u.eventAt,
+      );
+    }
     // O session-id do agente chega assíncrono pelo hook (não numa mutação de
     // layout), então persiste o layout quando ele MUDA — senão `claude_sid`
     // nunca chega ao disco e o restore não consegue retomar a sessão.
@@ -7599,6 +7748,7 @@ class CockpitViewModel extends ChangeNotifier
     _fileWatchers.remove(id)?.cancel();
     _fileWatchSeq.remove(id);
     final s = _sessions.remove(id);
+    if (s is TerminalSession) _forgetLiveAgent(s);
     if (s is TerminalSession || s is OrchestrationSession) {
       _updateTerminalCount(s!.projectId);
     }
@@ -7971,6 +8121,7 @@ class CockpitViewModel extends ChangeNotifier
           restoredTerminal.claudeSessionId = claudeSid;
           restoredTerminal.agentHarness = harness;
           restoredTerminal.transcriptPath = desc['transcriptPath'] as String?;
+          if (ownedBy == null) _rememberRecentAgentSession(restoredTerminal);
         }
         return true;
       case 'viewer':
@@ -8641,6 +8792,10 @@ class CockpitViewModel extends ChangeNotifier
     }
     _contentSearchStates.clear();
     _nativeDocumentsDisposed = true;
+    for (final history in _history.values) {
+      history.dispose();
+    }
+    _history.clear();
     _detachNativeOrchestration?.call();
     _detachNativeOrchestration = null;
     _remoteHosts.removeListener(_onRemoteHostsChanged);

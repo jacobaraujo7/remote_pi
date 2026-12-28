@@ -162,6 +162,7 @@ class Translations$cockpit$en {
 	late final Translations$cockpit$worktreeCreateDialog$en worktreeCreateDialog = Translations$cockpit$worktreeCreateDialog$en.internal(_root);
 	late final Translations$cockpit$branchSwitchDialog$en branchSwitchDialog = Translations$cockpit$branchSwitchDialog$en.internal(_root);
 	late final Translations$cockpit$commitMessageDialog$en commitMessageDialog = Translations$cockpit$commitMessageDialog$en.internal(_root);
+	late final Translations$cockpit$workspaceEmpty$en workspaceEmpty = Translations$cockpit$workspaceEmpty$en.internal(_root);
 	late final Translations$cockpit$tasksPanel$en tasksPanel = Translations$cockpit$tasksPanel$en.internal(_root);
 	late final Translations$cockpit$cockpitPage$en cockpitPage = Translations$cockpit$cockpitPage$en.internal(_root);
 	late final Translations$cockpit$welcomeView$en welcomeView = Translations$cockpit$welcomeView$en.internal(_root);
@@ -1156,6 +1157,21 @@ class Translations$cockpit$commitMessageDialog$en {
 
 	/// en: 'Cancel generation'
 	String get cancelGeneration => 'Cancel generation';
+}
+
+// Path: cockpit.workspaceEmpty
+class Translations$cockpit$workspaceEmpty$en {
+	Translations$cockpit$workspaceEmpty$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'AGENT SESSIONS'
+	String get agentSessions => 'AGENT SESSIONS';
+
+	/// en: 'Open New Terminal'
+	String get openTerminal => 'Open New Terminal';
 }
 
 // Path: cockpit.tasksPanel
@@ -5320,6 +5336,8 @@ extension on Translations {
 			'cockpit.commitMessageDialog.generateWith' => ({required Object harness}) => 'Generate with ${harness}',
 			'cockpit.commitMessageDialog.generating' => 'Generating…',
 			'cockpit.commitMessageDialog.cancelGeneration' => 'Cancel generation',
+			'cockpit.workspaceEmpty.agentSessions' => 'AGENT SESSIONS',
+			'cockpit.workspaceEmpty.openTerminal' => 'Open New Terminal',
 			'cockpit.tasksPanel.reloadTasksTooltip' => 'Reload tasks',
 			'cockpit.tasksPanel.restartTooltip' => 'Restart',
 			'cockpit.tasksPanel.stopTooltip' => 'Stop',
@@ -5689,10 +5707,10 @@ extension on Translations {
 			'cockpit.kanbanView.advanceHold' => 'Move to next column (hold: move to last column)',
 			'cockpit.kanbanView.advanceBack' => 'Move back a column',
 			'cockpit.kanbanView.emptyColumn' => 'No cards',
-			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 card', other: '${n} cards', ), 
-			'cockpit.kanbanView.notes' => 'Note',
 			_ => null,
 		} ?? switch (path) {
+			'cockpit.kanbanView.cardCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '1 card', other: '${n} cards', ), 
+			'cockpit.kanbanView.notes' => 'Note',
 			'cockpit.kanbanView.notesPlaceholder' => 'Write a note',
 			'cockpit.kanbanView.comments' => 'Comments',
 			'cockpit.kanbanView.addComment' => 'Add comment',
@@ -6203,10 +6221,10 @@ extension on Translations {
 			'settings.page.general.launchAtStartupDesc' => 'Start Cockpit automatically when you sign in to your computer.',
 			'settings.page.general.sectionUpdates' => 'Updates',
 			'settings.page.general.checkUpdatesTitle' => 'Check for updates',
-			'settings.page.general.checkUpdatesDesc' => 'How often Cockpit should look for new versions.',
-			'settings.page.general.updateFrequency.daily' => 'Daily',
 			_ => null,
 		} ?? switch (path) {
+			'settings.page.general.checkUpdatesDesc' => 'How often Cockpit should look for new versions.',
+			'settings.page.general.updateFrequency.daily' => 'Daily',
 			'settings.page.general.updateFrequency.weekly' => 'Weekly',
 			'settings.page.general.updateFrequency.monthly' => 'Monthly',
 			'settings.page.general.updateFrequency.never' => 'Never',
