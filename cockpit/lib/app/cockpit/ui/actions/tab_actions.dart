@@ -1,3 +1,4 @@
+import '../session/diff_viewer_session.dart';
 import 'package:cockpit/app/cockpit/ui/session/file_viewer_session.dart';
 import 'package:cockpit/app/cockpit/ui/session/pane_item.dart';
 import '../session/orchestration_session.dart';
@@ -62,11 +63,17 @@ Future<bool> requestCloseTab(
     onClose();
     return true;
   }
-  if (item is! FileViewerSession || !item.dirty) {
+  final save = switch (item) {
+    DiffViewerSession(:final dirty, :final saveDraft) when dirty => saveDraft,
+    FileViewerSession(:final dirty, :final saveDraft) when dirty => saveDraft,
+    _ => null,
+  };
+  if (!(item is FileViewerSession && item.dirty ||
+      item is DiffViewerSession && item.dirty)) {
     onClose();
     return true;
   }
-  final choice = await showCloseDirtyDialog(context, fileName: item.title);
+  final choice = await showCloseDirtyDialog(context, fileName: item!.title);
   if (!context.mounted) return false;
   switch (choice) {
     case CloseDirtyChoice.cancel:
@@ -76,7 +83,7 @@ Future<bool> requestCloseTab(
       return true;
     case CloseDirtyChoice.save:
       // Salva o buffer atual; só fecha se gravou (erro de IO mantém aberto).
-      final ok = await item.saveDraft?.call() ?? false;
+      final ok = await save?.call() ?? false;
       if (!context.mounted || !ok) return false;
       onClose();
       return true;

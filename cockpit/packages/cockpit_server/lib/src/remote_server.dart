@@ -867,6 +867,28 @@ class _Connection {
           await _git.commit(p['repo'] as String, p['message'] as String);
           return null;
         }(),
+        'git.applyPatch' => () async {
+          final action = p['action'] as String;
+          if (!const ['stage', 'unstage', 'revert'].contains(action))
+            throw const RemoteRpcFailure('bad_request', 'Invalid action');
+          for (final check in [true, false]) {
+            final proc = await Process.start('git', [
+              'apply',
+              '--whitespace=nowarn',
+              if (check) '--check',
+              if (action != 'revert') '--cached',
+              if (action != 'stage') '-R',
+              '-',
+            ], workingDirectory: p['repo'] as String);
+            final errors = proc.stderr.transform(utf8.decoder).join();
+            unawaited(proc.stdout.drain<void>());
+            proc.stdin.add(utf8.encode(p['patch'] as String));
+            await proc.stdin.close();
+            if (await proc.exitCode != 0)
+              throw RemoteRpcFailure('git', await errors);
+          }
+          return null;
+        }(),
         'git.run' => (await _git.run(
           p['repo'] as String,
           (p['args'] as List).cast<String>(),

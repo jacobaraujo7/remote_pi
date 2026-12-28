@@ -76,8 +76,53 @@ class ScmLineDecorationCalculator {
   /// Mesma regra do editor: `split('\n')` — `"a\n"` vira `["a", ""]`.
   static List<String> _splitLines(String text) => text.split('\n');
 
+  /// Zero-based changed ranges, with common edges excluded from the trace.
+  static Iterable<({int oldStart, int newStart, int removed, int added})>
+  changes(List<String> a, List<String> b) sync* {
+    var start = 0, endA = a.length, endB = b.length;
+    while (start < endA && start < endB && a[start] == b[start]) {
+      start++;
+    }
+    while (endA > start && endB > start && a[endA - 1] == b[endB - 1]) {
+      endA--;
+      endB--;
+    }
+    final ops = _diffOps(
+      a.sublist(start, endA),
+      b.sublist(start, endB),
+      bounded: true,
+    );
+    var x = start, y = start, i = 0;
+    while (i < ops.length) {
+      if (ops[i] == _Op.equal) {
+        x++;
+        y++;
+        i++;
+        continue;
+      }
+      final old = x, current = y;
+      while (i < ops.length && ops[i] != _Op.equal) {
+        if (ops[i++] == _Op.delete) {
+          x++;
+        } else {
+          y++;
+        }
+      }
+      yield (
+        oldStart: old,
+        newStart: current,
+        removed: x - old,
+        added: y - current,
+      );
+    }
+  }
+
   /// Myers O(ND) simplificado → lista de ops alinhadas às sequências.
-  static List<_Op> _diffOps(List<String> a, List<String> b) {
+  static List<_Op> _diffOps(
+    List<String> a,
+    List<String> b, {
+    bool bounded = false,
+  }) {
     final n = a.length;
     final m = b.length;
     if (n == 0 && m == 0) return const <_Op>[];
@@ -90,6 +135,7 @@ class ScmLineDecorationCalculator {
     final trace = <List<int>>[];
 
     for (var d = 0; d <= max; d++) {
+      if (bounded && d * v.length > 2000000) break;
       final vSnapshot = List<int>.from(v);
       for (var k = -d; k <= d; k += 2) {
         late int x;

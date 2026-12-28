@@ -1,3 +1,4 @@
+import 'diff_tools.dart';
 import 'package:cockpit/app/cockpit/domain/contracts/file_reader.dart';
 import 'package:cockpit/app/core/utils/text_clipboard.dart';
 import 'stable_tab_stack.dart';
@@ -1069,7 +1070,9 @@ class _TabState extends State<_Tab> {
         final isFocusedActive = widget.active && widget.focused;
         final isEmpty = s is EmptyTab;
         final streaming = s.isWorking;
-        final dirty = s is FileViewerSession && s.dirty;
+        final dirty =
+            s is FileViewerSession && s.dirty ||
+            s is DiffViewerSession && s.dirty;
 
         final icon = _tabIcon(s);
 
@@ -1748,10 +1751,15 @@ class _PaneBodyState extends State<_PaneBody> {
     // Viewer de diff (read-only, split): comparação com o HEAD do git.
     if (item is DiffViewerSession) {
       final vm = context.read<CockpitViewModel>();
-      return DiffViewer(
+      return DiffTools(
+        key: ValueKey((item.id, item.path, item.commitHash)),
+        vm: vm,
         session: item,
-        loadModifiedContent: vm.loadModifiedDiffContent,
-        displayPath: vm.displayPath(item.projectId, item.path),
+        child: DiffViewer(
+          session: item,
+          loadModifiedContent: vm.loadModifiedDiffContent,
+          displayPath: vm.displayPath(item.projectId, item.path),
+        ),
       );
     }
 

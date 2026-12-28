@@ -5,9 +5,14 @@ import 'package:path/path.dart' as p;
 
 enum DiffViewMode { sideBySide, inline, modifiedContent }
 
-/// Uma aba de **diff** read-only: mostra o arquivo em
-/// [path] comparado com o HEAD do git. Sem ações — só visual. O conteúdo
-/// ([diff]) já vem parseado pela VM.
+const kDiffViewModeKey = 'diffViewMode';
+
+DiffViewMode diffViewModeOf(Map<String, dynamic>? layout) =>
+    layout?[kDiffViewModeKey] == DiffViewMode.inline.name
+    ? DiffViewMode.inline
+    : DiffViewMode.sideBySide;
+
+/// Diff de trabalho editável ou comparação histórica somente para leitura.
 class DiffViewerSession extends PaneItem {
   DiffViewerSession({
     required this.id,
@@ -18,6 +23,8 @@ class DiffViewerSession extends PaneItem {
     this.repoRoot,
     this.previousRelativePath,
     this.isPreview = false,
+    this.viewMode = DiffViewMode.sideBySide,
+    this.onViewModeSelected,
   });
 
   @override
@@ -52,6 +59,15 @@ class DiffViewerSession extends PaneItem {
   /// fixa).
   bool isPreview;
 
+  bool dirty = false;
+  Future<bool> Function()? saveDraft;
+  void markDirty(bool value) {
+    if (_disposed || dirty == value) return;
+    dirty = value;
+    if (value) isPreview = false;
+    notifyListeners();
+  }
+
   bool _disposed = false;
 
   @override
@@ -60,12 +76,18 @@ class DiffViewerSession extends PaneItem {
     super.dispose();
   }
 
-  DiffViewMode viewMode = DiffViewMode.sideBySide;
+  DiffViewMode viewMode;
+  final void Function(String projectId, DiffViewMode mode)? onViewModeSelected;
   String? modifiedContent;
   String? modifiedContentError;
   bool loadingModifiedContent = false;
 
-  void setViewMode(DiffViewMode mode) {
+  void setViewMode(DiffViewMode mode, {bool remember = true}) {
+    if (_disposed) return;
+    // Outra aba pode ter mudado a preferência desde a abertura desta.
+    if (remember && mode != DiffViewMode.modifiedContent) {
+      onViewModeSelected?.call(projectId, mode);
+    }
     if (viewMode == mode) return;
     viewMode = mode;
     notifyListeners();
