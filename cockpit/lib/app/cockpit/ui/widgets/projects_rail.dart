@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:cockpit/app/cockpit/domain/entities/launchable_app.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:cockpit/app/core/utils/text_clipboard.dart';
 import 'package:cockpit/app/cockpit/domain/entities/git_info.dart';
 import 'package:cockpit/app/cockpit/domain/entities/project.dart';
@@ -60,6 +62,8 @@ class ProjectsRail extends StatefulWidget {
   const ProjectsRail({
     super.key,
     required this.projects,
+    required this.availableApps,
+    required this.onOpenDirectory,
     required this.worktreesOf,
     required this.worktreesExpanded,
     required this.onWorktreesExpanded,
@@ -106,6 +110,8 @@ class ProjectsRail extends StatefulWidget {
 
   /// Só os workspaces raiz; as worktrees vêm por [worktreesOf].
   final List<Project> projects;
+  final List<LaunchableApp> availableApps;
+  final void Function(LaunchableApp, String) onOpenDirectory;
 
   /// O workspace de sistema "Cockpit" (terminal-only), renderizado num slot
   /// fixo no topo, separado da lista de projetos. `null` quando desabilitado.
@@ -265,6 +271,14 @@ class _ProjectsRailState extends State<ProjectsRail> {
     );
   }
 
+  _DirectoryMenu _directory(Project project) => _DirectoryMenu(
+    project.effectiveRoot,
+    project.isRemoteTerminal || project.path.isEmpty
+        ? const []
+        : widget.availableApps,
+    widget.onOpenDirectory,
+  );
+
   /// Um workspace da lista: o card (local ou remoto) + a lista de forks
   /// pendurada abaixo.
   ///
@@ -294,6 +308,7 @@ class _ProjectsRailState extends State<ProjectsRail> {
             imagePath: project.imagePath,
             onReorder: widget.onReorder,
             child: _RemoteSlot(
+              directory: _directory(project),
               workspaceId: id,
               name: project.name,
               colorValue: project.colorValue,
@@ -335,6 +350,7 @@ class _ProjectsRailState extends State<ProjectsRail> {
           imagePath: project.imagePath,
           onReorder: widget.onReorder,
           child: _ProjectItem(
+            directory: _directory(project),
             project: project,
             selected: id == widget.selectedId,
             notifications: widget.notificationCounts[id] ?? 0,
@@ -342,9 +358,6 @@ class _ProjectsRailState extends State<ProjectsRail> {
             git: git,
             rootsSummary: rootsSummary,
             worktreeCount: forks.length,
-            // "Criar worktree" só faz sentido em repo git (single ou multi-root
-            // — na multi a page pede a root alvo antes).
-            canCreateWorktree: git != null || rootsSummary.$1 > 1,
             hasWorktrees: hasWorktrees,
             expanded: expanded,
             onTap: () => _onCardTap(project, () => widget.onSelect(id)),
@@ -379,6 +392,9 @@ class _ProjectsRailState extends State<ProjectsRail> {
     return [
       for (var i = 0; i < forks.length; i++)
         _WorktreeItem(
+          directory: _directory(forks[i]),
+          onPush: () => widget.onPush(forks[i], forks[i].effectiveRoot),
+          onPull: () => widget.onPull(forks[i], forks[i].effectiveRoot),
           key: ValueKey(forks[i].id),
           worktree: forks[i],
           originName: widget.forkOriginName(forks[i].id),
@@ -403,6 +419,9 @@ class _ProjectsRailState extends State<ProjectsRail> {
     return [
       for (var i = 0; i < forks.length; i++)
         _WorktreeItem(
+          directory: _directory(forks[i]),
+          onPush: () => widget.onPush(forks[i], forks[i].effectiveRoot),
+          onPull: () => widget.onPull(forks[i], forks[i].effectiveRoot),
           key: ValueKey(forks[i].id),
           worktree: forks[i],
           originName: null,
@@ -835,10 +854,130 @@ AppMenuItem<String> gitMenuItem(
   );
 }
 
+/// O alvo é o card clicado, mesmo quando outro projeto está selecionado.
+class _DirectoryMenu {
+  const _DirectoryMenu(this.path, this.apps, this.open);
+  final String path;
+  final List<LaunchableApp> apps;
+  final void Function(LaunchableApp, String) open;
+
+  AppMenuItem<String> copyPath(BuildContext context) => AppMenuItem(
+    value: 'copy-path',
+    label: context.t.cockpit.projectsRail.copyPath,
+    enabled: path.isNotEmpty,
+    icon: Icons.folder_copy_outlined,
+  );
+
+  AppMenuItem<String> openMenu(BuildContext context) {
+    final tr = context.t.cockpit;
+    const order = ['finder', 'explorer', 'files', 'vscode', 'zed', 'sublime'];
+    final byId = {for (final app in apps) app.id: app};
+    return AppMenuItem(
+      value: 'open',
+      label: tr.fileTreePanel.open,
+      icon: Icons.open_in_new,
+      children: [
+        for (final id in {...order, ...byId.keys})
+          if (byId[id] case final app?)
+            AppMenuItem(
+              value: 'open:${app.id}',
+              label: app.isFileManager
+                  ? tr.fileTreePanel.fileManager
+                  : app.name,
+              icon: app.isFileManager ? Icons.folder_open_outlined : null,
+              leading: app.isFileManager ? null : _editorIcon(app.id),
+            ),
+      ],
+    );
+  }
+
+  Widget _editorIcon(String id) => Center(
+    child: SizedBox.square(
+      dimension: 15,
+      child: id == 'windsurf'
+          ? SvgPicture.asset('assets/editor_icons/windsurf.svg')
+          : Image.asset(
+              'assets/editor_icons/$id.png',
+              cacheWidth: 64,
+              fit: BoxFit.contain,
+              excludeFromSemantics: true,
+            ),
+    ),
+  );
+
+  Future<bool> handle(String pick) async {
+    if (pick == 'copy-path') {
+      await TextClipboardService.instance.write(
+        path,
+        operation: 'projects_rail',
+      );
+    } else if (pick.startsWith('open:')) {
+      open(apps.firstWhere((app) => 'open:${app.id}' == pick), path);
+    } else {
+      return false;
+    }
+    return true;
+  }
+}
+
+List<AppMenuItem<String>> _workspaceGroups(
+  BuildContext context,
+  List<RailRoot> roots,
+  _DirectoryMenu directory, {
+  required bool remote,
+}) {
+  final tr = context.t.cockpit.projectsRail;
+  final hasGit = roots.any((r) => r.git != null);
+  return [
+    if (hasGit)
+      AppMenuItem(
+        value: 'git',
+        label: 'Git',
+        icon: Icons.account_tree_outlined,
+        children: [
+          gitMenuItem(roots, 'sync', tr.sync, Icons.sync),
+          gitMenuItem(roots, 'pull', tr.pull, Icons.arrow_downward),
+          gitMenuItem(roots, 'push', tr.push, Icons.arrow_upward),
+          if (!remote)
+            gitMenuItem(
+              roots,
+              'switch-branch',
+              tr.switchBranch,
+              Icons.alt_route,
+            ),
+          gitMenuItem(roots, 'worktree', tr.createWorktree, Icons.call_split),
+        ],
+      ),
+    AppMenuItem(
+      value: 'copy',
+      label: context.t.cockpit.fileTreePanel.copy,
+      icon: Icons.content_copy,
+      children: [
+        AppMenuItem(
+          value: 'copy-id',
+          label: tr.copyWorkspaceId,
+          icon: Icons.tag,
+        ),
+        if (hasGit)
+          gitMenuItem(
+            roots,
+            'copy-branch',
+            tr.copyBranch,
+            Icons.account_tree_outlined,
+          ),
+        directory.copyPath(context),
+      ],
+    ),
+    if (directory.apps.isNotEmpty) directory.openMenu(context),
+    const AppMenuItem.divider(),
+  ];
+}
+
 /// Slot de um host remoto: badge com o nome do host + glifo de nuvem/terminal.
 /// Botão-direito (long-press no menu) remove o pin. Terminal-only via SSH.
 class _RemoteSlot extends StatelessWidget {
   const _RemoteSlot({
+    required this.directory,
     required this.workspaceId,
     required this.name,
     required this.colorValue,
@@ -856,6 +995,7 @@ class _RemoteSlot extends StatelessWidget {
     required this.onToggleExpanded,
     required this.onAction,
   });
+  final _DirectoryMenu directory;
 
   /// `true` se o host tem forks pendurados — só então o chevron aparece.
   final bool hasWorktrees;
@@ -907,24 +1047,12 @@ class _RemoteSlot extends StatelessWidget {
   Future<void> _showMenu(BuildContext context, Offset at) async {
     final tr = context.t.cockpit.projectsRail;
     final roots = rootsOf(); // resolvido no clique, não por build
-    final hasGit = roots.any((r) => r.git != null);
     final moveTargets = moveTargetsOf();
     final pick = await showAppMenu<String>(
       context,
       globalPosition: at,
       items: [
-        if (hasGit) ...[
-          gitMenuItem(roots, 'sync', tr.sync, Icons.sync),
-          gitMenuItem(roots, 'pull', tr.pull, Icons.arrow_downward),
-          gitMenuItem(roots, 'push', tr.push, Icons.arrow_upward),
-          gitMenuItem(roots, 'worktree', tr.createWorktree, Icons.call_split),
-          gitMenuItem(roots, 'copy-branch', tr.copyBranch, Icons.content_copy),
-        ],
-        AppMenuItem(
-          value: 'copy-id',
-          label: tr.copyWorkspaceId,
-          icon: Icons.content_copy,
-        ),
+        ..._workspaceGroups(context, roots, directory, remote: true),
         if (moveTargets.isNotEmpty)
           AppMenuItem(
             value: 'realm', // nunca devolvido — só os filhos
@@ -952,7 +1080,7 @@ class _RemoteSlot extends StatelessWidget {
         ),
       ],
     );
-    if (pick == null) return;
+    if (pick == null || await directory.handle(pick)) return;
     // Copiar resolve aqui (dado já em mãos); o resto vai pra página.
     if (pick.startsWith('copy-branch|')) {
       final b = branchOfRoot(roots, pick.substring('copy-branch|'.length));
@@ -1091,6 +1219,7 @@ class _RemoteSlot extends StatelessWidget {
 
 class _ProjectItem extends StatelessWidget {
   const _ProjectItem({
+    required this.directory,
     required this.project,
     required this.selected,
     required this.notifications,
@@ -1098,7 +1227,6 @@ class _ProjectItem extends StatelessWidget {
     required this.git,
     required this.rootsSummary,
     required this.rootsOf,
-    required this.canCreateWorktree,
     required this.worktreeCount,
     required this.hasWorktrees,
     required this.expanded,
@@ -1114,6 +1242,7 @@ class _ProjectItem extends StatelessWidget {
     required this.moveTargetsOf,
     required this.onMoveToRealm,
   });
+  final _DirectoryMenu directory;
 
   final Project project;
   final bool selected;
@@ -1130,7 +1259,6 @@ class _ProjectItem extends StatelessWidget {
   /// git por root, e nada disso é desenhado no card — só abre com o menu de
   /// contexto ou o clique no badge. Antes era resolvido a cada build.
   final List<RailRoot> Function() rootsOf;
-  final bool canCreateWorktree;
 
   final int worktreeCount;
 
@@ -1163,8 +1291,8 @@ class _ProjectItem extends StatelessWidget {
     final colors = context.colors;
     final gitInfo = git;
     final menu = _WorkspaceMenu(
+      directory: directory,
       workspaceId: project.id,
-      canCreateWorktree: canCreateWorktree,
       rootsOf: rootsOf,
       onConfigure: onConfigure,
       onDelete: onDelete,
@@ -1294,6 +1422,7 @@ class _ProjectItem extends StatelessWidget {
 /// (ellipsis corta nomes longos). A linha fica **fora** do realce do item.
 class _WorktreeItem extends StatelessWidget {
   const _WorktreeItem({
+    required this.directory,
     super.key,
     required this.worktree,
     required this.originName,
@@ -1307,7 +1436,10 @@ class _WorktreeItem extends StatelessWidget {
     required this.onMerge,
     required this.onUpdate,
     required this.onFork,
+    required this.onPush,
+    required this.onPull,
   });
+  final _DirectoryMenu directory;
 
   final Project worktree;
 
@@ -1327,6 +1459,8 @@ class _WorktreeItem extends StatelessWidget {
   final VoidCallback onMerge;
   final VoidCallback onUpdate;
   final VoidCallback onFork;
+  final VoidCallback onPush;
+  final VoidCallback onPull;
 
   @override
   Widget build(BuildContext context) {
@@ -1337,6 +1471,9 @@ class _WorktreeItem extends StatelessWidget {
         ? '${worktree.name}  ($originName)'
         : worktree.name;
     final menu = _WorktreeMenu(
+      directory: directory,
+      onPush: onPush,
+      onPull: onPull,
       branch: worktree.name,
       onRemove: onRemove,
       onMerge: onMerge,
@@ -1425,48 +1562,82 @@ class _WorktreeItem extends StatelessWidget {
 /// — é só o descritor do menu, aberto por [show] no ponto do clique.
 class _WorktreeMenu {
   const _WorktreeMenu({
+    required this.directory,
     required this.branch,
     required this.onRemove,
     required this.onMerge,
     required this.onUpdate,
     required this.onFork,
+    required this.onPush,
+    required this.onPull,
   });
+  final _DirectoryMenu directory;
 
   final String branch;
   final VoidCallback onRemove;
   final VoidCallback onMerge;
   final VoidCallback onUpdate;
   final VoidCallback onFork;
+  final VoidCallback onPush;
+  final VoidCallback onPull;
 
   Future<void> show(BuildContext context, Offset at) async {
+    final tr = context.t.cockpit.projectsRail;
     final pick = await showAppMenu<String>(
       context,
       globalPosition: at,
       items: [
         AppMenuItem(
-          value: 'merge',
-          label: context.t.cockpit.projectsRail.mergeToParent,
-          icon: Icons.merge_type,
-        ),
-        // Inverso do Merge to Parent: traz a branch do pai pro worktree
-        // ("Update branch" do GitHub). Conflito fica no worktree.
-        AppMenuItem(
-          value: 'update',
-          label: context.t.cockpit.projectsRail.updateFromParent,
-          icon: Icons.download_outlined,
-        ),
-        // Nova worktree ramificada da branch DESTE fork (não do HEAD do
-        // pai) — vira irmão na lista, herdando o layout deste fork.
-        AppMenuItem(
-          value: 'fork',
-          label: context.t.cockpit.projectsRail.forkWorktree,
-          icon: Icons.call_split,
+          value: 'git',
+          label: 'Git',
+          icon: Icons.account_tree_outlined,
+          children: [
+            AppMenuItem(
+              value: 'merge',
+              label: context.t.cockpit.projectsRail.mergeToParent,
+              icon: Icons.merge_type,
+            ),
+            // Inverso do Merge to Parent: traz a branch do pai pro worktree
+            // ("Update branch" do GitHub). Conflito fica no worktree.
+            AppMenuItem(
+              value: 'update',
+              label: context.t.cockpit.projectsRail.updateFromParent,
+              icon: Icons.download_outlined,
+            ),
+            // Nova worktree ramificada da branch DESTE fork (não do HEAD do
+            // pai) — vira irmão na lista, herdando o layout deste fork.
+            AppMenuItem(
+              value: 'fork',
+              label: context.t.cockpit.projectsRail.forkWorktree,
+              icon: Icons.call_split,
+            ),
+            AppMenuItem(
+              value: 'push',
+              label: tr.push,
+              icon: Icons.arrow_upward,
+            ),
+            AppMenuItem(
+              value: 'pull',
+              label: tr.pull,
+              icon: Icons.arrow_downward,
+            ),
+          ],
         ),
         AppMenuItem(
           value: 'copy',
-          label: context.t.cockpit.projectsRail.copyBranch,
+          label: context.t.cockpit.fileTreePanel.copy,
           icon: Icons.content_copy,
+          children: [
+            AppMenuItem(
+              value: 'copy-branch',
+              label: tr.copyBranch,
+              icon: Icons.account_tree_outlined,
+            ),
+            directory.copyPath(context),
+          ],
         ),
+        if (directory.apps.isNotEmpty) directory.openMenu(context),
+        const AppMenuItem.divider(),
         AppMenuItem(
           value: 'remove',
           label: context.t.cockpit.projectsRail.remove,
@@ -1478,7 +1649,10 @@ class _WorktreeMenu {
     if (pick == 'merge') onMerge();
     if (pick == 'update') onUpdate();
     if (pick == 'fork') onFork();
-    if (pick == 'copy') {
+    if (pick == null || await directory.handle(pick)) return;
+    if (pick == 'push') onPush();
+    if (pick == 'pull') onPull();
+    if (pick == 'copy-branch') {
       await TextClipboardService.instance.write(
         branch,
         operation: 'projects_rail',
@@ -1857,13 +2031,11 @@ class _AheadBehind extends StatelessWidget {
   }
 }
 
-/// Menu de contexto do workspace (botão-direito no card): Criar worktree (só em
-/// repo git) / Configurações / Deletar. Não é widget — é só o descritor do
-/// menu, aberto por [show] no ponto do clique.
+/// Menu de contexto do workspace local, aberto por [show] no ponto do clique.
 class _WorkspaceMenu {
   const _WorkspaceMenu({
+    required this.directory,
     required this.workspaceId,
-    required this.canCreateWorktree,
     required this.rootsOf,
     required this.onConfigure,
     required this.onDelete,
@@ -1875,11 +2047,11 @@ class _WorkspaceMenu {
     required this.moveTargetsOf,
     required this.onMoveToRealm,
   });
+  final _DirectoryMenu directory;
 
   /// Id do workspace (`projectId`) — copiável pra usar na CLI `cockpit`
   /// (`--workspace-id` / filtros de `list-panes`).
   final String workspaceId;
-  final bool canCreateWorktree;
 
   /// Roots git do workspace. 2+ → as ações git viram **submenu** (escolhe a
   /// root ali mesmo); 1 → executam direto nela (comportamento histórico).
@@ -1907,39 +2079,7 @@ class _WorkspaceMenu {
       context,
       globalPosition: at,
       items: [
-        // Ações de sincronização só quando há git (single ou multi-root).
-        if (canCreateWorktree) ...[
-          gitMenuItem(
-            roots,
-            'sync',
-            context.t.cockpit.projectsRail.sync,
-            Icons.sync,
-          ),
-          gitMenuItem(
-            roots,
-            'pull',
-            context.t.cockpit.projectsRail.pull,
-            Icons.arrow_downward,
-          ),
-          gitMenuItem(
-            roots,
-            'push',
-            context.t.cockpit.projectsRail.push,
-            Icons.arrow_upward,
-          ),
-          gitMenuItem(
-            roots,
-            'switch-branch',
-            context.t.cockpit.projectsRail.switchBranch,
-            Icons.alt_route,
-          ),
-          gitMenuItem(
-            roots,
-            'worktree',
-            context.t.cockpit.projectsRail.createWorktree,
-            Icons.call_split,
-          ),
-        ],
+        ..._workspaceGroups(context, roots, directory, remote: false),
         if (moveTargets.isNotEmpty)
           AppMenuItem(
             value: 'realm', // nunca devolvido — só os filhos
@@ -1955,24 +2095,6 @@ class _WorkspaceMenu {
             ],
           ),
         AppMenuItem(
-          value: 'copy-id',
-          label: context.t.cockpit.projectsRail.copyWorkspaceId,
-          icon: Icons.content_copy,
-        ),
-        // Só com git: sem repo não há branch a copiar. Em multirepo vira
-        // submenu por root, igual a pull/push — cada root está numa branch
-        // diferente, então "a branch do workspace" não existe.
-        //
-        // Mesmo rótulo e mesmo ícone do "Copiar branch" que o menu de worktree
-        // já tinha: é a mesma ação, só que na raiz.
-        if (roots.any((r) => r.git != null))
-          gitMenuItem(
-            roots,
-            'copy-branch',
-            context.t.cockpit.projectsRail.copyBranch,
-            Icons.content_copy,
-          ),
-        AppMenuItem(
           value: 'config',
           label: context.t.cockpit.projectsRail.settings,
           icon: Icons.settings_outlined,
@@ -1985,7 +2107,7 @@ class _WorkspaceMenu {
         ),
       ],
     );
-    if (pick == null) return;
+    if (pick == null || await directory.handle(pick)) return;
     final sep = pick.indexOf('|');
     if (sep > 0) {
       final action = pick.substring(0, sep);

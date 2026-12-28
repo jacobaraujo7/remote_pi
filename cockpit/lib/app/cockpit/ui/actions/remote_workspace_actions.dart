@@ -196,7 +196,7 @@ Future<void> handleRemoteWorkspaceAction(
   final root = picked.isNotEmpty ? picked : vm.remoteRootOf(wsId);
   switch (verb) {
     case 'pull':
-      await _runRemoteGitDialog(
+      await runRemoteGitDialog(
         context,
         wsId,
         const ['pull'],
@@ -204,7 +204,7 @@ Future<void> handleRemoteWorkspaceAction(
         root: root,
       );
     case 'push':
-      await _runRemoteGitDialog(
+      await runRemoteGitDialog(
         context,
         wsId,
         const ['push'],
@@ -213,7 +213,7 @@ Future<void> handleRemoteWorkspaceAction(
       );
     case 'sync':
       // pull e, se OK, push — mesma semântica do sync local, num só dialog.
-      await _runRemoteGitDialog(
+      await runRemoteGitDialog(
         context,
         wsId,
         const ['pull'],
@@ -297,7 +297,7 @@ Future<void> _configureRemoteWorkspace(
 /// Roda `git <args>` (e opcionalmente `git <then>` se o 1º passar) no host do
 /// workspace remoto [wsId], mostrando o dialog de processo. Como o `git.run`
 /// remoto não é streaming, emite a saída de cada passo de uma vez.
-Future<void> _runRemoteGitDialog(
+Future<void> runRemoteGitDialog(
   BuildContext context,
   String wsId,
   List<String> args, {
@@ -330,5 +330,5 @@ Future<void> _runRemoteGitDialog(
     output: controller.stream,
     success: success,
   );
-  await vm.refreshActiveRemoteGit();
+  await vm.remote.refreshWorkspace(wsId);
 }

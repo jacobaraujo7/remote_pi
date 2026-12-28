@@ -1,3 +1,6 @@
+import 'package:cockpit/app/core/ui/overlay/app_popover_handler.dart';
+import 'package:cockpit/app/cockpit/domain/entities/launchable_app.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:cockpit/app/core/ui/keep_awake_controller.dart';
 import 'package:cockpit_keepawake/cockpit_keepawake.dart';
 import 'package:cockpit/app/cockpit/domain/contracts/dismissed_update_store.dart';
@@ -16,6 +19,7 @@ import 'package:cockpit/i18n/strings.g.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 /// O rodapé da rail tem um [UpdateCard] que faz `context.watch<UpdateViewModel>()`.
@@ -102,6 +106,8 @@ class _Root extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ShadcnApp.router(
     theme: buildTheme(brightness: Brightness.dark),
+    popoverHandler: const AppPopoverOverlayHandler(),
+    menuHandler: const AppPopoverOverlayHandler(),
     routerConfig: ModularApp.routerConfigOf(context),
   );
 }
@@ -109,6 +115,14 @@ class _Root extends StatelessWidget {
 /// Monta a rail com defaults no-op; cada teste sobrescreve só o que observa.
 Widget _rail({
   String? selectedId,
+  Project? root,
+  List<LaunchableApp> apps = const [
+    LaunchableApp(id: 'zed', name: 'Zed'),
+    LaunchableApp(id: 'files', name: 'Files'),
+  ],
+  void Function(LaunchableApp, String)? onOpenDirectory,
+  void Function(Project, String)? onPush,
+  List<RailRoot>? roots,
   List<Project> worktrees = const [],
   bool expanded = true,
   void Function(String rootId, bool expanded)? onWorktreesExpanded,
@@ -121,8 +135,10 @@ Widget _rail({
       '/',
       child: (context, state) => Scaffold(
         child: ProjectsRail(
-          projects: [_root],
-          worktreesOf: (id) => id == _root.id ? worktrees : const [],
+          availableApps: apps,
+          onOpenDirectory: onOpenDirectory ?? (_, _) {},
+          projects: [root ?? _root],
+          worktreesOf: (id) => id == (root ?? _root).id ? worktrees : const [],
           worktreesExpanded: (_) => expanded,
           onWorktreesExpanded: onWorktreesExpanded ?? (_, _) {},
           selectedId: selectedId,
@@ -130,9 +146,15 @@ Widget _rail({
           terminalCountOf: (_) => ValueNotifier(0),
           gitInfo: (_) => const GitInfo(branch: 'main'),
           rootsSummary: (_) => (1, 0),
-          rootsOf: (_) => [
-            (path: '/repo', name: 'repo', git: const GitInfo(branch: 'main')),
-          ],
+          rootsOf: (_) =>
+              roots ??
+              [
+                (
+                  path: '/repo',
+                  name: 'repo',
+                  git: const GitInfo(branch: 'main'),
+                ),
+              ],
           forkOriginName: (_) => null,
           onSelect: onSelect ?? (_) {},
           onAdd: () async => true,
@@ -145,7 +167,7 @@ Widget _rail({
           onForkWorktree: (_) {},
           onSync: (_, _) {},
           onPull: (_, _) {},
-          onPush: (_, _) {},
+          onPush: onPush ?? (_, _) {},
           onSwitchBranch: (_, _) {},
           onOpenSettings: () {},
           onReorder: (_, _, _) {},
@@ -191,10 +213,191 @@ Future<void> _secondaryTap(WidgetTester tester, Finder finder) async {
     buttons: kSecondaryButton,
   );
   await gesture.up();
+  await gesture.removePointer();
+  await tester.pumpAndSettle();
+}
+
+Future<void> _hover(WidgetTester tester, String label) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+
+  await mouse.moveTo(tester.getCenter(find.text(label)));
+  await mouse.removePointer();
   await tester.pumpAndSettle();
 }
 
 void main() {
+  testWidgets('Open displays editor names and logos without extra dividers', (
+    tester,
+  ) async {
+    LocaleSettings.setLocale(AppLocale.en);
+    const editors = [
+      LaunchableApp(id: 'vscode', name: 'Visual Studio Code'),
+      LaunchableApp(id: 'zed', name: 'Zed'),
+      LaunchableApp(id: 'sublime', name: 'Sublime Text'),
+      LaunchableApp(id: 'cursor', name: 'Cursor'),
+      LaunchableApp(id: 'windsurf', name: 'Windsurf'),
+      LaunchableApp(id: 'antigravity', name: 'Antigravity'),
+    ];
+    await tester.pumpWidget(
+      _rail(
+        apps: const [
+          ...editors,
+          LaunchableApp(id: 'files', name: 'Files'),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _secondaryTap(tester, find.text('Remote Pi'));
+    final dividers = find.byType(MenuDivider).evaluate().length;
+    await _hover(tester, 'Open');
+    expect(find.byType(MenuDivider), findsNWidgets(dividers));
+    var lastY = tester.getCenter(find.text('File Manager')).dy;
+    for (final app in editors) {
+      final label = find.text(app.name);
+      final row = find.ancestor(of: label, matching: find.byType(MenuButton));
+      final icon = find.descendant(
+        of: row,
+        matching: find.byType(app.id == 'windsurf' ? SvgPicture : Image),
+      );
+      expect(tester.getSize(icon), const Size.square(15));
+      final center = tester.getCenter(label);
+      expect(center.dy, greaterThan(lastY));
+      expect(tester.getCenter(icon).dy, closeTo(center.dy, 1));
+      lastY = center.dy;
+    }
+    await _hover(tester, 'Copy');
+    expect(find.text('Workspace ID'), findsOneWidget);
+    expect(find.text('Branch Name'), findsOneWidget);
+    expect(find.text('Path'), findsOneWidget);
+  });
+
+  testWidgets('Push usa o caminho da worktree inativa', (tester) async {
+    (String, String)? target;
+    await tester.pumpWidget(
+      _rail(
+        selectedId: _root.id,
+        worktrees: [_fork],
+        onPush: (project, path) => target = (project.id, path),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _secondaryTap(tester, find.text(_fork.name));
+    await _hover(tester, 'Git');
+    await tester.tap(find.text('Push'));
+    await tester.pumpAndSettle();
+    expect(target, (_fork.id, _fork.path));
+  });
+
+  testWidgets('host remoto não oferece editores locais', (tester) async {
+    final host = Project.remoteHost(
+      pinId: 'pin',
+      hostId: 'host',
+      name: 'Remote Host',
+      remotePath: '/srv/repo',
+      colorValue: 0xff123456,
+    );
+    await tester.pumpWidget(_rail(root: host));
+    await tester.pumpAndSettle();
+    final tr = tester.element(find.text(host.name)).t.cockpit;
+    await _secondaryTap(tester, find.text(host.name));
+    expect(find.text(tr.fileTreePanel.open), findsNothing);
+    await _hover(tester, tr.fileTreePanel.copy);
+    expect(find.text(tr.projectsRail.copyPath), findsOneWidget);
+  });
+
+  testWidgets('Git > Push escolhe a root sem trocar de workspace', (
+    tester,
+  ) async {
+    String? path;
+    await tester.pumpWidget(
+      _rail(
+        roots: [
+          (path: '/repo/a', name: 'a', git: const GitInfo(branch: 'main')),
+          (path: '/repo/b', name: 'b', git: const GitInfo(branch: 'dev')),
+        ],
+        onPush: (_, root) => path = root,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _secondaryTap(tester, find.text('Remote Pi'));
+    await _hover(tester, 'Git');
+    await _hover(tester, 'Push');
+    await tester.tap(find.textContaining('⎇ dev'));
+    await tester.pumpAndSettle();
+    expect(path, '/repo/b');
+    expect(find.text('Git'), findsNothing);
+    expect(find.text('Push'), findsNothing);
+  });
+
+  for (final project in [_root, _fork]) {
+    testWidgets('Open usa o alvo inativo ${project.id}', (tester) async {
+      String? opened;
+      await tester.pumpWidget(
+        _rail(
+          selectedId: 'other',
+          worktrees: [_fork],
+          onOpenDirectory: (app, path) => opened = '${app.id}:$path',
+        ),
+      );
+      await tester.pumpAndSettle();
+      final tr = tester.element(find.text(project.name)).t.cockpit;
+      await _secondaryTap(tester, find.text(project.name));
+      await _hover(tester, tr.fileTreePanel.open);
+      expect(find.textContaining('Sublime Text'), findsNothing);
+      await tester.tap(find.text('Zed'));
+      await tester.pumpAndSettle();
+      expect(opened, 'zed:${project.path}');
+    });
+
+    testWidgets('Copy Path de ${project.id}', (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = call.arguments['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tester.pumpWidget(_rail(worktrees: [_fork]));
+      await tester.pumpAndSettle();
+      final tr = tester.element(find.text(project.name)).t.cockpit;
+      await _secondaryTap(tester, find.text(project.name));
+      await _hover(tester, tr.fileTreePanel.copy);
+      expect(find.text(tr.projectsRail.copyBranch), findsOneWidget);
+      await tester.tap(find.text(tr.projectsRail.copyPath));
+      await tester.pumpAndSettle();
+      expect(copied, project.path);
+    });
+  }
+
+  testWidgets('sem git omite Git e branch, Escape fecha a cadeia', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _rail(roots: [(name: 'repo', path: '/repo', git: null)]),
+    );
+    await tester.pumpAndSettle();
+    final tr = tester.element(find.text('Remote Pi')).t.cockpit;
+    await _secondaryTap(tester, find.text('Remote Pi'));
+    expect(find.text('Git'), findsNothing);
+    await _hover(tester, tr.fileTreePanel.copy);
+    expect(find.text(tr.projectsRail.copyBranch), findsNothing);
+    expect(find.text(tr.projectsRail.copyPath), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text(tr.projectsRail.copyPath), findsNothing);
+    expect(find.text(tr.projectsRail.settings), findsNothing);
+  });
+
   testWidgets('card e worktree não têm mais o botão ⋮', (tester) async {
     await tester.pumpWidget(_rail(worktrees: [_fork]));
     await tester.pumpAndSettle();
@@ -259,6 +462,8 @@ void main() {
     expect(find.text(tr.settings), findsNothing);
     await _secondaryTap(tester, find.text('Remote Pi'));
     expect(find.text(tr.settings), findsOneWidget);
+    expect(find.text(tr.createWorktree), findsNothing);
+    await _hover(tester, 'Git');
     expect(find.text(tr.createWorktree), findsOneWidget);
   });
 
@@ -271,6 +476,8 @@ void main() {
     ).translations.cockpit.projectsRail;
 
     await _secondaryTap(tester, find.text('feat/x'));
+    expect(find.text(tr.mergeToParent), findsNothing);
+    await _hover(tester, 'Git');
     expect(find.text(tr.mergeToParent), findsOneWidget);
     expect(find.text(tr.remove), findsOneWidget);
   });

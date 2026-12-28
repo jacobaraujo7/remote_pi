@@ -17,14 +17,93 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 void main() {
+  testWidgets('folder Open keeps copy outside and agents below the separator', (
+    tester,
+  ) async {
+    LocaleSettings.setLocale(AppLocale.en);
+    const name = 'folder';
+    const path = '/workspace/folder';
+    (String, String?)? opened;
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: ShadcnApp(
+          theme: buildTheme(brightness: Brightness.dark),
+          popoverHandler: const AppPopoverOverlayHandler(),
+          menuHandler: const AppPopoverOverlayHandler(),
+          home: Scaffold(
+            child: FileTreePanel(
+              rootPath: '/workspace',
+              revision: 1,
+              listChildren: (_) async => [
+                FileNode(name: name, path: path, isDirectory: true),
+              ],
+              gitStatusOf: (_) => null,
+              onOpenFile: (_) {},
+
+              onOpenDiff: (_) {},
+              isGitRepo: false,
+              changedPaths: const [],
+              onOpenWith: (_) {},
+              onCreateInFolder: (dir, {command}) => opened = (dir, command),
+              agentLaunchers: const [
+                TreeAgentLauncher(
+                  label: 'Claude',
+                  command: 'claude',
+                  assetPath: 'assets/harness_icons/claudecode.svg',
+                  monochrome: false,
+                ),
+              ],
+              onCreate: (_, _, _) async => const Success(null),
+              onRename: (_, _) async => const Success(null),
+              onDelete: (_) async => const Success(null),
+              onMove: (_, _) async => const Success(null),
+              onCopy: (_) {},
+              onCut: (_) {},
+              onPaste: (_) async => const Success(null),
+              canPaste: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(name), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Copy'), findsOneWidget);
+    expect(find.text('Terminal'), findsNothing);
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final agent = find.text('Claude');
+    expect(find.text('Open in Claude'), findsNothing);
+    expect(find.text('Copy absolute path'), findsOneWidget);
+    expect(find.text('Copy relative path'), findsOneWidget);
+    expect(find.byType(MenuDivider), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Terminal')).dy,
+      lessThan(tester.getTopLeft(find.text('File Manager')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('File Manager')).dy,
+      lessThan(tester.getTopLeft(find.byType(MenuDivider)).dy),
+    );
+    expect(
+      tester.getTopLeft(find.byType(MenuDivider)).dy,
+      lessThan(tester.getTopLeft(agent).dy),
+    );
+    await tester.tap(agent);
+    await tester.pumpAndSettle();
+    expect(opened, (path, 'claude'));
+  });
   for (final (extension, action) in [
-    ('orc', 'Open as JSON'),
-    ('ORC', 'Open as JSON'),
-    ('orchestration', 'Open as JSON'),
-    ('board', 'Open as markdown'),
-    ('BOARD', 'Open as markdown'),
+    ('orc', 'JSON'),
+    ('ORC', 'JSON'),
+    ('orchestration', 'JSON'),
+    ('board', 'Markdown'),
+    ('BOARD', 'Markdown'),
   ]) {
-    testWidgets('opens .$extension with the source action from the file menu', (tester) async {
+    testWidgets('opens .$extension with the source action from the file menu', (
+      tester,
+    ) async {
       LocaleSettings.setLocale(AppLocale.en);
       final name = 'agents.$extension';
       final path = '/workspace/$name';
@@ -67,6 +146,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(name), buttons: kSecondaryMouseButton);
       await tester.pumpAndSettle();
+      expect(find.text(action), findsNothing);
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open'), findsOneWidget);
+      expect(find.text('Cockpit'), findsOneWidget);
+      expect(find.text('Default App'), findsOneWidget);
       expect(find.text(action), findsOneWidget);
       await tester.tap(find.text(action));
       await tester.pumpAndSettle();

@@ -21,7 +21,6 @@ import 'package:cockpit/app/cockpit/domain/entities/notebook_document.dart';
 import 'package:cockpit/app/cockpit/domain/entities/git_info.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/commit_message_dialog.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/confirm_dialog.dart';
-import 'package:cockpit/app/cockpit/ui/widgets/file_manager_label.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/git_history_panel.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/panel_resize_handle.dart';
 import 'package:cockpit/app/core/domain/entities/app_settings.dart';
@@ -2730,38 +2729,87 @@ void _showNodeMenu(BuildContext context, Offset globalPosition, _Row widget) {
     minWidth: 220,
     globalPosition: globalPosition,
     items: [
+      AppMenuItem(
+        value: 'open-group',
+        label: tr.open,
+        icon: Icons.open_in_new,
+        children: [
+          if (isFile) ...[
+            AppMenuItem(
+              value: 'open',
+              label: 'Cockpit',
+              icon: Icons.open_in_new,
+            ),
+            AppMenuItem(
+              value: 'openwith',
+              label: tr.openWith,
+              icon: Icons.launch_outlined,
+            ),
+            // Janela de documento própria (a aba, se houver, fica onde está).
+            if (widget.onOpenInWindow != null)
+              AppMenuItem(
+                value: 'open-window',
+                label: tr.openInNewWindow,
+                icon: Icons.open_in_browser,
+              ),
+            // Open the source without replacing a specialized app or its terminals.
+            if (widget.onOpenAsSource != null)
+              AppMenuItem(
+                value: 'as-source',
+                label: OrchestrationDocument.isFilePath(widget.path)
+                    ? 'JSON'
+                    : widget.name.toLowerCase().endsWith('.panel')
+                    ? 'HTML'
+                    : 'Markdown',
+                icon: Icons.notes_outlined,
+              ),
+            // Só arquivos `.ckp`: aplica o layout de orquestração de panes.
+            if (widget.onOpenLayout != null)
+              AppMenuItem(
+                value: 'layout',
+                label: tr.openLayout,
+                icon: Icons.grid_view_outlined,
+              ),
+          ] else ...[
+            AppMenuItem(
+              value: 'terminal',
+              label: tr.createTerminal,
+              icon: Icons.terminal_outlined,
+            ),
+            AppMenuItem(
+              value: 'reveal',
+              label: tr.fileManager,
+              icon: Icons.folder_open_outlined,
+            ),
+            // Pasta `.notebook` é um documento (caderno): também abre solta.
+            if (widget.onOpenInWindow != null &&
+                widget.name.toLowerCase().endsWith('.notebook'))
+              AppMenuItem(
+                value: 'open-window',
+                label: tr.openInNewWindow,
+                icon: Icons.open_in_browser,
+              ),
+            if (widget.agentLaunchers.isNotEmpty) const AppMenuItem.divider(),
+            // Cada agente abre seu CLI no diretório escolhido.
+            for (final a in widget.agentLaunchers)
+              AppMenuItem(
+                value: 'agent:${a.command}',
+                label: a.label,
+                leading: Center(
+                  child: SvgPicture.asset(
+                    a.assetPath,
+                    width: 15,
+                    height: 15,
+                    colorFilter: a.monochrome
+                        ? ColorFilter.mode(context.colors.text, BlendMode.srcIn)
+                        : null,
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
       if (isFile) ...[
-        AppMenuItem(value: 'open', label: tr.open, icon: Icons.open_in_new),
-        AppMenuItem(
-          value: 'openwith',
-          label: tr.openWith,
-          icon: Icons.launch_outlined,
-        ),
-        // Janela de documento própria (a aba, se houver, fica onde está).
-        if (widget.onOpenInWindow != null)
-          AppMenuItem(
-            value: 'open-window',
-            label: tr.openInNewWindow,
-            icon: Icons.open_in_browser,
-          ),
-        // Open the source without replacing a specialized app or its terminals.
-        if (widget.onOpenAsSource != null)
-          AppMenuItem(
-            value: 'as-source',
-            label: OrchestrationDocument.isFilePath(widget.path)
-                ? context.t.cockpit.paneView.openAsJson
-                : widget.name.toLowerCase().endsWith('.panel')
-                ? tr.openAsHtml
-                : tr.openAsMarkdown,
-            icon: Icons.notes_outlined,
-          ),
-        // Só arquivos `.ckp`: aplica o layout de orquestração de panes.
-        if (widget.onOpenLayout != null)
-          AppMenuItem(
-            value: 'layout',
-            label: tr.openLayout,
-            icon: Icons.grid_view_outlined,
-          ),
         // Sempre visível; desabilitado quando o arquivo não tem mudança git.
         AppMenuItem(
           value: 'diff',
@@ -2771,14 +2819,6 @@ void _showNodeMenu(BuildContext context, Offset globalPosition, _Row widget) {
         ),
       ],
       if (isFolder) ...[
-        // Pasta `.notebook` é um documento (caderno): também abre solta.
-        if (widget.onOpenInWindow != null &&
-            widget.name.toLowerCase().endsWith('.notebook'))
-          AppMenuItem(
-            value: 'open-window',
-            label: tr.openInNewWindow,
-            icon: Icons.open_in_browser,
-          ),
         AppMenuItem(
           value: 'newfile',
           label: tr.newFile,
@@ -2789,33 +2829,7 @@ void _showNodeMenu(BuildContext context, Offset globalPosition, _Row widget) {
           label: tr.newFolder,
           icon: Icons.create_new_folder_outlined,
         ),
-        AppMenuItem(
-          value: 'terminal',
-          label: tr.createTerminal,
-          icon: Icons.terminal_outlined,
-        ),
-        // Um "Open in X" por agente instalado: terminal na pasta já rodando
-        // o CLI do agente.
-        for (final a in widget.agentLaunchers)
-          AppMenuItem(
-            value: 'agent:${a.command}',
-            label: tr.openInAgent(harness: a.label),
-            leading: SvgPicture.asset(
-              a.assetPath,
-              width: 15,
-              height: 15,
-              colorFilter: a.monochrome
-                  ? ColorFilter.mode(context.colors.text, BlendMode.srcIn)
-                  : null,
-            ),
-          ),
       ],
-      if (isFolder)
-        AppMenuItem(
-          value: 'reveal',
-          label: fileManagerLabel(context),
-          icon: Icons.folder_open_outlined,
-        ),
       // Sem callback (raiz do workspace via área vazia) o item não aparece:
       // renomear/apagar/recortar a raiz não faz sentido.
       if (widget.onStartRename != null)
