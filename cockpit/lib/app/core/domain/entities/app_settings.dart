@@ -245,14 +245,9 @@ class AppSettings {
   /// Harness global usado pelas automações. Ausente = automações desabilitadas.
   final HarnessKind? automationHarnessId;
 
-  /// Modelo opcional do harness. Ausente = usar o default do próprio CLI.
+  /// Sem escolha explícita, a automação resolve o padrão pelo catálogo atual.
   final String? automationModelId;
 
-  /// Modelo efetivo. String vazia (ou ausência) é o sentinel de “deixar o
-  /// harness decidir”: quem tem roteamento automático usa `auto`, quem não tem
-  /// usa o modelo que o próprio CLI já traz configurado. Resolvido na hora de
-  /// gerar, contra o catálogo descoberto — não dá para congelar aqui, o
-  /// catálogo muda com o plano do usuário.
   String? get selectedAutomationModelId {
     final stored = automationModelId;
     return stored == null || stored.isEmpty ? null : stored;

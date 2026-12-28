@@ -4,6 +4,64 @@ import 'package:cockpit/app/core/domain/services/commit_message_prompt.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('limits history and keeps the middle file of oversized diffs', () {
+    final patch =
+        'diff --git a/a b/a\n+${"a" * 15000}\n'
+        'diff --git a/b b/b\n+important change\n'
+        'diff --git a/c b/c\n+${"c" * 15000}\n';
+    final prompt = CommitMessagePrompt.build(patch, [
+      'one',
+      'two',
+      'three',
+      'four',
+    ]);
+    expect(prompt, contains('important change'));
+    expect(prompt, contains('omitted'));
+    expect(prompt, isNot(contains('four')));
+    expect(
+      prompt.split('Patch:\n').last.length,
+      lessThanOrEqualTo(CommitMessagePrompt.maxDiffChars),
+    );
+  });
+
+  test('redacts before sampling and drops redundant headers', () {
+    final prompt = CommitMessagePrompt.build(
+      'diff --git a/.env b/.env\n+private\n'
+      'diff --git a/c b/c\nindex 123..456\n--- a/c\n+++ b/c\n+"token": "private"\n+public',
+      ['password=private', 'a' * 101],
+    );
+    expect(prompt, contains('+public'));
+    for (final hidden in ['private', 'index ', '+++ b/', 'Style only']) {
+      expect(prompt, isNot(contains(hidden)));
+    }
+  });
+
+  test('redacts key material through the next file boundary', () {
+    final prompt = CommitMessagePrompt.build(
+      'diff --git a/config b/config\n+-----BEGIN RSA PRIVATE KEY-----\n+hidden\n'
+      'diff --git a/next b/next\n+visible',
+      [],
+    );
+    expect(prompt, isNot(contains('hidden')));
+    expect(prompt, contains('+visible'));
+  });
+
+  test('rejects failures, commentary and tool results as drafts', () {
+    for (final entry in {
+      HarnessKind.gitHubCopilot:
+          '{"type":"assistant.message","data":{"content":"partial"}}\n{"type":"result","exitCode":1}',
+      HarnessKind.pi:
+          '{"type":"message_end","message":{"role":"toolResult","content":"oops"}}',
+      HarnessKind.cursor: '{"is_error":true,"result":"oops"}',
+      HarnessKind.codex:
+          '{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"oops"}}',
+      HarnessKind.openCode:
+          '{"type":"text","part":{"text":"oops"}}\n{"type":"error"}',
+    }.entries) {
+      expect(CliAutomationGateway.parseOutput(entry.key, entry.value), isEmpty);
+    }
+  });
+
   test(
     'builds read-only ephemeral Codex command and sends prompt over stdin',
     () {
@@ -12,11 +70,7 @@ void main() {
         modelId: 'gpt-5.4-mini',
       );
 
-      final command = CliAutomationGateway.buildCommand(
-        selection,
-        'prompt',
-        codexSystemPromptPath: '/tmp/cockpit-system.md',
-      );
+      final command = CliAutomationGateway.buildCommand(selection, 'prompt');
 
       expect(
         command.args,
@@ -25,9 +79,16 @@ void main() {
       expect(command.args, containsAll(['--model', 'gpt-5.4-mini']));
       expect(
         command.args,
-        contains('model_instructions_file="/tmp/cockpit-system.md"'),
+        containsAll([
+          '--effort',
+          'low',
+          '--no-subagents',
+          '--no-read-memories',
+          '--web-search',
+          'disabled',
+        ]),
       );
-      expect(command.stdin, 'prompt');
+      expect(command.stdin, CommitMessagePrompt.withSystemPrompt('prompt'));
     },
   );
 
@@ -46,7 +107,9 @@ void main() {
       expect(flag, isNonNegative);
       expect(command.args[flag + 1], CommitMessagePrompt.systemPrompt);
     }
-    expect(pi.args.last, 'repository context');
+    expect(pi.stdin, 'repository context');
+    expect(pi.args, containsAll(['--thinking', 'off', '--no-mcp']));
+    expect(claude.args, contains('--strict-mcp-config'));
     expect(claude.stdin, 'repository context');
   });
 
@@ -108,7 +171,10 @@ void main() {
     );
 
     expect(command.stdin, contains('diff with "quotes" and spaces'));
-    expect(command.args, containsAll(['run', '--format', 'json']));
+    expect(
+      command.args,
+      containsAll(['run', '--format', 'json', '--archived', '--title']),
+    );
     expect(command.args, containsAll(['--agent', 'plan']));
     expect(command.args, containsAll(['--model', 'opencode/big-pickle']));
     expect(command.args.last, isNot(contains('diff with')));
@@ -128,7 +194,12 @@ void main() {
     final model = command.args.indexOf('--model');
     expect(model, isNonNegative);
     expect(command.args[model + 1], kAutomationAutoModelId);
-    expect(command.args, contains('--available-tools'));
+    expect(
+      command.args,
+      containsAll(['--available-tools', '--sync-session=off']),
+    );
+    expect(command.args, isNot(contains('--allow-all-tools')));
+    expect(command.stdin, CommitMessagePrompt.withSystemPrompt('prompt'));
     expect(
       command.args,
       containsAll(['--no-custom-instructions', '--disable-builtin-mcps']),
@@ -203,7 +274,7 @@ void main() {
     expect(
       CliAutomationGateway.parseOutput(
         HarnessKind.pi,
-        '{"type":"message_end","message":{"content":[{"type":"text","text":"fix: pi output"}]}}',
+        '{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"fix: pi output"}]}}',
       ),
       'fix: pi output',
     );
@@ -318,10 +389,10 @@ void main() {
 
     expect(prompt, isNot(contains('secret-value')));
     expect(prompt, contains('[sensitive line redacted by Cockpit]'));
-    expect(prompt, isNot(contains('intent and meaningful outcome')));
+    expect(prompt, isNot(contains('only changes evidenced')));
     expect(
       CommitMessagePrompt.systemPrompt,
-      contains('intent and meaningful outcome'),
+      contains('only changes evidenced'),
     );
     expect(CommitMessagePrompt.systemPrompt, contains('1–3 lines'));
     expect(CommitMessagePrompt.validate('fix: safe subject'), isNull);

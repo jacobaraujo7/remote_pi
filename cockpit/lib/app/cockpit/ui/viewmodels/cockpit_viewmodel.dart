@@ -5631,6 +5631,18 @@ class CockpitViewModel extends ChangeNotifier
   FileOperationError _gitFailure(String stderr) =>
       FileOperationError(FileOperationErrorKind.osFailure, detail: stderr);
 
+  static const _commitDiff = [
+    '-c',
+    'core.safecrlf=false',
+    'diff',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--no-color',
+    '--unified=1',
+    '--src-prefix=a/',
+    '--dst-prefix=b/',
+  ];
+
   /// Gera uma mensagem para o commit isolado de [absPath]. O contexto enviado
   /// ao harness contém só o diff desse arquivo (mais os últimos subjects), não
   /// o restante do working tree.
@@ -5647,44 +5659,8 @@ class CockpitViewModel extends ChangeNotifier
       );
     }
     final rel = relativeUnder(absPath, root);
-    String diff;
-    if (gitStatusForPath(absPath) == GitFileStatus.untracked) {
-      try {
-        final content = await File(absPath).readAsString();
-        diff =
-            'diff --git a/$rel b/$rel\n'
-            'new file mode 100644\n'
-            '--- /dev/null\n'
-            '+++ b/$rel\n'
-            '${content.split('\n').map((line) => '+$line').join('\n')}';
-      } on FileSystemException catch (error) {
-        return Failure(
-          AutomationError(
-            AutomationErrorKind.fileUnreadable,
-            detail: error.message,
-            cause: error,
-          ),
-        );
-      } on FormatException {
-        return const Failure(AutomationError(AutomationErrorKind.binaryFile));
-      }
-    } else {
-      final captured = await git.output(root, ['diff', 'HEAD', '--', rel]);
-      if (captured.$1 != 0) {
-        return Failure(
-          AutomationError(
-            AutomationErrorKind.diffUnavailable,
-            detail: captured.$2,
-          ),
-        );
-      }
-      diff = captured.$2;
-    }
-    if (diff.trim().isEmpty) {
-      return const Failure(AutomationError(AutomationErrorKind.noFileChanges));
-    }
-
-    return _generateCommitMessage(root, diff);
+    final untracked = gitStatusForPath(absPath) == GitFileStatus.untracked;
+    return _generateCommitMessage(root, file: rel, untracked: untracked);
   }
 
   /// Gera uma mensagem para o composer principal do Source Control usando
@@ -5708,44 +5684,64 @@ class CockpitViewModel extends ChangeNotifier
         AutomationError(AutomationErrorKind.multipleRepositories),
       );
     }
-    final root = roots.single;
-    final captured = await git.output(root, const ['diff', '--cached']);
-    if (captured.$1 != 0 || captured.$2.trim().isEmpty) {
-      return Failure(
-        AutomationError(
-          AutomationErrorKind.diffUnavailable,
-          detail: captured.$2,
-        ),
-      );
-    }
-    return _generateCommitMessage(root, captured.$2);
+    return _generateCommitMessage(roots.single);
   }
 
   Future<Result<GeneratedCommitMessage, AutomationError>>
-  _generateCommitMessage(String root, String diff) async {
+  _generateCommitMessage(
+    String root, {
+    String? file,
+    bool untracked = false,
+  }) async {
     final selection = _automationSelection;
     if (selection == null) {
       return const Failure(AutomationError(AutomationErrorKind.notConfigured));
     }
-    final history = await git.output(root, const [
-      'log',
-      '-8',
-      '--pretty=format:%s',
-    ]);
+    final (captured, history) = await (
+      git.output(root, [
+        ..._commitDiff,
+        if (file == null)
+          '--cached'
+        else if (untracked) ...[
+          '--no-index',
+          '--',
+          '/dev/null',
+          file,
+        ] else ...[
+          'HEAD',
+          '--',
+          ':(literal)$file',
+        ],
+      ]),
+      git.output(root, const [
+        'log',
+        '-${CommitMessagePrompt.historyCount}',
+        '--no-show-signature',
+        '--pretty=format:%s',
+      ]),
+    ).wait;
+    // --no-index exits with 1 for differences. The Git runner also captures
+    // stderr, so never forward diagnostics as if they were patch content.
+    final diff = captured.$2;
+    if (captured.$1 != (untracked ? 1 : 0) ||
+        (diff.isNotEmpty && !diff.startsWith('diff --git '))) {
+      return Failure(
+        AutomationError(AutomationErrorKind.diffUnavailable, detail: diff),
+      );
+    }
+    if (diff.trim().isEmpty) {
+      return const Failure(AutomationError(AutomationErrorKind.noFileChanges));
+    }
     final subjects = history.$1 == 0
-        ? history.$2
-              .split('\n')
-              .where((line) => line.trim().isNotEmpty)
-              .toList()
+        ? history.$2.split('\n')
         : const <String>[];
-    final generated = await _automation.generate(
+    return _automation.generate(
       selection: selection,
       request: AutomationRequest(
         repositoryPath: root,
         prompt: CommitMessagePrompt.build(diff, subjects),
       ),
     );
-    return generated;
   }
 
   Future<void> cancelCommitMessageGeneration() =>

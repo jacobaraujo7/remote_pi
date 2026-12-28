@@ -4,8 +4,7 @@ import 'package:cockpit/app/core/domain/entities/harness.dart';
 // dois imports em cada arquivo.
 export 'package:cockpit/app/core/domain/entities/harness.dart';
 
-/// Id do modelo de roteamento automático. Quando o harness oferece esse modo,
-/// ele é o padrão: é o único id que nunca quebra por diferença de plano.
+/// Roteamento automático quando não há recomendação ou o plano exige.
 const String kAutomationAutoModelId = 'auto';
 
 extension AutomationHarnessSupport on HarnessKind {
@@ -52,6 +51,7 @@ class AutomationHarness {
   const AutomationHarness({
     required this.id,
     required this.executablePath,
+    this.recommendedModelId,
     this.models = const <AutomationModel>[],
   });
 
@@ -63,10 +63,11 @@ class AutomationHarness {
 
   String get label => id.label;
 
-  /// Modelo usado quando o usuário não escolheu nenhum: `auto` quando o harness
-  /// oferece roteamento automático, senão `null` (= default do próprio CLI).
+  final String? recommendedModelId;
+
   String? get defaultModelId =>
       id.pinnedModelId ??
+      recommendedModelId ??
       (models.any((model) => model.id == kAutomationAutoModelId)
           ? kAutomationAutoModelId
           : null);
