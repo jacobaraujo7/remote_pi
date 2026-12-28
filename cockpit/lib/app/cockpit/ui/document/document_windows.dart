@@ -7,9 +7,8 @@ import 'package:window_manager/window_manager.dart';
 
 /// Abre arquivos em **janelas de documento** próprias (plano 2.0): uma
 /// janela leve, sem rail nem panes, que renderiza o viewer certo pro caminho
-/// (markdown, `.kanban`, `.notebook`, código…). É o que substitui o "destacar
-/// aba": a aba fica onde está, abre uma cópia solta — sem confundir com o
-/// drag de abas entre panes.
+/// (markdown, `.kanban`, `.notebook`, código…). Este fluxo abre o arquivo
+/// pelo caminho. Abas desacopladas usam PaneWindowHost e a sessão original.
 ///
 /// Cada janela tem um engine Flutter próprio. No Windows, cada documento
 /// abre em outro processo para sobreviver ao fechamento do Cockpit de origem.
@@ -24,7 +23,9 @@ class DocumentWindows {
   static const _documentProcess = 'standalone-document';
 
   static bool isStandaloneDocument(List<String> args) =>
-      args.length == 3 && args[0] == 'multi_window' && args[1] == _documentProcess;
+      args.length == 3 &&
+      args[0] == 'multi_window' &&
+      args[1] == _documentProcess;
 
   /// Argumento que o engine da janela recebe (`main(args)` →
   /// `['multi_window', <id>, <este JSON>]`).

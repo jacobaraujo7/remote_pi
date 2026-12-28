@@ -5,6 +5,17 @@ import desktop_multi_window
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
+    // Flutter 3.50 requires multi-view before any controller is attached.
+    // The default initializer already assigned the implicit view. Temporarily
+    // release it before the engine starts, then restore ID 0 for runApp and
+    // plugins that use the main registrar. Additional views get distinct IDs.
+    let engine = flutterViewController.engine
+    let enableMultiView = NSSelectorFromString("enableMultiView")
+    if engine.responds(to: enableMultiView) {
+      engine.viewController = nil
+      engine.perform(enableMultiView)
+      engine.viewController = flutterViewController
+    }
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)

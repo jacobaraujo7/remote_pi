@@ -137,6 +137,7 @@ class WebViewPointerRelay {
         final global = box.localToGlobal(box.size.center(Offset.zero));
         GestureBinding.instance.handlePointerEvent(
           PointerHoverEvent(
+            viewId: View.of(context).viewId,
             timeStamp: DateTime.now().difference(_epoch),
             kind: PointerDeviceKind.mouse,
             device: _mouseDevice,

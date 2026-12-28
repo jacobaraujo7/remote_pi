@@ -101,10 +101,13 @@ class WindowActivityBoundary extends StatelessWidget {
   const WindowActivityBoundary({
     super.key,
     required this.activity,
+    this.keepTicking = false,
     required this.child,
   });
 
   final WindowActivityController activity;
+  // ViewAnchor inherits the outer TickerMode even in another OS window.
+  final bool keepTicking;
   final Widget child;
 
   @override
@@ -114,7 +117,7 @@ class WindowActivityBoundary extends StatelessWidget {
       listenable: activity,
       child: child,
       builder: (context, child) =>
-          TickerMode(enabled: activity.isActive, child: child!),
+          TickerMode(enabled: keepTicking || activity.isActive, child: child!),
     ),
   );
 }

@@ -16,6 +16,7 @@ import 'package:flutter_modular/flutter_modular.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'link_context_menu.dart';
+import 'pane_transfer.dart';
 import 'terminal_find_bar.dart';
 import 'terminal_pane.dart';
 
@@ -566,7 +567,9 @@ class _GhosttyViewLeaseState extends State<_GhosttyViewLease> {
 
   @override
   Widget build(BuildContext context) =>
-      _owns ? widget.child : const SizedBox.shrink();
+      _owns && !PaneTransfer.inProgress(context)
+      ? widget.child
+      : const SizedBox.shrink();
 }
 
 /// Traduz o tema do xterm para o do flterm. [uiScale] multiplica **só** o

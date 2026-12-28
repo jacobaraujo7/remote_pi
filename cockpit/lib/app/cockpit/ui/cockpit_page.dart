@@ -1,4 +1,5 @@
-import 'widgets/stable_tab_stack.dart';
+import 'widgets/pane_window_host.dart';
+import 'widgets/pane_window.dart';
 import 'widgets/stable_pane_host.dart';
 import 'package:cockpit_core/cockpit_core.dart';
 
@@ -1041,49 +1042,44 @@ class _CenterPanelState extends State<_CenterPanel> {
     _workspaceWidgets.removeWhere((id, _) => !liveIds.contains(id));
     return KeyedSubtree(
       key: widget.centerKey,
-      child: vm.selectedProjectId == null
-          ? WelcomeView(
-              hasHosts: vm.remoteHosts.hosts.isNotEmpty,
-              onCreateWorkspace: () => createWorkspace(context),
-              onConnectHost: (anchor) =>
-                  newRemoteWorkspace(context, vm, anchor),
-              onConfigureHost: () => context.pushNamed(
-                RoutePaths.settings,
-                arguments: SettingsTab.remoteHosts,
-              ),
-            )
-          // `TerminalScope` na raiz dos workspaces: TODAS as TerminalViews do
-          // flterm compartilham o mesmo pool de atlas de glifos (chave =
-          // tema/fonte/DPR). Sem o scope cada view cria um pool isolado e o
-          // atlas morre junto com ela — trocar de aba pagava o `_preseed`
-          // (rasterizar o ASCII + compor a textura) a cada remount. Aqui o
-          // atlas sobrevive à troca e é reaproveitado por todos os terminais.
-          : TerminalScope(
-              child: StableTabStack(
-                index: _activeIndex(vm),
-                children: [
-                  // Um multiplexador por projeto — todos montados, só
-                  // o ativo pintado → estado preservado ao trocar.
-                  for (final id in projectIds)
-                    KeyedSubtree(
-                      key: ValueKey(id),
-                      child: ColoredBox(
-                        color: colors.border,
-                        child: _workspaceWidgets.putIfAbsent(
-                          id,
-                          () => _ProjectMultiplexer(projectId: id),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+      // `TerminalScope` na raiz dos workspaces: TODAS as TerminalViews do
+      // flterm compartilham o mesmo pool de atlas de glifos (chave =
+      // tema/fonte/DPR). Sem o scope cada view cria um pool isolado e o
+      // atlas morre junto com ela — trocar de aba pagava o `_preseed`
+      // (rasterizar o ASCII + compor a textura) a cada remount. Aqui o
+      // atlas sobrevive à troca e é reaproveitado por todos os terminais.
+      child: TerminalScope(
+        child: ColoredBox(
+          color: colors.border,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Um multiplexador por projeto — todos montados, só
+              // o ativo pintado → estado preservado ao trocar.
+              for (final id in projectIds)
+                KeyedSubtree(
+                  key: ValueKey(id),
+                  child: _workspaceWidgets.putIfAbsent(
+                    id,
+                    () => _ProjectMultiplexer(projectId: id),
+                  ),
+                ),
+              if (vm.selectedProjectId == null)
+                WelcomeView(
+                  hasHosts: vm.remoteHosts.hosts.isNotEmpty,
+                  onCreateWorkspace: () => createWorkspace(context),
+                  onConnectHost: (anchor) =>
+                      newRemoteWorkspace(context, vm, anchor),
+                  onConfigureHost: () => context.pushNamed(
+                    RoutePaths.settings,
+                    arguments: SettingsTab.remoteHosts,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
-  }
-
-  int _activeIndex(CockpitViewModel vm) {
-    final index = vm.projects.indexWhere((p) => p.id == vm.selectedProjectId);
-    return index < 0 ? 0 : index;
   }
 }
 
@@ -1115,51 +1111,77 @@ class _ProjectMultiplexer extends StatelessWidget {
     final tree = state.tree;
     if (tree == null) return const SizedBox.shrink();
     final vm = context.read<CockpitViewModel>();
-    return StablePaneHost(
+    return PaneWindowHost(
       tree: tree,
       active: state.active,
-      preview: false,
-      onResize: (id, delta) => vm.resizeSplitBy(id, delta),
-      dividerBuilder: (dir, onDelta) => PaneDivider(dir: dir, onDelta: onDelta),
-      tabBodyBuilder: (node, tabId, visible) => PaneDropZone(
-        paneId: node.id,
+      session: vm.session,
+      onSelectNeighbor: (pane, id) => vm.selectTab(pane.id, id),
+      onDock: (pane, id) {
+        vm.selectProject(projectId);
+        vm.selectTab(pane.id, id);
+        unawaited(NativePaneWindow.showMainWindow());
+      },
+      onClose: (pane, id) => vm.closeTab(pane.id, id),
+      detachedBuilder: (pane, id, focused) => buildPaneTabBody(
         vm: vm,
-        stripHeight: 0,
-        child: Listener(
-          behavior: HitTestBehavior.translucent,
-          onPointerDown: (_) => vm.focus(node.id),
-          child: buildPaneTabBody(
-            vm: vm,
-            paneId: node.id,
-            tabId: tabId,
-            focused: state.active && node.id == state.focusedPaneId && visible,
-            active: state.active && visible,
-            onFillEmpty: () => vm.fillEmpty(node.id, tabId, ''),
+        paneId: pane.id,
+        tabId: id,
+        focused: focused,
+        active: true,
+        detached: true,
+        onFillEmpty: () {},
+      ),
+      builder: (windows) => StablePaneHost(
+        tree: tree,
+        active: state.active,
+        preview: false,
+        onResize: (id, delta) => vm.resizeSplitBy(id, delta),
+        dividerBuilder: (dir, onDelta) =>
+            PaneDivider(dir: dir, onDelta: onDelta),
+        tabBodyBuilder: (node, tabId, visible) => PaneDropZone(
+          paneId: node.id,
+          vm: vm,
+          stripHeight: 0,
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => vm.focus(node.id),
+            child: windows.dockedBody(
+              tabId,
+              buildPaneTabBody(
+                vm: vm,
+                paneId: node.id,
+                tabId: tabId,
+                focused:
+                    state.active && node.id == state.focusedPaneId && visible,
+                active: state.active && visible,
+                onFillEmpty: () => vm.fillEmpty(node.id, tabId, ''),
+              ),
+            ),
           ),
         ),
-      ),
-      paneBuilder: (node, visible) => PaneDropZone(
-        key: ValueKey('drop-${node.id}'),
-        paneId: node.id,
-        vm: vm,
-        child: PaneView(
-          key: ValueKey(node.id),
-          pane: node,
-          detachedBody: true,
+        paneBuilder: (node, visible) => PaneDropZone(
+          key: ValueKey('drop-${node.id}'),
+          paneId: node.id,
           vm: vm,
-          focused: state.active && node.id == vm.focusedPaneId(projectId),
-          active: state.active && visible,
-          onCreateTab: () => vm.newTerminalInPane(node.id),
-          // Aba placeholder "Novo": o novo pane vira outro placeholder (que
-          // cai direto em terminal). As demais abrem na raiz do workspace.
-          onSplit: (dir) {
-            if (vm.paneActiveIsEmpty(node.id)) {
-              vm.splitPaneEmpty(node.id, dir);
-            } else {
-              vm.splitPane(node.id, dir, '');
-            }
-          },
-          onFillEmpty: (emptyId) => vm.fillEmpty(node.id, emptyId, ''),
+          child: PaneView(
+            key: ValueKey(node.id),
+            pane: node,
+            detachedBody: true,
+            vm: vm,
+            focused: state.active && node.id == vm.focusedPaneId(projectId),
+            active: state.active && visible,
+            onCreateTab: () => vm.newTerminalInPane(node.id),
+            // Aba placeholder "Novo": o novo pane vira outro placeholder (que
+            // cai direto em terminal). As demais abrem na raiz do workspace.
+            onSplit: (dir) {
+              if (vm.paneActiveIsEmpty(node.id)) {
+                vm.splitPaneEmpty(node.id, dir);
+              } else {
+                vm.splitPane(node.id, dir, '');
+              }
+            },
+            onFillEmpty: (emptyId) => vm.fillEmpty(node.id, emptyId, ''),
+          ),
         ),
       ),
     );

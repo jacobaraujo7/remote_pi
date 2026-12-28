@@ -29,6 +29,7 @@ migrate_working_dir/
 .dart_tool/
 .flutter-plugins-dependencies
 .pub-cache/
+/pubspec_overrides.yaml
 .pub/
 /build/
 /coverage/

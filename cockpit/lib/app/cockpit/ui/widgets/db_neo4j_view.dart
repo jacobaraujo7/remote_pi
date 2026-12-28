@@ -11,6 +11,7 @@ import 'package:cockpit/app/cockpit/ui/session/file_viewer_session.dart';
 import 'package:cockpit/app/cockpit/ui/viewmodels/cockpit_viewmodel.dart';
 import 'package:cockpit/app/cockpit/ui/viewmodels/database_viewmodel.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/code_editor.dart';
+import 'package:cockpit/app/cockpit/ui/widgets/query_editor_split.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/db_engine_icon.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/neo4j_graph_view.dart';
 import 'package:cockpit/app/core/ui/file_operation_error_message.dart';
@@ -435,51 +436,15 @@ class _Neo4jQueryViewState extends State<Neo4jQueryView> {
           children: [
             _topBar(context),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final editorH = (box.maxHeight * _view.split).clamp(
-                    90.0,
-                    box.maxHeight - 110,
-                  );
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(
-                        height: editorH,
-                        child: CodeEditor(
-                          controller: _cypher,
-                          focusNode: _focus,
-                        ),
-                      ),
-                      if (_view.paramsOpen) _paramsEditor(context),
-                      MouseRegion(
-                        cursor: SystemMouseCursors.resizeUpDown,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onVerticalDragUpdate: (d) => setState(() {
-                            _view.split =
-                                ((editorH + d.delta.dy) / box.maxHeight).clamp(
-                                  0.12,
-                                  0.85,
-                                );
-                          }),
-                          child: SizedBox(
-                            height: 7,
-                            child: Center(
-                              child: Container(
-                                height: 1,
-                                color: colors.border2,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_view.error != null)
-                        _errorBanner(context, _view.error!),
-                      Expanded(child: _results(context)),
-                    ],
-                  );
-                },
+              child: QueryEditorSplit(
+                split: _view.split,
+                onChanged: (value) => setState(() => _view.split = value),
+                editor: CodeEditor(controller: _cypher, focusNode: _focus),
+                parameters: _view.paramsOpen ? _paramsEditor(context) : null,
+                error: _view.error == null
+                    ? null
+                    : _errorBanner(context, _view.error!),
+                result: _results(context),
               ),
             ),
             _footer(context),

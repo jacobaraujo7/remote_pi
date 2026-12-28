@@ -54,6 +54,7 @@ Future<CloseDirtyChoice> showCloseDirtyDialog(
 }) async {
   final result = await showDialog<CloseDirtyChoice>(
     context: context,
+    useRootNavigator: false,
     barrierColor: context.colors.scrim,
     builder: (context) {
       final colors = context.colors;
@@ -105,6 +106,7 @@ Future<bool> showConfirmDialog(
 }) async {
   final result = await showDialog<bool>(
     context: context,
+    useRootNavigator: false,
     barrierColor: context.colors.scrim,
     builder: (context) {
       final colors = context.colors;

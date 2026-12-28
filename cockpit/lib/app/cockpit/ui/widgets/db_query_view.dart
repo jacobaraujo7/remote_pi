@@ -18,6 +18,7 @@ import 'package:cockpit/app/core/ui/widgets/app_menu.dart';
 import 'package:cockpit/app/core/ui/widgets/code_editing_controller.dart';
 import 'package:cockpit/app/core/ui/widgets/code_highlight.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/code_editor.dart';
+import 'package:cockpit/app/cockpit/ui/widgets/query_editor_split.dart';
 import 'package:cockpit/app/core/ui/widgets/hover_tap.dart';
 import 'package:cockpit/i18n/strings.g.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -431,44 +432,11 @@ class _DbQueryViewState extends State<DbQueryView> {
           children: [
             _topBar(context),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final editorH = (box.maxHeight * _view.split).clamp(
-                    90.0,
-                    box.maxHeight - 110,
-                  );
-                  return Column(
-                    children: [
-                      SizedBox(
-                        height: editorH,
-                        child: CodeEditor(controller: _sql, focusNode: _focus),
-                      ),
-                      MouseRegion(
-                        cursor: SystemMouseCursors.resizeUpDown,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onVerticalDragUpdate: (d) => setState(() {
-                            _view.split =
-                                ((editorH + d.delta.dy) / box.maxHeight).clamp(
-                                  0.12,
-                                  0.85,
-                                );
-                          }),
-                          child: SizedBox(
-                            height: 7,
-                            child: Center(
-                              child: Container(
-                                height: 1,
-                                color: colors.border2,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(child: _resultArea(context)),
-                    ],
-                  );
-                },
+              child: QueryEditorSplit(
+                split: _view.split,
+                onChanged: (value) => setState(() => _view.split = value),
+                editor: CodeEditor(controller: _sql, focusNode: _focus),
+                result: _resultArea(context),
               ),
             ),
             _footer(context),
@@ -592,8 +560,8 @@ class _DbQueryViewState extends State<DbQueryView> {
     final typo = context.typo;
     final error = _view.error;
     if (error != null) {
-      return Container(
-        alignment: Alignment.topLeft,
+      return SingleChildScrollView(
+        primary: false,
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
