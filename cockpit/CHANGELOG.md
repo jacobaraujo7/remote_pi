@@ -24,6 +24,22 @@ As versões seguem o `version:` do `pubspec.yaml` (SSOT). O campo `notes` do
     linhas não-vazias — o começo da seção deve fazer sentido sozinho.
 -->
 
+## [2.1.34] - 2026-12-28
+
+### Changed
+
+- **Breaking CLI change.** `cockpit cypher` replaces `cockpit neo4j` for both
+  Neo4j and Grafeo. The old command now exits with a migration message.
+  Use `cockpit cypher --db graph --query 'RETURN 1 AS x'` for inline queries
+  or `cockpit cypher run query.cyq` for files.
+- Updated CLI help and bundled agent skills with examples for both databases.
+
+### Fixed
+
+- Terminals in Agent Orchestration (`.orc`) can now run Cypher queries and
+  `.cyq` files using the originating worktree's connections and access
+  permissions (#384).
+
 ## [2.1.33] - 2026-12-26
 
 ### Added
