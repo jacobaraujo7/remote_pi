@@ -1,6 +1,8 @@
 import 'package:cockpit/app/cockpit/domain/dotnet/dotnet_solution.dart';
 import 'package:cockpit/app/cockpit/domain/dotnet/dotnet_solution_cache.dart';
 import 'package:cockpit/app/cockpit/domain/entities/file_node.dart';
+import 'package:cockpit/app/cockpit/domain/entities/git_file_status.dart';
+import 'package:cockpit/app/cockpit/ui/widgets/git_status_style.dart';
 import 'package:cockpit/app/core/ui/file_icons/file_icons.dart';
 import 'package:cockpit/app/core/ui/themes/themes.dart';
 import 'package:cockpit/app/core/ui/widgets/context_menu_gesture.dart';
@@ -23,6 +25,9 @@ class DotnetSolutionTree extends StatefulWidget {
   const DotnetSolutionTree({
     super.key,
     required this.snapshot,
+    required this.gitStatusOf,
+    required this.changedPaths,
+    required this.onOpenDiff,
     required this.refreshToken,
     required this.collapseGen,
     required this.listChildren,
@@ -34,6 +39,9 @@ class DotnetSolutionTree extends StatefulWidget {
   });
 
   final DotnetSolutionSnapshot snapshot;
+  final GitFileStatus? Function(String path) gitStatusOf;
+  final List<String> changedPaths;
+  final ValueChanged<String> onOpenDiff;
   final int refreshToken;
   final int collapseGen;
   final String? selectedPath;
@@ -49,7 +57,11 @@ class DotnetSolutionTree extends StatefulWidget {
 
 class _DotnetSolutionTreeState extends State<DotnetSolutionTree> {
   final Map<String, List<FileNode>> _disk = {};
-  final Set<String> _loadingDirs = {};
+  final _loading = <String, Object>{};
+  final _stale = <String>{};
+  Set<String> _changed = {};
+  Set<String> _deleted = {};
+  final _removedChildren = <String, Map<String, FileNode>>{};
   late int _seenCollapse = widget.collapseGen;
   DateTime? _lastTap;
   String? _lastId;
@@ -60,7 +72,7 @@ class _DotnetSolutionTreeState extends State<DotnetSolutionTree> {
   void initState() {
     super.initState();
     _seed();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _pumpLoads());
+    _syncGit();
   }
 
   @override
@@ -68,12 +80,13 @@ class _DotnetSolutionTreeState extends State<DotnetSolutionTree> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.snapshot.path != widget.snapshot.path) {
       _disk.clear();
-      _loadingDirs.clear();
+      _loading.clear();
+      _stale.clear();
       _seed();
     }
     if (oldWidget.refreshToken != widget.refreshToken) {
-      _disk.clear();
-      _loadingDirs.clear();
+      _loading.clear();
+      _stale.addAll(_disk.keys);
     }
     if (widget.collapseGen != _seenCollapse) {
       _seenCollapse = widget.collapseGen;
@@ -82,7 +95,7 @@ class _DotnetSolutionTreeState extends State<DotnetSolutionTree> {
     if (oldWidget.selectedPath != widget.selectedPath) {
       _cache.setSelectedNode(widget.snapshot.path, null);
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _pumpLoads());
+    _syncGit();
   }
 
   void _seed() {
@@ -103,51 +116,81 @@ class _DotnetSolutionTreeState extends State<DotnetSolutionTree> {
     _cache.seedExpansion(path, ids);
   }
 
-  void _pumpLoads() {
-    if (!mounted) return;
-    final dirs = <String>{};
-    _collect(widget.snapshot.root, dirs);
-    for (final dir in dirs) {
-      if (_disk.containsKey(dir) || _loadingDirs.contains(dir)) continue;
-      _loadingDirs.add(dir);
-      widget.listChildren(dir).then((children) {
-        if (!mounted) return;
+  // O Git também avisa sobre arquivos criados/renomeados fora do app.
+  // Stage/unstage sem mudança de caminhos só precisa repintar as linhas.
+  void _syncGit() {
+    final changed = widget.changedPaths.toSet();
+    final deleted = changed
+        .where((path) => widget.gitStatusOf(path) == GitFileStatus.deleted)
+        .toSet();
+    for (final path in {
+      ...changed.difference(_changed),
+      ..._changed.difference(changed),
+      ...deleted.difference(_deleted),
+      ..._deleted.difference(deleted),
+    }) {
+      var dir = path;
+      while (dir.lastIndexOf('/') > 0) {
+        dir = dir.substring(0, dir.lastIndexOf('/'));
+        if (_disk.containsKey(dir) || _loading.containsKey(dir)) {
+          _loading.remove(dir);
+          _stale.add(dir);
+          break;
+        }
+      }
+    }
+    _changed = changed;
+    if (deleted.length == _deleted.length && deleted.containsAll(_deleted)) {
+      return;
+    }
+    _deleted = deleted;
+    // Uma pasta inteira pode ter sumido do disco. Reconstrói apenas os
+    // caminhos removidos, mesclando-os com a listagem real ao expandir.
+    _removedChildren.clear();
+    for (var path in deleted) {
+      var folder = false;
+      while (path.lastIndexOf('/') > 0) {
+        final parent = path.substring(0, path.lastIndexOf('/'));
+        final children = _removedChildren[parent] ??= {};
+        if (children.containsKey(path)) break;
+        children[path] = FileNode(
+          name: _base(path),
+          path: path,
+          isDirectory: folder,
+        );
+        folder = true;
+        path = parent;
+      }
+    }
+  }
+
+  // A própria montagem das linhas visita só as pastas abertas. Mantém a
+  // listagem anterior durante a leitura para não encolher a área rolável.
+  Iterable<FileNode> _children(String dir) {
+    if ((!_disk.containsKey(dir) || _stale.contains(dir)) &&
+        !_loading.containsKey(dir)) {
+      final token = Object();
+      _loading[dir] = token;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || _loading[dir] != token) return;
+        List<FileNode> files;
+        try {
+          files = await widget.listChildren(dir);
+        } on Object {
+          files = _disk[dir] ?? const [];
+        }
+        if (!mounted || _loading[dir] != token) return;
         setState(() {
-          _disk[dir] = children;
-          _loadingDirs.remove(dir);
+          _loading.remove(dir);
+          _stale.remove(dir);
+          _disk[dir] = files;
         });
-        _pumpLoads();
       });
     }
-  }
-
-  void _collect(DotnetNode node, Set<String> dirs) {
-    final open = _cache.expansion(widget.snapshot.path).contains(node.id);
-    if (!open) return;
-    final directory = node.directory;
-    if (directory != null && directory.isNotEmpty) dirs.add(directory);
-    for (final child in node.children) {
-      _collect(child, dirs);
-    }
-    if (directory == null) return;
-    for (final file in _disk[directory] ?? const <FileNode>[]) {
-      if (!file.isDirectory || _skipDisk(file.name, node)) continue;
-      if (_takenNames(node).contains(file.name.toLowerCase())) continue;
-      final id = 'disk:${file.path}';
-      if (!_cache.expansion(widget.snapshot.path).contains(id)) continue;
-      dirs.add(file.path);
-      _collectDisk(file.path, dirs);
-    }
-  }
-
-  void _collectDisk(String dir, Set<String> dirs) {
-    for (final file in _disk[dir] ?? const <FileNode>[]) {
-      if (!file.isDirectory || _skipName(file.name)) continue;
-      final id = 'disk:${file.path}';
-      if (!_cache.expansion(widget.snapshot.path).contains(id)) continue;
-      dirs.add(file.path);
-      _collectDisk(file.path, dirs);
-    }
+    final files = _disk[dir] ?? const <FileNode>[];
+    final removed = _removedChildren[dir];
+    if (removed == null) return files;
+    return {...removed, for (final file in files) file.path: file}.values;
   }
 
   @override
@@ -165,12 +208,38 @@ class _DotnetSolutionTreeState extends State<DotnetSolutionTree> {
     final tr = context.t;
     final rows = <_SolutionRow>[];
     final expanded = _cache.expansion(widget.snapshot.path);
+    // Pastas virtuais e links podem apontar para fora do projeto. Agrega
+    // também os nós fechados sem precisar listar seus diretórios no disco.
+    final statuses = <DotnetNode, GitFileStatus?>{};
+    GitFileStatus? collect(DotnetNode node) {
+      final path = node.kind == DotnetNodeKind.solution
+          ? widget.snapshot.path
+          : node.path;
+      var status = path == null ? null : widget.gitStatusOf(path);
+      if (node.directory != null) {
+        status = GitFileStatus.strongest(
+          status,
+          widget.gitStatusOf(node.directory!),
+        );
+      }
+      for (final child in node.children) {
+        final value = collect(child);
+        if (value != null && value != GitFileStatus.ignored) {
+          status = GitFileStatus.strongestForFolder(status, value);
+        }
+      }
+      return statuses[node] = status;
+    }
+
+    collect(widget.snapshot.root);
+
     void addNode(DotnetNode node, int depth) {
       final open = expanded.contains(node.id);
       final expandable = _expandable(node);
       rows.add(
         _SolutionRow(
           id: node.id,
+          status: statuses[node],
           depth: depth,
           kind: node.kind,
           label: node.name,
@@ -189,7 +258,7 @@ class _DotnetSolutionTreeState extends State<DotnetSolutionTree> {
       final taken = directory == null ? const <String>{} : _takenNames(node);
       final disk = <FileNode>[
         if (directory != null)
-          for (final file in _disk[directory] ?? const <FileNode>[])
+          for (final file in _children(directory))
             if (!_skipDisk(file.name, node) &&
                 !taken.contains(file.name.toLowerCase()))
               file,
@@ -233,6 +302,7 @@ class _DotnetSolutionTreeState extends State<DotnetSolutionTree> {
       rows.add(
         _SolutionRow(
           id: id,
+          status: widget.gitStatusOf(file.path),
           depth: depth,
           kind: DotnetNodeKind.folder,
           label: file.name,
@@ -245,7 +315,7 @@ class _DotnetSolutionTreeState extends State<DotnetSolutionTree> {
         ),
       );
       if (!open) return;
-      final children = [...(_disk[file.path] ?? const <FileNode>[])]
+      final children = [..._children(file.path)]
         ..sort(
           (a, b) => compareSolutionNames(
             aIsFile: !a.isDirectory,
@@ -262,6 +332,7 @@ class _DotnetSolutionTreeState extends State<DotnetSolutionTree> {
     rows.add(
       _SolutionRow(
         id: 'disk:${file.path}',
+        status: widget.gitStatusOf(file.path),
         depth: depth,
         kind: DotnetNodeKind.file,
         label: file.name,
@@ -316,9 +387,10 @@ class _DotnetSolutionTreeState extends State<DotnetSolutionTree> {
                     child: Text(
                       row.label,
                       overflow: TextOverflow.ellipsis,
-                      style: context.typo.body.copyWith(
-                        fontSize: 13,
-                        color: selected ? colors.text : colors.text2,
+                      style: gitStatusStyle(
+                        context,
+                        row.status,
+                        selected: selected,
                       ),
                     ),
                   ),
@@ -375,13 +447,18 @@ class _DotnetSolutionTreeState extends State<DotnetSolutionTree> {
       _cache.toggleExpanded(path, row.id);
       _cache.setSelectedNode(path, row.id);
       setState(() {});
-      _pumpLoads();
       return;
     }
     final openPath = row.openPath;
     if (openPath == null) {
       _cache.setSelectedNode(path, row.id);
       setState(() {});
+      return;
+    }
+    if (row.status == GitFileStatus.deleted) {
+      _cache.setSelectedNode(path, null);
+      widget.onSelectFile?.call(openPath);
+      widget.onOpenDiff(openPath);
       return;
     }
     if (doubleTap) {
@@ -465,6 +542,7 @@ class _SolutionRow {
   const _SolutionRow({
     required this.id,
     required this.depth,
+    required this.status,
     required this.kind,
     required this.label,
     required this.expandable,
@@ -479,6 +557,7 @@ class _SolutionRow {
 
   final String id;
   final int depth;
+  final GitFileStatus? status;
   final DotnetNodeKind kind;
   final String label;
   final String? suffix;

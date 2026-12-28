@@ -1,9 +1,12 @@
 import 'package:cockpit/app/cockpit/domain/dotnet/dotnet_solution.dart';
 import 'package:cockpit/app/cockpit/domain/dotnet/dotnet_solution_cache.dart';
+import 'package:cockpit/app/cockpit/domain/dotnet/dotnet_solution_parser.dart';
 import 'package:cockpit/app/cockpit/domain/entities/file_node.dart';
+import 'package:cockpit/app/cockpit/domain/entities/git_file_status.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/file_tree_panel.dart';
 import 'package:cockpit/app/core/domain/result.dart';
 import 'package:cockpit/app/core/ui/themes/themes.dart';
+import 'package:cockpit/app/core/ui/widgets/hover_tap.dart';
 import 'package:cockpit/i18n/strings.g.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -11,6 +14,185 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 void main() {
   setUp(() => DotnetSolutionCache.instance.clear());
   tearDown(() => DotnetSolutionCache.instance.clear());
+
+  testWidgets(
+    'linked items and deleted subtrees contribute without expanding projects',
+    (tester) async {
+      const removed = '/dotnet/Api/gone/Foo.cs';
+      String? diff;
+      DotnetSolutionCache.instance.setSolutionMode('/dotnet', true);
+      await _pump(
+        tester,
+        root: '/dotnet',
+        git: const {
+          removed: GitFileStatus.deleted,
+          '/shared/Other.cs': GitFileStatus.conflict,
+        },
+        onDiff: (path) => diff = path,
+        listChildren: (path) async => path == '/dotnet'
+            ? const [
+                FileNode(
+                  name: 'App.slnx',
+                  path: '/dotnet/App.slnx',
+                  isDirectory: false,
+                ),
+              ]
+            : const [],
+        load: (path) async => const DotnetSolutionParser().parse(
+          solutionPath: path,
+          solutionText: '''
+<Solution>
+  <Folder Name="/Group/">
+    <Project Path="Api/Api.csproj" />
+  </Folder>
+</Solution>''',
+          projectTexts: const {
+            '/dotnet/Api/Api.csproj': '''
+<Project><ItemGroup>
+  <Compile Include="../../shared/Other.cs" Link="Shared/Alias.cs" />
+</ItemGroup></Project>''',
+          },
+        ),
+      );
+      final colors = tester.element(find.text('App')).colors;
+      for (final label in ['Group', 'Api', 'Shared', 'Alias.cs']) {
+        expect(
+          tester.widget<Text>(find.text(label)).style?.color,
+          colors.gitConflict,
+        );
+        if (label == 'Api' || label == 'Shared') {
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+        }
+      }
+      await tester.tap(find.text('gone'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.text('Foo.cs')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+      await tester.tap(find.text('Foo.cs'));
+      expect(diff, removed);
+    },
+  );
+
+  testWidgets(
+    'Git updates collapsed projects, solution items and open disk folders in place',
+    (tester) async {
+      const dir = '/dotnet/Api';
+      const file = '$dir/src/Main.cs';
+      var reads = 0;
+      var files = ['Main.cs', for (var i = 0; i < 60; i++) 'Z$i.cs'];
+      Future<void> show(Map<String, GitFileStatus> git) => _pump(
+        tester,
+        root: '/dotnet',
+        git: git,
+        selectedPath: file,
+        load: (_) async => _snapshot,
+        listChildren: (path) async {
+          if (path == '/dotnet') {
+            return const [
+              FileNode(
+                name: 'app.sln',
+                path: '/dotnet/app.sln',
+                isDirectory: false,
+              ),
+            ];
+          }
+          if (path == dir) {
+            return const [
+              FileNode(name: 'src', path: '$dir/src', isDirectory: true),
+            ];
+          }
+          if (path == '$dir/src') {
+            reads++;
+            return [
+              for (final name in files)
+                FileNode(
+                  name: name,
+                  path: '$dir/src/$name',
+                  isDirectory: false,
+                ),
+            ];
+          }
+          return const [];
+        },
+      );
+      Color? color(String name) =>
+          tester.widget<Text>(find.text(name)).style?.color;
+      DotnetSolutionCache.instance.setSolutionMode('/dotnet', true);
+      await show({
+        dir: GitFileStatus.modified,
+        '/dotnet/Program.cs': GitFileStatus.conflict,
+      });
+      final colors = tester.element(find.text('Demo')).colors;
+      expect(color('Api'), colors.warn);
+      expect(color('Demo'), colors.gitConflict);
+      expect(color('Program.cs'), colors.gitConflict);
+      expect(find.text('src'), findsNothing);
+      await show({
+        '/dotnet/app.sln': GitFileStatus.modified,
+        '$dir/Api.csproj': GitFileStatus.staged,
+      });
+      expect(color('Demo'), colors.warn);
+      expect(color('Api'), colors.gitStaged);
+      expect(reads, 0);
+      for (final label in ['Api', 'src']) {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+      await show({
+        file: GitFileStatus.modified,
+        '$dir/src': GitFileStatus.modified,
+      });
+      expect(color('src'), colors.warn);
+      expect(color('Main.cs'), colors.warn);
+      await tester.tap(find.text('Main.cs'));
+      final before = reads;
+      final initialTop = _top(tester, 'Z15.cs');
+      await tester.drag(find.text('Main.cs'), const Offset(0, -110));
+      await tester.pumpAndSettle();
+      final top = _top(tester, 'Z15.cs');
+      expect(top, lessThan(initialTop));
+      await show({
+        file: GitFileStatus.staged,
+        '$dir/src': GitFileStatus.staged,
+      });
+      expect(_top(tester, 'Z15.cs'), top);
+      expect(reads, before);
+      expect(color('Main.cs'), colors.gitStaged);
+      await tester.drag(find.text('Z15.cs'), const Offset(0, 200));
+      await tester.pumpAndSettle();
+      files = ['New.cs'];
+      await show({
+        file: GitFileStatus.deleted,
+        '$dir/src/New.cs': GitFileStatus.untracked,
+      });
+      expect(color('Main.cs'), colors.gitDeleted);
+      expect(color('New.cs'), colors.gitUntracked);
+      // Git passa a reportar só o destino depois de um git mv.
+      files = ['Renamed.cs'];
+      await show({'$dir/src/Renamed.cs': GitFileStatus.staged});
+      expect(find.text('Main.cs'), findsNothing);
+      expect(find.text('New.cs'), findsNothing);
+      expect(color('Renamed.cs'), colors.gitStaged);
+      files = ['Main.cs'];
+      await show({});
+      expect(find.text('New.cs'), findsNothing);
+      expect(color('Main.cs'), colors.text);
+      expect(
+        tester
+            .widget<HoverTap>(
+              find.ancestor(
+                of: find.text('Main.cs'),
+                matching: find.byType(HoverTap),
+              ),
+            )
+            .color,
+        colors.panel2,
+      );
+    },
+  );
 
   testWidgets('hides the solution toggle when the workspace has no solution', (
     tester,
@@ -276,6 +458,9 @@ double _top(WidgetTester tester, String label) =>
 Future<void> _pump(
   WidgetTester tester, {
   required String root,
+  Map<String, GitFileStatus> git = const {},
+  String? selectedPath,
+  ValueChanged<String>? onDiff,
   required Future<List<FileNode>> Function(String path) listChildren,
   Future<DotnetSolutionSnapshot?> Function(String path)? load,
 }) async {
@@ -290,11 +475,14 @@ Future<void> _pump(
             revision: 1,
             listChildren: listChildren,
             loadDotnetSolution: load,
-            gitStatusOf: (_) => null,
+            gitStatusOf: (path) => git[path],
+            selectedPath: selectedPath,
             onOpenFile: (_) {},
-            onOpenDiff: (_) {},
-            isGitRepo: false,
-            changedPaths: const [],
+            onOpenDiff: onDiff ?? (_) {},
+            isGitRepo: git.isNotEmpty,
+            changedPaths: git.keys
+                .where((path) => path.contains('.', path.lastIndexOf('/')))
+                .toList(),
             onOpenWith: (_) {},
             onCreateInFolder: (_, {command}) {},
             onCreate: (_, _, _) async => const Success(null),

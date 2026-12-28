@@ -23,6 +23,7 @@ import 'package:cockpit/app/cockpit/ui/widgets/commit_message_dialog.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/confirm_dialog.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/file_manager_label.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/git_history_panel.dart';
+import 'package:cockpit/app/cockpit/ui/widgets/git_status_style.dart';
 import 'package:cockpit/app/cockpit/ui/widgets/panel_resize_handle.dart';
 import 'package:cockpit/app/core/domain/entities/app_settings.dart';
 import 'package:cockpit/app/core/domain/entities/automation.dart';
@@ -788,6 +789,9 @@ class _FileTreePanelState extends State<FileTreePanel> {
     if (snap == null) return const SizedBox.shrink();
     return DotnetSolutionTree(
       snapshot: snap,
+      gitStatusOf: widget.gitStatusOf,
+      changedPaths: widget.changedPaths,
+      onOpenDiff: widget.onOpenDiff,
       refreshToken: widget.revision + _localRefresh,
       collapseGen: _collapseGen,
       selectedPath: widget.selectedPath ?? _selectedPath,
@@ -3028,11 +3032,10 @@ class _RowState extends State<_Row> {
         : Text(
             widget.name,
             overflow: TextOverflow.ellipsis,
-            style: context.typo.body.copyWith(
-              fontSize: 13,
-              color:
-                  _gitColor(colors, widget.gitStatus) ??
-                  (widget.selected ? colors.text : colors.text2),
+            style: gitStatusStyle(
+              context,
+              widget.gitStatus,
+              selected: widget.selected,
             ),
           );
 
@@ -3907,9 +3910,6 @@ class _ChangedRowState extends State<_ChangedRow> {
     final colors = context.colors;
     final typo = context.typo;
     final file = widget.file;
-    final nameColor =
-        _gitColor(colors, widget.gitStatus) ??
-        (widget.selected ? colors.text : colors.text2);
     final actionWidth = _hovered
         ? (widget.onTrailingTap == null ? 0.0 : 27.0) +
               (widget.onDiscardTap == null ? 0.0 : 27.0) +
@@ -3943,15 +3943,10 @@ class _ChangedRowState extends State<_ChangedRow> {
                         child: Text(
                           file.name,
                           overflow: TextOverflow.ellipsis,
-                          style: typo.body.copyWith(
-                            fontSize: 13,
-                            color: nameColor,
-                            // Deletado = riscado (strikethrough), além da cor.
-                            decoration:
-                                widget.gitStatus == GitFileStatus.deleted
-                                ? TextDecoration.lineThrough
-                                : null,
-                            decorationColor: nameColor,
+                          style: gitStatusStyle(
+                            context,
+                            widget.gitStatus,
+                            selected: widget.selected,
                           ),
                         ),
                       ),
@@ -4033,26 +4028,6 @@ class _ChangedRowState extends State<_ChangedRow> {
         ),
       ),
     );
-  }
-}
-
-/// Cor do nome conforme o status git da linha.
-Color? _gitColor(AppColors colors, GitFileStatus? status) {
-  switch (status) {
-    case null:
-      return null;
-    case GitFileStatus.ignored:
-      return colors.text4;
-    case GitFileStatus.modified:
-      return colors.warn;
-    case GitFileStatus.staged:
-      return colors.gitStaged;
-    case GitFileStatus.untracked:
-      return colors.gitUntracked;
-    case GitFileStatus.deleted:
-      return colors.gitDeleted;
-    case GitFileStatus.conflict:
-      return colors.gitConflict;
   }
 }
 
