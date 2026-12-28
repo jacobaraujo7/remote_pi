@@ -266,17 +266,17 @@ async function main(): Promise<void> {
   }
 }
 
-/** Acquire the per-cwd lock, then join the mesh. Retries briefly to absorb a
+/** Acquire the per-(cwd, name) lock, then join the mesh. Retries briefly to absorb a
  *  restart race; if the lock or join still fails after MAX_JOIN_ATTEMPTS, FAIL
  *  LOUD (exit) so the failure is visible instead of silently degrading. */
 async function tryJoinMesh(): Promise<void> {
   if (_joined || _shuttingDown) return;
 
-  const res = await acquireCwdLock(_cwd);
+  const res = await acquireCwdLock(_cwd, AGENT_NAME);
   if (!res.ok) {
     _lockAttempt++;
     if (_lockAttempt >= MAX_JOIN_ATTEMPTS) {
-      _failLoud(`folder already served by another remote-pi agent (lock: ${res.lockPath})`);
+      _failLoud(`agent name already in use in this folder (lock: ${res.lockPath})`);
     }
     degradedReason = `folder busy (lock ${res.lockPath}); attempt ${_lockAttempt}/${MAX_JOIN_ATTEMPTS}`;
     _scheduleJoinRetry(JOIN_RETRY_MS);
@@ -321,7 +321,7 @@ function _failLoud(reason: string): never {
     `FATAL: ${reason}. Exiting so the failure is visible. cwd=${_cwd}. ` +
     `Most likely you launched claude in the WRONG FOLDER, or this folder ` +
     `already has a running remote-pi agent (a duplicate session). ` +
-    `Launch one agent per folder via "remote-pi claude" from the project dir.`,
+    `Use a distinct REMOTE_PI_MCP_NAME for each agent in this folder.`,
   );
   process.exit(1);
 }
