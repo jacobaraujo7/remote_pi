@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cockpit/app/core/utils/login_shell.dart';
@@ -106,25 +108,45 @@ Future<String> resolveExecutable(
 ///    `.zshrc`, onde o **nvm** mete a PATH (guardada atrás do check de
 ///    interatividade). Em sistemas sem tty (ex.: Linux ARM) o shell solta
 ///    "cannot set terminal process group / no job control" no **stderr** — que
-///    o `Process.run` captura e nós ignoramos; lemos só o `stdout`. Por isso
+///    o processo captura e nós ignoramos; lemos só o `stdout`. Por isso
 ///    **não** gateamos no `exitCode`: parseamos a saída direto.
 Future<String?> unixWhich(String name) async {
   final shell = await resolveLoginShell();
-  return await _runWhich(shell, ['-lc', 'which $name']) ??
-      await _runWhich(shell, ['-ic', 'which $name']);
+  final login = await _runWhich(shell, ['-lc', 'which $name']);
+  if (login != null) return login;
+  final probe = interactiveWhichProbe(shell, name, linux: Platform.isLinux);
+  return _runWhich(probe.first, probe.skip(1).toList());
+}
+
+// Bash may stop the entire foreground process group while enabling job
+// control. Keep the interactive fallback away from the launching terminal.
+List<String> interactiveWhichProbe(String shell, String name, {required bool linux}) {
+  return [
+    if (linux) ...['/usr/bin/setsid', '-w'],
+    shell,
+    '-ic',
+    'which $name',
+  ];
 }
 
 /// Roda `which` e devolve o 1º caminho absoluto existente no stdout (ignora
 /// exitCode e ruído de stderr). `null` se não achar / timeout / erro.
 Future<String?> _runWhich(String shell, List<String> args) async {
   try {
-    final res = await Process.run(
-      shell,
-      args,
-    ).timeout(const Duration(seconds: 4));
-    for (final line in (res.stdout as String? ?? '').split('\n')) {
-      final p = line.trim();
-      if (p.startsWith('/') && await File(p).exists()) return p;
+    final process = await Process.start(shell, args);
+    try {
+      await process.stdin.close();
+      final results = await Future.wait<Object?>([
+        process.stdout.transform(utf8.decoder).join(),
+        process.stderr.drain<void>().then((_) => null),
+        process.exitCode,
+      ], eagerError: true).timeout(const Duration(seconds: 4));
+      for (final line in (results.first as String).split('\n')) {
+        final p = line.trim();
+        if (p.startsWith('/') && await File(p).exists()) return p;
+      }
+    } on TimeoutException {
+      process.kill(ProcessSignal.sigkill);
     }
   } catch (_) {
     // shell ausente / timeout / erro → cai pra próxima tentativa/fallback.
